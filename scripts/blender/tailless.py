@@ -1,4 +1,4 @@
-"""Shared construction and bake stages for Skystrike's tailless aircraft."""
+"""Tailless profiles and construction stages shared with the rest of the fleet."""
 
 import math
 import sys

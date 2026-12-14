@@ -11,6 +11,7 @@ import bmesh
 import bpy
 import numpy as np
 from mathutils import Vector
+from mathutils.bvhtree import BVHTree
 
 ROOT = Path(__file__).resolve().parents[2]
 MATERIALS = {
@@ -86,6 +87,16 @@ def select(objects):
 
 
 def audit(objects):
+    # Closed pieces can be individually valid but float clear of the aircraft.
+    graph = bpy.context.evaluated_depsgraph_get()
+    remaining = {obj.name: BVHTree.FromObject(obj, graph) for obj in objects}
+    pending = [remaining.pop(objects[0].name)]
+    while pending and remaining:
+        part = pending.pop()
+        for name, other in list(remaining.items()):
+            if part.overlap(other):
+                pending.append(remaining.pop(name))
+    assert not remaining, f"Disconnected geometry: {list(remaining)}"
     counts, area = Counter(), Counter()
     triangles = 0
     for obj in objects:
@@ -399,7 +410,7 @@ def export(low, stem, game_length, engines):
         export_cameras=False,
         export_lights=False,
         export_image_format="WEBP",
-        export_image_quality=94,
+        export_image_quality=86,
         export_draco_mesh_compression_enable=True,
         export_draco_position_quantization=16,
         export_draco_normal_quantization=12,

@@ -234,8 +234,8 @@ function applyMetaPerks(player) {
 const SKINS = {
   'FT-1': [
     { id: 'default', color: 0x9aa3ad, accent: 0xffd23f },
-    { id: 'splinter', accent: 0x4fd1ff, color: 0x394d74, zones: { 'Grey': 0x394d74, 'Material': 0x394d74, 'LightGrey': 0x5b73a4, 'Material.002': 0x5b73a4, 'Black': 0x141b29, 'Green': 0x222d44, 'Yellow': 0x4fd1ff, 'Material.001': 0x4fd1ff } },
-    { id: 'valedictor', accent: 0xffcf33, color: 0x2b3340, zones: { 'Grey': 0x2b3340, 'Material': 0x2b3340, 'LightGrey': 0x3c4658, 'Material.002': 0x3c4658, 'Black': 0x11161f, 'Green': 0x202632, 'Yellow': 0xffcf33, 'Material.001': 0xffcf33 } },
+    { id: 'splinter', accent: 0x4fd1ff, color: 0x394d74, zones: { panel: 0x5b73a4, hull_lower: 0x222d44, radome: 0x141b29, intake: 0x141b29, accent: 0x4fd1ff } },
+    { id: 'valedictor', accent: 0xffcf33, color: 0x2b3340, zones: { panel: 0x3c4658, hull_lower: 0x202632, radome: 0x11161f, intake: 0x11161f, accent: 0xffcf33 } },
   ],
   'F-47': [
     { id: 'default', color: 0x3c4a58, accent: 0x36e0ff },
@@ -283,13 +283,13 @@ const SKINS = {
   ],
   'EFT': [
     { id: 'default', color: 0x5f6a72, accent: 0xff5a3c },
-    { id: 'tigermeet', accent: 0xffcf33, color: 0xe07b1e, zones: { 'white': 0xe07b1e, 'Whitish_grey.001': 0xf2a64d, 'Whitish_grey.002': 0xf2a64d, 'Material.001': 0xa8500f, 'Material.002': 0xa8500f, 'Not_so_dark': 0xa8500f, 'Darker_paint': 0x6e3408, 'Darker_paint.001': 0x6e3408, 'darkness': 0x6e3408, 'darkenss': 0x6e3408, 'darkenss.001': 0x6e3408, 'Darkness.001': 0x6e3408, 'Nato_black': 0x241208, 'Eurofighter_RT': 0x141414, 'Eurofighter_RT.001': 0x141414, 'Eurofighter_LT': 0x141414, 'Glowing_green.001': 0xffcf33 } },
-    { id: 'nightjar', accent: 0xff5a3c, color: 0x33383f, zones: { 'white': 0x33383f, 'Whitish_grey.001': 0x515862, 'Whitish_grey.002': 0x515862, 'Material.001': 0x262b31, 'Material.002': 0x262b31, 'Not_so_dark': 0x262b31, 'Darker_paint': 0x1b1f24, 'Darker_paint.001': 0x1b1f24, 'darkness': 0x1b1f24, 'darkenss': 0x1b1f24, 'darkenss.001': 0x1b1f24, 'Darkness.001': 0x1b1f24, 'Nato_black': 0x0e1013, 'Eurofighter_RT': 0x3c434b, 'Eurofighter_RT.001': 0x3c434b, 'Eurofighter_LT': 0x3c434b, 'Glowing_green.001': 0xff5a3c } },
+    { id: 'tigermeet', accent: 0xffcf33, color: 0xe07b1e, zones: { panel: 0xf2a64d, hull_lower: 0xa8500f, radome: 0x6e3408, intake: 0x6e3408, accent: 0xffcf33 } },
+    { id: 'nightjar', accent: 0xff5a3c, color: 0x33383f, zones: { panel: 0x515862, hull_lower: 0x262b31, radome: 0x1b1f24, intake: 0x1b1f24, accent: 0xff5a3c } },
   ],
   'FA18': [
     { id: 'default', color: 0x6b7782, accent: 0x36e0ff },
-    { id: 'aggressor', accent: 0x36e0ff, color: 0x2e3742, zones: { 'Base_paint': 0x2e3742, 'Base_paint_2': 0x2e3742, 'side_color': 0x556272, 'Whitish_grey.001': 0x556272, 'Whitish_grey.002': 0x556272, 'Not_so_dark.001': 0x3c4854, 'Darker_paint': 0x3c4854, 'Fa18_L': 0x3c4854, 'Fa18_R': 0x3c4854, 'Darkness.001': 0x222932, 'darkenss': 0x222932, 'darkenss.001': 0x222932, 'Nato_black': 0x222932, 'Fa18_engine': 0x161b21, 'engine_color': 0x161b21, 'Glowing_green.001': 0x36e0ff } },
-    { id: 'blueangel', accent: 0xffd23f, color: 0x1c4fbf, zones: { 'Base_paint': 0x1c4fbf, 'Base_paint_2': 0x1c4fbf, 'side_color': 0x3f74e0, 'Whitish_grey.001': 0x3f74e0, 'Whitish_grey.002': 0x3f74e0, 'Not_so_dark.001': 0x143a96, 'Darker_paint': 0x143a96, 'Fa18_L': 0x143a96, 'Fa18_R': 0x143a96, 'Darkness.001': 0x0d2a72, 'darkenss': 0x0d2a72, 'darkenss.001': 0x0d2a72, 'Nato_black': 0x0d2a72, 'Fa18_engine': 0x0a1f55, 'engine_color': 0x0a1f55, 'Glowing_green.001': 0xffd23f } },
+    { id: 'aggressor', accent: 0x36e0ff, color: 0x2e3742, zones: { panel: 0x556272, hull_lower: 0x3c4854, radome: 0x222932, intake: 0x222932, accent: 0x36e0ff } },
+    { id: 'blueangel', accent: 0xffd23f, color: 0x1c4fbf, zones: { panel: 0x3f74e0, hull_lower: 0x143a96, radome: 0x0d2a72, intake: 0x0d2a72, accent: 0xffd23f } },
   ],
 };
 
