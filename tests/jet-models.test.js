@@ -6,7 +6,7 @@ global.store = { get() { return null; }, set() {} };
 const { SKINS } = require('../js/meta.js');
 const { JETS } = require('../js/roster.js');
 
-const REBUILT = ['J20', 'J36', 'F47'];
+const REBUILT = ['J20', 'J36', 'F47', 'J50'];
 const zones = ['hull', 'hull_lower', 'panel', 'canopy', 'radome', 'intake', 'nozzle', 'accent'];
 for (const [id, skins] of Object.entries(SKINS)) {
   const { shape } = JETS.find(jet => jet.id === id);

@@ -761,7 +761,7 @@ const JET_MODELS = {
   J36:    { file: 'j36.glb',    rotY:  0,           len: 28 },
   F35:    { file: 'f35.glb',    rotY:  Math.PI,     len: 26 },
   F47:    { file: 'f47.glb',    rotY:  0,           len: 26 },
-  J50:    { file: 'j50.glb',    rotY:  Math.PI,     len: 26 },
+  J50:    { file: 'j50.glb',    rotY:  0,           len: 26 },
   TEJAS:  { file: 'tejas.glb',  rotY:  Math.PI,     len: 24 },
   STD:    { file: 'std.glb',    rotY:  Math.PI / 2, len: 26 },
   BOMBER: { file: 'bomber.glb', rotY: -Math.PI / 2, len: 44 },
@@ -776,7 +776,7 @@ const BURN_OVERRIDE = {
   FA18:   { dz: -1.2 },
   F47:    { dz: 0.45, xw: 1.55 },
   J36:    { dy: 0.25, dz: -0.65 },
-  J50:    { dy: 1.3, dz: -1.5 },
+  J50:    { dy: 0.3, dz: 0.1, xw: 1.45 },
 };
 /* colourless exports get the SKINS paint in-code (applyPaint); the rest carry baked liveries — never repaint them */
 const TEXTURELESS_SHAPES = { F47: 1, J20: 1, J36: 1, J50: 1, STD: 1, EFT: 1, FA18: 1 };

@@ -19,7 +19,7 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 | `node scripts/i18n.mjs get\|set\|rm\|apply\|check` | edit/inspect strings without opening `js/lang/*` (see Recipes) |
 | `node scripts/shot.mjs <prefix> [tod]` | hangar/flight/fx screenshots (graphics changes) |
 | `node scripts/shot-campaign.mjs <label> [menus\|flight]` | every campaign screen × desktop/phone/landscape → `.scratch/shots/` |
-| `"$B" -b --factory-startup --python-exit-code 1 -P scripts/blender/j20.py` | Rebuild the J-20 GLB and render previews (`B=/Applications/Blender.app/Contents/MacOS/Blender`) |
+| `"$B" -b --factory-startup --python-exit-code 1 -P scripts/blender/j20.py` | Rebuild a GLB and render previews. Use `j20.py`, `j36.py`, `f47.py` or `j50.py` (`B=/Applications/Blender.app/Contents/MacOS/Blender`) |
 | `node scripts/beauty.mjs <prefix>` · `jets-sheet.mjs` | jet close-ups · roster contact sheet |
 | `npm run serve:https` | LAN HTTPS for phone motion-control testing |
 
