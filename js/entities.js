@@ -770,7 +770,8 @@ const JET_MODELS = {
    (default 1.1), dy = plume up(+)/down(-), dz = plume aft(+)/forward(-) */
 const BURN_OVERRIDE = {
   J20:    { dy: -0.55, dz: 0.45 },
-  SU57:   { xw: 2.0, dy: 0.6, dz: -1.5 },
+  SU57:   { xw: 2.0, dy: -0.6, dz: -1.5 },
+  TEJAS:  { dy: -1.08, dz: 0.42 },
   EFT:    { dy: -0.8, dz: -1.6 },
   RAFALE: { dy: -0.8, dz: -1.6 },
   FA18:   { dz: -1.2 },
