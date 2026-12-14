@@ -757,7 +757,7 @@ const JET_MODELS = {
   RAFALE: { file: 'rafale.glb', rotY: -Math.PI / 2, len: 26 },
   EFT:    { file: 'eft.glb',    rotY:  Math.PI / 2, len: 26 },
   FA18:   { file: 'fa18.glb',   rotY:  Math.PI / 2, len: 26 },
-  J20:    { file: 'j20.glb',    rotY:  Math.PI / 2, len: 26 },
+  J20:    { file: 'j20.glb',    rotY:  0,           len: 26 },
   J36:    { file: 'j36.glb',    rotY:  Math.PI,     len: 28 },
   F35:    { file: 'f35.glb',    rotY:  Math.PI,     len: 26 },
   F47:    { file: 'f47.glb',    rotY:  Math.PI,     len: 26 },
@@ -769,6 +769,7 @@ const JET_MODELS = {
 /* afterburner anchor tweaks, tuned visually against the model nozzles: xw = half twin-nozzle spacing
    (default 1.1), dy = plume up(+)/down(-), dz = plume aft(+)/forward(-) */
 const BURN_OVERRIDE = {
+  J20:    { dy: -0.55, dz: 0.45 },
   SU57:   { xw: 2.0, dy: 0.6, dz: -1.5 },
   EFT:    { dy: -0.8, dz: -1.6 },
   RAFALE: { dy: -0.8, dz: -1.6 },
@@ -869,6 +870,7 @@ function applyFoeTint(obj) {
 
 /* paint a textureless jet: `paint` is a colour number or a skin {color, zones?} where zones maps
    material.name → colour (fallback color). Clones materials per instance like applyFoeTint. */
+const PAINT_KEEP = new Set(['canopy', 'nozzle']);
 function applyPaint(obj, paint) {
   if (typeof paint === 'number') paint = { color: paint };
   const base = paint.color, zones = paint.zones || null;
@@ -876,7 +878,7 @@ function applyPaint(obj, paint) {
     if (!o.isMesh || !o.material) return;
     const paintOne = (m) => {
       const c = m.clone(); c.userData = { shared: false };
-      const col = (zones && m.name && zones[m.name] != null) ? zones[m.name] : base;
+      const col = (zones && m.name && zones[m.name] != null) ? zones[m.name] : (PAINT_KEEP.has(m.name) ? null : base);
       if (c.color && col != null) c.color = new THREE.Color(col);
       return c;
     };

@@ -228,8 +228,8 @@ function applyMetaPerks(player) {
   }
 }
 
-/* Paint skins, only for the texture-less glTF jets (the rest ship baked liveries). 'default' is plain and
-   always owned; designed skins colour-block by material name via `zones` (the exports have no usable UVs),
+/* Paint skins for glTF jets with flat base colours. 'default' is plain and
+   always owned; designed skins colour-block by material name via `zones`,
    `color` is the fallback for unnamed materials, `accent` drives the afterburner. Material names: `npx @gltf-transform/cli inspect <glb>`. */
 const SKINS = {
   'FT-1': [
@@ -244,8 +244,14 @@ const SKINS = {
   ],
   'J-20': [
     { id: 'default', color: 0x2d3138, accent: 0xff5a3c },
-    { id: 'silverdragon', accent: 0xff5a3c, color: 0x9aa6b2, zones: { 'grey': 0x9aa6b2, 'material_0': 0x9aa6b2, 'Material.007': 0xb4bdc6, 'Material.005': 0xb4bdc6, 'Material.009': 0xb4bdc6, 'Material.003': 0x6c7783, 'Material.099': 0x6c7783, 'Material.002': 0x6c7783, 'Material.001': 0x4a535d, 'Material.026': 0x4a535d, 'Facade_Glass': 0x10171f, 'Basic_Glass.001': 0x10171f } },
-    { id: 'mightydragon', accent: 0xff7a1e, color: 0x8e1a1a, zones: { 'grey': 0x8e1a1a, 'material_0': 0x8e1a1a, 'Material.007': 0xb83a2a, 'Material.005': 0xb83a2a, 'Material.009': 0xb83a2a, 'Material.003': 0x5e1010, 'Material.099': 0x5e1010, 'Material.002': 0x5e1010, 'Material.001': 0x3a0a0a, 'Material.026': 0x3a0a0a, 'Facade_Glass': 0x1f0606, 'Basic_Glass.001': 0x1f0606 } },
+    { id: 'silverdragon', accent: 0xff5a3c, color: 0x9aa6b2, zones: {
+      hull: 0x9aa6b2, hull_lower: 0xb4bdc6, panel: 0x6c7783, radome: 0x6c7783,
+      intake: 0x4a535d, canopy: 0x10171f, accent: 0xb4bdc6,
+    } },
+    { id: 'mightydragon', accent: 0xff7a1e, color: 0x8e1a1a, zones: {
+      hull: 0x8e1a1a, hull_lower: 0x5e1010, panel: 0xb83a2a, radome: 0x5e1010,
+      intake: 0x3a0a0a, canopy: 0x1f0606, accent: 0xff7a1e,
+    } },
   ],
   'J-36': [
     { id: 'default', color: 0x4a525c, accent: 0xffd23f },
