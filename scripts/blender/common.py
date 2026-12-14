@@ -123,7 +123,7 @@ def camera(direction, scale):
     return cam
 
 
-def preview(tag):
+def preview(tag, extent=0):
     scene = bpy.context.scene
     scene.render.engine = "BLENDER_WORKBENCH"
     shading = scene.display.shading
@@ -144,7 +144,7 @@ def preview(tag):
         ((0, -1, 0), 16),
         ((0.78, 1.3, 0.82), 21),
     ]:
-        cam = camera(direction, scale)
+        cam = camera(direction, max(scale, extent))
         scene.render.filepath = str(OUT / "view.png")
         bpy.ops.render.render(write_still=True)
         tile = bpy.data.images.load(scene.render.filepath, check_existing=False)
@@ -162,12 +162,12 @@ def preview(tag):
     bpy.data.images.remove(sheet)
 
 
-def unwrap(parts, offsets):
+def unwrap(parts, offsets, angle=72):
     # Unwrap all pieces together into a single atlas before separating bake pairs.
     select(parts)
     bpy.ops.object.mode_set(mode="EDIT")
     bpy.ops.mesh.select_all(action="SELECT")
-    bpy.ops.uv.smart_project(angle_limit=math.radians(72), island_margin=0.02)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(angle), island_margin=0.02)
     bpy.ops.object.mode_set(mode="OBJECT")
     for obj, offset in zip(parts, offsets):
         coords = np.empty(len(obj.data.vertices) * 3, np.float32)
@@ -203,7 +203,7 @@ def image_data(name, size):
     return img
 
 
-def bake(stem, parts, highs):
+def bake(stem, parts, highs, angle=72):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.device = "CPU"
@@ -216,7 +216,7 @@ def bake(stem, parts, highs):
     # Excluding neighboring pieces during projection prevents them bleeding into thin foils.
     for h, offset in zip(highs, offsets):
         h.location = offset
-    low = unwrap(parts, offsets)
+    low = unwrap(parts, offsets, angle)
     source_mats = {}
     for h in highs:
         for slot in h.material_slots:
@@ -326,7 +326,7 @@ def wire_maps(mat, normal, orm):
         node.location = xy
 
 
-def shaded():
+def shaded(extent=24):
     scene = bpy.context.scene
     scene.render.engine = "CYCLES"
     scene.cycles.samples = 32
@@ -334,7 +334,7 @@ def shaded():
     scene.world = scene.world or bpy.data.worlds.new("Studio")
     scene.world.use_nodes = True
     scene.world.node_tree.nodes["Background"].inputs[0].default_value = (0.25, 0.30, 0.37, 1)
-    cam = camera((0.70, 1.05, 0.95), 24)
+    cam = camera((0.70, 1.05, 0.95), extent)
     lights = []
     for pos, power, size in [((3, 6, 12), 1650, 10), ((-8, 1, 6), 1000, 8), ((3, -11, 5), 1800, 7)]:
         light = bpy.data.lights.new("Softbox", "AREA")
@@ -359,9 +359,20 @@ def burner_report(low, game_length, engines):
     center = (points.max(axis=0) + points.min(axis=0)) / 2
     scale = game_length / max(size)
     nozzle = low.data.materials.find("nozzle")
-    indices = {i for p in low.data.polygons if p.material_index == nozzle for i in p.vertices}
-    exhaust = points[sorted(indices)]
-    outer = exhaust[exhaust[:, 0] > 0] if engines > 1 else exhaust
+    # Follow the outermost connected can. A plane cut could split a wide centre nozzle.
+    neighbours = {}
+    for face in low.data.polygons:
+        if face.material_index == nozzle:
+            for vertex in face.vertices:
+                neighbours.setdefault(vertex, set()).update(face.vertices)
+    pending = [max(neighbours, key=lambda i: points[i, 0])]
+    visited = set()
+    while pending:
+        vertex = pending.pop()
+        if vertex not in visited:
+            visited.add(vertex)
+            pending.extend(neighbours[vertex] - visited)
+    outer = points[sorted(visited)]
     rim = outer[outer[:, 1] < outer[:, 1].min() + 0.075]
     x, y, z = (rim.mean(axis=0) - center) * scale
     values = {"dy": z + 0.12 * size[2] * scale, "dz": -y - (size[1] * scale / 2 - 0.5)}
@@ -417,3 +428,159 @@ def export(low, stem, game_length, engines):
     print("GLB:", triangles, "triangles,", len(data), "bytes, 2 WebP images", flush=True)
     burner_report(low, game_length, engines)
     shutil.copyfile(candidate, dest)
+
+
+def pod(name, stations, x, zones, across=32, steps=3):
+    """Closed longitudinal loft. Stations give y, radius X/Z, and Z offset."""
+    keys = np.asarray(stations)
+    ys = np.concatenate(
+        [np.linspace(a, b, steps, endpoint=False) for a, b in zip(keys[:-1, 0], keys[1:, 0])]
+        + [keys[-1:, 0]]
+    )
+    # Monotone cubic interpolation softens the canopy without overshooting its stations.
+    slopes = np.diff(keys[:, 1:], axis=0) / np.diff(keys[:, 0])[:, None]
+    tangent = np.zeros_like(keys[:, 1:])
+    tangent[0], tangent[-1] = slopes[0], slopes[-1]
+    for i, (a, b) in enumerate(zip(slopes, slopes[1:]), 1):
+        np.divide(2 * a * b, a + b, out=tangent[i], where=a * b > 0)
+    rows = []
+    for y in ys:
+        i = min(len(keys) - 2, np.searchsorted(keys[1:, 0], y))
+        interval = keys[i + 1, 0] - keys[i, 0]
+        t = (y - keys[i, 0]) / interval
+        w, h, z = (
+            (1 + 2 * t) * (1 - t) ** 2 * keys[i, 1:]
+            + t * (1 - t) ** 2 * interval * tangent[i]
+            + t * t * (3 - 2 * t) * keys[i + 1, 1:]
+            + t * t * (t - 1) * interval * tangent[i + 1]
+        )
+        rows.append(
+            [
+                (
+                    x + w * math.cos(j * math.tau / across),
+                    y,
+                    z + h * math.sin(j * math.tau / across),
+                )
+                for j in range(across)
+            ]
+        )
+
+    def paint(i, j):
+        return zones(ys[i], (j + 0.5) * math.tau / across) if callable(zones) else zones
+
+    return rings(name, rows, paint, (paint(0, 0), paint(len(ys) - 2, 0)))
+
+
+def foil(name, side, stations, vertical=False, control=True):
+    """Spanwise sections: extent, leading Y, trailing Y, datum, half-thickness."""
+    keys = np.asarray(stations)
+    samples = np.unique(np.r_[np.linspace(keys[0, 0], keys[-1, 0], 13), keys[:, 0]])
+    rows = []
+    segments = 20
+    for s in samples:
+        lead, trail, datum, thick = [np.interp(s, keys[:, 0], keys[:, i]) for i in range(1, 5)]
+        row = []
+        for j in range(segments):
+            a = j * math.tau / segments
+            chord = (1 - math.cos(a)) * 0.5
+            y = lead + (trail - lead) * chord
+            camber = thick * math.sin(a) * (1.16 - 0.48 * chord)
+            row.append(
+                (side * (datum + camber), y, s) if vertical else (side * s, y, datum + camber)
+            )
+        rows.append(row)
+
+    def zone(i, j):
+        span = (samples[i] + samples[i + 1]) * 0.5
+        chord = (1 - math.cos((j + 0.5) * math.tau / segments)) * 0.5
+        if span > keys[-1, 0] - 0.12:
+            return "accent"
+        if control and chord > 0.78:
+            return "panel"
+        return "hull" if vertical or j < segments // 2 else "hull_lower"
+
+    return rings(name, rows, zone, ("hull", "accent"))
+
+
+def detail_meshes(parts, panel_relief, finish):
+    sources = []
+    for obj in parts:
+        name = obj.name
+        high = obj.copy()
+        high.data = obj.data.copy()
+        high.name = name + " • high"
+        bpy.context.collection.objects.link(high)
+        detailed = (
+            "Mainplane",
+            "Chined",
+            "Engine fairing",
+            "DSI",
+            "Canard",
+            "All-moving",
+            "Petalled",
+            "Fin boom",
+        )
+        if not name.startswith(detailed):
+            sources.append(high)
+            continue
+        # Preserve split normals at lip and end-cap borders as well as smooth flanks.
+        corners = high.data.attributes.new("corner_normal", "FLOAT_VECTOR", "CORNER")
+        corner_normals = np.empty(len(high.data.loops) * 3, np.float32)
+        high.data.corner_normals.foreach_get("vector", corner_normals)
+        corners.data.foreach_set("vector", corner_normals)
+        attr = high.data.attributes.new("surface_normal", "FLOAT_VECTOR", "POINT")
+        normals = np.empty(len(high.data.vertices) * 3, np.float32)
+        high.data.vertices.foreach_get("normal", normals)
+        attr.data.foreach_set("vector", normals)
+        levels = (
+            4
+            if name.startswith(("Mainplane", "Chined"))
+            else (
+                3
+                if name.startswith(("Engine fairing", "DSI", "Canard", "All-moving", "Petalled"))
+                else 1
+            )
+        )
+        sub = high.modifiers.new("Engraving resolution", "SUBSURF")
+        sub.subdivision_type = "SIMPLE"
+        sub.levels = levels
+        select([high])
+        bpy.ops.object.modifier_apply(modifier=sub.name)
+        data = high.data
+        coords = np.empty(len(data.vertices) * 3, np.float32)
+        original = np.empty_like(coords)
+        data.vertices.foreach_get("co", coords)
+        data.attributes["surface_normal"].data.foreach_get("vector", original)
+        coords, original = coords.reshape(-1, 3), original.reshape(-1, 3)
+        original /= np.maximum(np.linalg.norm(original, axis=1, keepdims=True), 1e-9)
+        relief = panel_relief(name, coords)
+        gradient = np.zeros_like(coords)
+        for axis in range(3):
+            delta = np.zeros(3, dtype=np.float32)
+            delta[axis] = 0.003
+            gradient[:, axis] = (
+                panel_relief(name, coords + delta) - panel_relief(name, coords - delta)
+            ) / 0.006
+        gradient -= np.sum(gradient * original, axis=1, keepdims=True) * original
+        corners = np.empty(len(data.loops) * 3, np.float32)
+        data.attributes["corner_normal"].data.foreach_get("vector", corners)
+        indices = np.empty(len(data.loops), np.int32)
+        data.loops.foreach_get("vertex_index", indices)
+        shading = corners.reshape(-1, 3) - gradient[indices]
+        shading /= np.maximum(np.linalg.norm(shading, axis=1, keepdims=True), 1e-9)
+        data.vertices.foreach_set("co", (coords + original * relief[:, None]).ravel())
+        data.update()
+        data.normals_split_custom_set(shading.tolist())
+        data.attributes.remove(data.attributes["corner_normal"])
+        data.attributes.remove(data.attributes["surface_normal"])
+        wear = finish(name, coords)
+        wear -= relief * 1.6
+        attr = data.attributes.new("finish_variation", "FLOAT", "POINT")
+        attr.data.foreach_set("value", wear)
+        sources.append(high)
+    print(
+        "High triangles:",
+        sum(sum(len(p.vertices) - 2 for p in h.data.polygons) for h in sources),
+        flush=True,
+    )
+    return sources

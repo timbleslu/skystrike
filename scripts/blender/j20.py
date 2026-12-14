@@ -10,6 +10,7 @@ import numpy as np
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common
+from common import pod, foil
 
 TAU = math.tau
 # Y station, half breadth at the chine, crown and belly heights above/below datum.
@@ -55,43 +56,6 @@ def centrebody(with_radome=False):
         return "hull" if j < angles // 2 else "hull_lower"
 
     return common.rings("Chined centrebody", rows, zone, ("hull", zone(len(ys) - 2, 0)))
-
-
-def pod(name, stations, x, zones, across=32, steps=3):
-    """Closed longitudinal loft. Stations give y, radius X/Z, and Z offset."""
-    keys = np.asarray(stations)
-    ys = np.concatenate(
-        [np.linspace(a, b, steps, endpoint=False) for a, b in zip(keys[:-1, 0], keys[1:, 0])]
-        + [keys[-1:, 0]]
-    )
-    # Monotone cubic interpolation softens the canopy without overshooting its stations.
-    slopes = np.diff(keys[:, 1:], axis=0) / np.diff(keys[:, 0])[:, None]
-    tangent = np.zeros_like(keys[:, 1:])
-    tangent[0], tangent[-1] = slopes[0], slopes[-1]
-    for i, (a, b) in enumerate(zip(slopes, slopes[1:]), 1):
-        np.divide(2 * a * b, a + b, out=tangent[i], where=a * b > 0)
-    rows = []
-    for y in ys:
-        i = min(len(keys) - 2, np.searchsorted(keys[1:, 0], y))
-        interval = keys[i + 1, 0] - keys[i, 0]
-        t = (y - keys[i, 0]) / interval
-        w, h, z = (
-            (1 + 2 * t) * (1 - t) ** 2 * keys[i, 1:]
-            + t * (1 - t) ** 2 * interval * tangent[i]
-            + t * t * (3 - 2 * t) * keys[i + 1, 1:]
-            + t * t * (t - 1) * interval * tangent[i + 1]
-        )
-        rows.append(
-            [
-                (x + w * math.cos(j * TAU / across), y, z + h * math.sin(j * TAU / across))
-                for j in range(across)
-            ]
-        )
-
-    def paint(i, j):
-        return zones(ys[i], (j + 0.5) * TAU / across) if callable(zones) else zones
-
-    return common.rings(name, rows, paint, (paint(0, 0), paint(len(ys) - 2, 0)))
 
 
 def fuselage():
@@ -153,37 +117,6 @@ def cockpit():
         40,
         6,
     )
-
-
-def foil(name, side, stations, vertical=False, control=True):
-    """Spanwise sections: extent, leading Y, trailing Y, datum, half-thickness."""
-    keys = np.asarray(stations)
-    samples = np.unique(np.r_[np.linspace(keys[0, 0], keys[-1, 0], 13), keys[:, 0]])
-    rows = []
-    segments = 20
-    for s in samples:
-        lead, trail, datum, thick = [np.interp(s, keys[:, 0], keys[:, i]) for i in range(1, 5)]
-        row = []
-        for j in range(segments):
-            a = j * TAU / segments
-            chord = (1 - math.cos(a)) * 0.5
-            y = lead + (trail - lead) * chord
-            camber = thick * math.sin(a) * (1.16 - 0.48 * chord)
-            row.append(
-                (side * (datum + camber), y, s) if vertical else (side * s, y, datum + camber)
-            )
-        rows.append(row)
-
-    def zone(i, j):
-        span = (samples[i] + samples[i + 1]) * 0.5
-        chord = (1 - math.cos((j + 0.5) * TAU / segments)) * 0.5
-        if span > keys[-1, 0] - 0.12:
-            return "accent"
-        if control and chord > 0.78:
-            return "panel"
-        return "hull" if vertical or j < segments // 2 else "hull_lower"
-
-    return common.rings(name, rows, zone, ("hull", "accent"))
 
 
 def wings():
@@ -430,99 +363,24 @@ def panel_relief(name, coords):
     return 0.68 * height
 
 
+def finish(name, coords):
+    # Variation in microfinish is baked into roughness only.
+    x, y, z = coords.T
+    wear = np.zeros_like(x)
+    if name.startswith("Mainplane"):
+        leading = np.interp(abs(x), [1.15, 2.22, 6.72, 6.85], [2.4, 0.94, -5.65, -5.86])
+        wear -= 0.13 * np.exp(-(((y - leading) / 0.20) ** 2))
+    if name.startswith(("Petalled", "Engine fairing", "Fin boom")):
+        wear += (
+            0.13
+            * np.clip((-y - 7.7) / 2.4, 0, 1)
+            * (0.66 + 0.34 * np.cos(12 * np.arctan2(z + 0.06, abs(x) - 0.91)))
+        )
+    return wear
+
+
 def build_high(parts):
-    sources = []
-    for obj in parts:
-        name = obj.name
-        high = obj.copy()
-        high.data = obj.data.copy()
-        high.name = name + " • high"
-        bpy.context.collection.objects.link(high)
-        detailed = (
-            "Mainplane",
-            "Chined",
-            "Engine fairing",
-            "DSI",
-            "Canard",
-            "All-moving",
-            "Petalled",
-            "Fin boom",
-        )
-        if not name.startswith(detailed):
-            sources.append(high)
-            continue
-        # Preserve split normals at lip and end-cap borders as well as smooth flanks.
-        corners = high.data.attributes.new("corner_normal", "FLOAT_VECTOR", "CORNER")
-        corner_normals = np.empty(len(high.data.loops) * 3, np.float32)
-        high.data.corner_normals.foreach_get("vector", corner_normals)
-        corners.data.foreach_set("vector", corner_normals)
-        attr = high.data.attributes.new("surface_normal", "FLOAT_VECTOR", "POINT")
-        normals = np.empty(len(high.data.vertices) * 3, np.float32)
-        high.data.vertices.foreach_get("normal", normals)
-        attr.data.foreach_set("vector", normals)
-        levels = (
-            4
-            if name.startswith(("Mainplane", "Chined"))
-            else (
-                3
-                if name.startswith(("Engine fairing", "DSI", "Canard", "All-moving", "Petalled"))
-                else 1
-            )
-        )
-        sub = high.modifiers.new("Engraving resolution", "SUBSURF")
-        sub.subdivision_type = "SIMPLE"
-        sub.levels = levels
-        common.select([high])
-        bpy.ops.object.modifier_apply(modifier=sub.name)
-        data = high.data
-        coords = np.empty(len(data.vertices) * 3, np.float32)
-        original = np.empty_like(coords)
-        data.vertices.foreach_get("co", coords)
-        data.attributes["surface_normal"].data.foreach_get("vector", original)
-        coords, original = coords.reshape(-1, 3), original.reshape(-1, 3)
-        original /= np.maximum(np.linalg.norm(original, axis=1, keepdims=True), 1e-9)
-        relief = panel_relief(name, coords)
-        gradient = np.zeros_like(coords)
-        for axis in range(3):
-            delta = np.zeros(3, dtype=np.float32)
-            delta[axis] = 0.003
-            gradient[:, axis] = (
-                panel_relief(name, coords + delta) - panel_relief(name, coords - delta)
-            ) / 0.006
-        gradient -= np.sum(gradient * original, axis=1, keepdims=True) * original
-        corners = np.empty(len(data.loops) * 3, np.float32)
-        data.attributes["corner_normal"].data.foreach_get("vector", corners)
-        indices = np.empty(len(data.loops), np.int32)
-        data.loops.foreach_get("vertex_index", indices)
-        shading = corners.reshape(-1, 3) - gradient[indices]
-        shading /= np.maximum(np.linalg.norm(shading, axis=1, keepdims=True), 1e-9)
-        data.vertices.foreach_set("co", (coords + original * relief[:, None]).ravel())
-        data.update()
-        data.normals_split_custom_set(shading.tolist())
-        data.attributes.remove(data.attributes["corner_normal"])
-        data.attributes.remove(data.attributes["surface_normal"])
-        # Variation in microfinish is baked into roughness only.
-        x, y, z = coords.T
-        wear = np.zeros_like(x)
-        if name.startswith("Mainplane"):
-            leading = np.interp(abs(x), [1.15, 2.22, 6.72, 6.85], [2.4, 0.94, -5.65, -5.86])
-            wear -= 0.13 * np.exp(-(((y - leading) / 0.20) ** 2))
-        if name.startswith(("Petalled", "Engine fairing", "Fin boom")):
-            wear += (
-                0.13
-                * np.clip((-y - 7.7) / 2.4, 0, 1)
-                * (0.66 + 0.34 * np.cos(12 * np.arctan2(z + 0.06, abs(x) - 0.91)))
-            )
-        wear -= relief * 1.6
-        attr = data.attributes.new("finish_variation", "FLOAT", "POINT")
-        attr.data.foreach_set("value", wear)
-        sources.append(high)
-    print(
-        "High triangles:",
-        sum(sum(len(p.vertices) - 2 for p in h.data.polygons) for h in sources),
-        flush=True,
-    )
-    return sources
+    return common.detail_meshes(parts, panel_relief, finish)
 
 
 def build_low(previews=True):

@@ -255,8 +255,14 @@ const SKINS = {
   ],
   'J-36': [
     { id: 'default', color: 0x4a525c, accent: 0xffd23f },
-    { id: 'desertghost', accent: 0xff9500, color: 0xc9b487, zones: { 'PartMaterialClone': 0xc9b487, 'DSEG14Classic-Regular_Atlas_Material_Instance': 0xe2d4ab, 'DoNothingMaterialClone': 0xff9500, 'PartTransparentZWriteClone': 0x4a3c1d } },
-    { id: 'nightfall', accent: 0x36e0ff, color: 0x2c333f, zones: { 'PartMaterialClone': 0x2c333f, 'DSEG14Classic-Regular_Atlas_Material_Instance': 0x4c5666, 'DoNothingMaterialClone': 0x36e0ff, 'PartTransparentZWriteClone': 0x0c1018 } },
+    { id: 'desertghost', accent: 0xff9500, color: 0xc9b487, zones: {
+      hull: 0xc9b487, hull_lower: 0xe2d4ab, panel: 0xe2d4ab, radome: 0x4a3c1d,
+      intake: 0x4a3c1d, accent: 0xff9500,
+    } },
+    { id: 'nightfall', accent: 0x36e0ff, color: 0x2c333f, zones: {
+      hull: 0x2c333f, hull_lower: 0x4c5666, panel: 0x4c5666, radome: 0x0c1018,
+      intake: 0x0c1018, accent: 0x36e0ff,
+    } },
   ],
   'J-50': [
     { id: 'default', color: 0xc2c8ce, accent: 0x36e0ff },
