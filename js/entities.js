@@ -775,7 +775,7 @@ const BURN_OVERRIDE = {
   RAFALE: { dy: -0.8, dz: -1.6 },
   FA18:   { dz: -1.2 },
   F47:    { dz: 0.45, xw: 1.55 },
-  J36:    { dy: 0.3, dz: -0.65 },
+  J36:    { dy: 0.25, dz: -0.65 },
   J50:    { dy: 1.3, dz: -1.5 },
 };
 /* colourless exports get the SKINS paint in-code (applyPaint); the rest carry baked liveries — never repaint them */
