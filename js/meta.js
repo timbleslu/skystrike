@@ -239,8 +239,14 @@ const SKINS = {
   ],
   'F-47': [
     { id: 'default', color: 0x3c4a58, accent: 0x36e0ff },
-    { id: 'eagle', accent: 0x36e0ff, color: 0x9aa3ae, zones: { 'DoNothingMaterialClone': 0x9aa3ae, 'AngkatanBersenjata-2OD4o_Atlas_Material_Instance': 0x5b6470 } },
-    { id: 'havglass', accent: 0xffb020, color: 0x3d444d, zones: { 'DoNothingMaterialClone': 0x3d444d, 'AngkatanBersenjata-2OD4o_Atlas_Material_Instance': 0x707a86 } },
+    { id: 'eagle', accent: 0x36e0ff, color: 0x9aa3ae, zones: {
+      hull: 0x9aa3ae, hull_lower: 0x5b6470, panel: 0x5b6470, radome: 0x5b6470,
+      intake: 0x5b6470, accent: 0x36e0ff,
+    } },
+    { id: 'havglass', accent: 0xffb020, color: 0x3d444d, zones: {
+      hull: 0x3d444d, hull_lower: 0x707a86, panel: 0x707a86, radome: 0x707a86,
+      intake: 0x707a86, accent: 0xffb020,
+    } },
   ],
   'J-20': [
     { id: 'default', color: 0x2d3138, accent: 0xff5a3c },
