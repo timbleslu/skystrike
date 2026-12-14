@@ -749,40 +749,45 @@ function buildJet(color, accent, cfg, hero) {
 }
 
 /* glTF hero models (High tier; buildJet until loaded / on Low): loaded once, centred, oriented and
-   scaled, then cloned per spawn. rotY points the nose at -Z — the models don't share a native
-   orientation (verified per model on a top-down contact sheet). len = target max dimension. */
+   scaled, then cloned per spawn. All exports point their nose at -Z. len = target max dimension. */
 const JET_MODELS = {
-  F22:    { file: 'f22.glb',    rotY: -Math.PI / 2, len: 26 },
-  SU57:   { file: 'su57.glb',   rotY:  Math.PI / 2, len: 26 },
-  RAFALE: { file: 'rafale.glb', rotY: -Math.PI / 2, len: 26 },
-  EFT:    { file: 'eft.glb',    rotY:  Math.PI / 2, len: 26 },
-  FA18:   { file: 'fa18.glb',   rotY:  Math.PI / 2, len: 26 },
-  J20:    { file: 'j20.glb',    rotY:  Math.PI / 2, len: 26 },
-  J36:    { file: 'j36.glb',    rotY:  Math.PI,     len: 28 },
-  F35:    { file: 'f35.glb',    rotY:  Math.PI,     len: 26 },
-  F47:    { file: 'f47.glb',    rotY:  Math.PI,     len: 26 },
-  J50:    { file: 'j50.glb',    rotY:  Math.PI,     len: 26 },
-  TEJAS:  { file: 'tejas.glb',  rotY:  Math.PI,     len: 24 },
-  STD:    { file: 'std.glb',    rotY:  Math.PI / 2, len: 26 },
-  BOMBER: { file: 'bomber.glb', rotY: -Math.PI / 2, len: 44 },
+  F22:    { file: 'f22.glb',    rotY: 0, len: 26 },
+  SU57:   { file: 'su57.glb',   rotY: 0, len: 26 },
+  RAFALE: { file: 'rafale.glb', rotY: 0, len: 26 },
+  EFT:    { file: 'eft.glb',    rotY: 0, len: 26 },
+  FA18:   { file: 'fa18.glb',   rotY: 0, len: 26 },
+  J20:    { file: 'j20.glb',    rotY: 0, len: 26 },
+  J36:    { file: 'j36.glb',    rotY: 0, len: 28 },
+  F35:    { file: 'f35.glb',    rotY: 0, len: 26 },
+  F47:    { file: 'f47.glb',    rotY: 0, len: 26 },
+  J50:    { file: 'j50.glb',    rotY: 0, len: 26 },
+  TEJAS:  { file: 'tejas.glb',  rotY: 0, len: 24 },
+  STD:    { file: 'std.glb',    rotY: 0, len: 26 },
+  BOMBER: { file: 'bomber.glb', rotY: 0, len: 44 },
 };
 /* afterburner anchor tweaks, tuned visually against the model nozzles: xw = half twin-nozzle spacing
    (default 1.1), dy = plume up(+)/down(-), dz = plume aft(+)/forward(-) */
 const BURN_OVERRIDE = {
-  SU57:   { xw: 2.0, dy: 0.6, dz: -1.5 },
-  EFT:    { dy: -0.8, dz: -1.6 },
-  RAFALE: { dy: -0.8, dz: -1.6 },
-  FA18:   { dz: -1.2 },
-  F47:    { xw: 2.0, dy: 1.4 },
-  J36:    { xw: 0.95, dy: 1.6 },
-  J50:    { dy: 1.3, dz: -1.5 },
+  F22:    { dy: -1.1, dz: -0.9, xw: 1.4 },
+  SU57:   { dy: -0.45, dz: -1.05, xw: 2.4 },
+  RAFALE: { dy: -1.1, dz: 0.45, xw: 1.55 },
+  EFT:    { dy: -1.2, dz: 0.45, xw: 1.4 },
+  FA18:   { dy: -1, dz: -0.1, xw: 1.4 },
+  J20:    { dy: -0.55, dz: 0.45 },
+  J36:    { dy: 0.25, dz: -0.65 },
+  F35:    { dy: -0.7, dz: -0.75 },
+  F47:    { dz: 0.45, xw: 1.55 },
+  J50:    { dy: 0.3, dz: 0.1, xw: 1.45 },
+  TEJAS:  { dy: -1, dz: 0.45 },
+  STD:    { dy: -0.85, dz: -0.1 },
+  BOMBER: { dy: 0.3, dz: -3, xw: 2.85 },
 };
-/* colourless exports get the SKINS paint in-code (applyPaint); the rest carry baked liveries — never repaint them */
-const TEXTURELESS_SHAPES = { F47: 1, J20: 1, J36: 1, J50: 1, STD: 1, EFT: 1, FA18: 1 };
+/* Only jets with selectable skins use applyPaint. The others keep their exported material colours. */
+const SKINNABLE_SHAPES = { F47: 1, J20: 1, J36: 1, J50: 1, STD: 1, EFT: 1, FA18: 1 };
 function loadJetModels() {
   if (gfxTier === 'low') return;   // procedural only; skip the model memory entirely
   const loader = new THREE.GLTFLoader();
-  const draco = new THREE.DRACOLoader();   // some models ship Draco-compressed
+  const draco = new THREE.DRACOLoader();   // all models ship Draco-compressed
   draco.setDecoderPath('vendor/draco/');
   loader.setDRACOLoader(draco);
   Object.keys(JET_MODELS).forEach(id => {
@@ -802,7 +807,7 @@ function loadJetModels() {
           if (!o.material || !o.material.transparent) o.castShadow = true;
         }
       });
-      wrap.userData.textureless = !!TEXTURELESS_SHAPES[id];
+      wrap.userData.skinnable = !!SKINNABLE_SHAPES[id];
       // afterburner anchors from the oriented bbox: just inside the tail (+Z), slightly below centre
       const bb = new THREE.Box3().setFromObject(wrap);
       const bs = bb.getSize(new THREE.Vector3()), bc = bb.getCenter(new THREE.Vector3());
@@ -852,7 +857,7 @@ function addBurner(g, burn, accent) {
   g.userData.heatMat = heatMat;   // emissive sink: glTF models have no nozzle-interior mesh
 }
 
-/* textured enemy glTF can't take red paint, so give each instance a red emissive sheen for friend/foe
+/* Give fixed-livery enemies a red emissive sheen for friend/foe
    readability. Template materials are shared — clone per mesh, tagged shared:false so disposeGroup frees it. */
 function applyFoeTint(obj) {
   const tintOne = (m) => {
@@ -867,8 +872,9 @@ function applyFoeTint(obj) {
   });
 }
 
-/* paint a textureless jet: `paint` is a colour number or a skin {color, zones?} where zones maps
+/* paint a skinnable jet: `paint` is a colour number or a skin {color, zones?} where zones maps
    material.name → colour (fallback color). Clones materials per instance like applyFoeTint. */
+const PAINT_KEEP = new Set(['canopy', 'nozzle']);
 function applyPaint(obj, paint) {
   if (typeof paint === 'number') paint = { color: paint };
   const base = paint.color, zones = paint.zones || null;
@@ -876,7 +882,7 @@ function applyPaint(obj, paint) {
     if (!o.isMesh || !o.material) return;
     const paintOne = (m) => {
       const c = m.clone(); c.userData = { shared: false };
-      const col = (zones && m.name && zones[m.name] != null) ? zones[m.name] : base;
+      const col = (zones && m.name && zones[m.name] != null) ? zones[m.name] : (PAINT_KEEP.has(m.name) ? null : base);
       if (c.color && col != null) c.color = new THREE.Color(col);
       return c;
     };
@@ -890,7 +896,7 @@ function cloneJetGLTF(id, color, accent, opts) {
   const inner = jetGLTF[id].clone(true);
   const g = new THREE.Group();
   g.add(inner);
-  if (jetGLTF[id].userData.textureless && (opts.skin || typeof color === 'number')) applyPaint(inner, opts.skin || color);
+  if (jetGLTF[id].userData.skinnable && (opts.skin || typeof color === 'number')) applyPaint(inner, opts.skin || color);
   else if (opts.enemy) applyFoeTint(inner);
   const burn = jetGLTF[id].userData.burn;
   if (burn) addBurner(g, burn, accent);

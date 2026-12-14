@@ -228,44 +228,68 @@ function applyMetaPerks(player) {
   }
 }
 
-/* Paint skins, only for the texture-less glTF jets (the rest ship baked liveries). 'default' is plain and
-   always owned; designed skins colour-block by material name via `zones` (the exports have no usable UVs),
+/* Paint skins for glTF jets with flat base colours. 'default' is plain and
+   always owned; designed skins colour-block by material name via `zones`,
    `color` is the fallback for unnamed materials, `accent` drives the afterburner. Material names: `npx @gltf-transform/cli inspect <glb>`. */
 const SKINS = {
   'FT-1': [
     { id: 'default', color: 0x9aa3ad, accent: 0xffd23f },
-    { id: 'splinter', accent: 0x4fd1ff, color: 0x394d74, zones: { 'Grey': 0x394d74, 'Material': 0x394d74, 'LightGrey': 0x5b73a4, 'Material.002': 0x5b73a4, 'Black': 0x141b29, 'Green': 0x222d44, 'Yellow': 0x4fd1ff, 'Material.001': 0x4fd1ff } },
-    { id: 'valedictor', accent: 0xffcf33, color: 0x2b3340, zones: { 'Grey': 0x2b3340, 'Material': 0x2b3340, 'LightGrey': 0x3c4658, 'Material.002': 0x3c4658, 'Black': 0x11161f, 'Green': 0x202632, 'Yellow': 0xffcf33, 'Material.001': 0xffcf33 } },
+    { id: 'splinter', accent: 0x4fd1ff, color: 0x394d74, zones: { panel: 0x5b73a4, hull_lower: 0x222d44, radome: 0x141b29, intake: 0x141b29, accent: 0x4fd1ff } },
+    { id: 'valedictor', accent: 0xffcf33, color: 0x2b3340, zones: { panel: 0x3c4658, hull_lower: 0x202632, radome: 0x11161f, intake: 0x11161f, accent: 0xffcf33 } },
   ],
   'F-47': [
     { id: 'default', color: 0x3c4a58, accent: 0x36e0ff },
-    { id: 'eagle', accent: 0x36e0ff, color: 0x9aa3ae, zones: { 'DoNothingMaterialClone': 0x9aa3ae, 'AngkatanBersenjata-2OD4o_Atlas_Material_Instance': 0x5b6470 } },
-    { id: 'havglass', accent: 0xffb020, color: 0x3d444d, zones: { 'DoNothingMaterialClone': 0x3d444d, 'AngkatanBersenjata-2OD4o_Atlas_Material_Instance': 0x707a86 } },
+    { id: 'eagle', accent: 0x36e0ff, color: 0x9aa3ae, zones: {
+      hull: 0x9aa3ae, hull_lower: 0x5b6470, panel: 0x5b6470, radome: 0x5b6470,
+      intake: 0x5b6470, accent: 0x36e0ff,
+    } },
+    { id: 'havglass', accent: 0xffb020, color: 0x3d444d, zones: {
+      hull: 0x3d444d, hull_lower: 0x707a86, panel: 0x707a86, radome: 0x707a86,
+      intake: 0x707a86, accent: 0xffb020,
+    } },
   ],
   'J-20': [
     { id: 'default', color: 0x2d3138, accent: 0xff5a3c },
-    { id: 'silverdragon', accent: 0xff5a3c, color: 0x9aa6b2, zones: { 'grey': 0x9aa6b2, 'material_0': 0x9aa6b2, 'Material.007': 0xb4bdc6, 'Material.005': 0xb4bdc6, 'Material.009': 0xb4bdc6, 'Material.003': 0x6c7783, 'Material.099': 0x6c7783, 'Material.002': 0x6c7783, 'Material.001': 0x4a535d, 'Material.026': 0x4a535d, 'Facade_Glass': 0x10171f, 'Basic_Glass.001': 0x10171f } },
-    { id: 'mightydragon', accent: 0xff7a1e, color: 0x8e1a1a, zones: { 'grey': 0x8e1a1a, 'material_0': 0x8e1a1a, 'Material.007': 0xb83a2a, 'Material.005': 0xb83a2a, 'Material.009': 0xb83a2a, 'Material.003': 0x5e1010, 'Material.099': 0x5e1010, 'Material.002': 0x5e1010, 'Material.001': 0x3a0a0a, 'Material.026': 0x3a0a0a, 'Facade_Glass': 0x1f0606, 'Basic_Glass.001': 0x1f0606 } },
+    { id: 'silverdragon', accent: 0xff5a3c, color: 0x9aa6b2, zones: {
+      hull: 0x9aa6b2, hull_lower: 0xb4bdc6, panel: 0x6c7783, radome: 0x6c7783,
+      intake: 0x4a535d, canopy: 0x10171f, accent: 0xb4bdc6,
+    } },
+    { id: 'mightydragon', accent: 0xff7a1e, color: 0x8e1a1a, zones: {
+      hull: 0x8e1a1a, hull_lower: 0x5e1010, panel: 0xb83a2a, radome: 0x5e1010,
+      intake: 0x3a0a0a, canopy: 0x1f0606, accent: 0xff7a1e,
+    } },
   ],
   'J-36': [
     { id: 'default', color: 0x4a525c, accent: 0xffd23f },
-    { id: 'desertghost', accent: 0xff9500, color: 0xc9b487, zones: { 'PartMaterialClone': 0xc9b487, 'DSEG14Classic-Regular_Atlas_Material_Instance': 0xe2d4ab, 'DoNothingMaterialClone': 0xff9500, 'PartTransparentZWriteClone': 0x4a3c1d } },
-    { id: 'nightfall', accent: 0x36e0ff, color: 0x2c333f, zones: { 'PartMaterialClone': 0x2c333f, 'DSEG14Classic-Regular_Atlas_Material_Instance': 0x4c5666, 'DoNothingMaterialClone': 0x36e0ff, 'PartTransparentZWriteClone': 0x0c1018 } },
+    { id: 'desertghost', accent: 0xff9500, color: 0xc9b487, zones: {
+      hull: 0xc9b487, hull_lower: 0xe2d4ab, panel: 0xe2d4ab, radome: 0x4a3c1d,
+      intake: 0x4a3c1d, accent: 0xff9500,
+    } },
+    { id: 'nightfall', accent: 0x36e0ff, color: 0x2c333f, zones: {
+      hull: 0x2c333f, hull_lower: 0x4c5666, panel: 0x4c5666, radome: 0x0c1018,
+      intake: 0x0c1018, accent: 0x36e0ff,
+    } },
   ],
   'J-50': [
     { id: 'default', color: 0xc2c8ce, accent: 0x36e0ff },
-    { id: 'arctic', accent: 0x6bd6ff, color: 0xd3d7d9, zones: { 'PartMaterialClone': 0xd3d7d9, 'PartTransparentClone': 0x949ea8, 'PartTransparentZWriteClone': 0x949ea8, 'DoNothingMaterialClone': 0x6bd6ff } },
-    { id: 'nightreaper', accent: 0xff2a5a, color: 0x1a1b1f, zones: { 'PartMaterialClone': 0x1a1b1f, 'PartTransparentClone': 0x0e0f12, 'PartTransparentZWriteClone': 0x0e0f12, 'DoNothingMaterialClone': 0xff3060 } },
+    { id: 'arctic', accent: 0x6bd6ff, color: 0xd3d7d9, zones: {
+      hull: 0xd3d7d9, hull_lower: 0x949ea8, panel: 0x949ea8, radome: 0x6bd6ff,
+      intake: 0x6bd6ff, accent: 0x6bd6ff,
+    } },
+    { id: 'nightreaper', accent: 0xff2a5a, color: 0x1a1b1f, zones: {
+      hull: 0x1a1b1f, hull_lower: 0x0e0f12, panel: 0x0e0f12, radome: 0xff3060,
+      intake: 0xff3060, accent: 0xff2a5a,
+    } },
   ],
   'EFT': [
     { id: 'default', color: 0x5f6a72, accent: 0xff5a3c },
-    { id: 'tigermeet', accent: 0xffcf33, color: 0xe07b1e, zones: { 'white': 0xe07b1e, 'Whitish_grey.001': 0xf2a64d, 'Whitish_grey.002': 0xf2a64d, 'Material.001': 0xa8500f, 'Material.002': 0xa8500f, 'Not_so_dark': 0xa8500f, 'Darker_paint': 0x6e3408, 'Darker_paint.001': 0x6e3408, 'darkness': 0x6e3408, 'darkenss': 0x6e3408, 'darkenss.001': 0x6e3408, 'Darkness.001': 0x6e3408, 'Nato_black': 0x241208, 'Eurofighter_RT': 0x141414, 'Eurofighter_RT.001': 0x141414, 'Eurofighter_LT': 0x141414, 'Glowing_green.001': 0xffcf33 } },
-    { id: 'nightjar', accent: 0xff5a3c, color: 0x33383f, zones: { 'white': 0x33383f, 'Whitish_grey.001': 0x515862, 'Whitish_grey.002': 0x515862, 'Material.001': 0x262b31, 'Material.002': 0x262b31, 'Not_so_dark': 0x262b31, 'Darker_paint': 0x1b1f24, 'Darker_paint.001': 0x1b1f24, 'darkness': 0x1b1f24, 'darkenss': 0x1b1f24, 'darkenss.001': 0x1b1f24, 'Darkness.001': 0x1b1f24, 'Nato_black': 0x0e1013, 'Eurofighter_RT': 0x3c434b, 'Eurofighter_RT.001': 0x3c434b, 'Eurofighter_LT': 0x3c434b, 'Glowing_green.001': 0xff5a3c } },
+    { id: 'tigermeet', accent: 0xffcf33, color: 0xe07b1e, zones: { panel: 0xf2a64d, hull_lower: 0xa8500f, radome: 0x6e3408, intake: 0x6e3408, accent: 0xffcf33 } },
+    { id: 'nightjar', accent: 0xff5a3c, color: 0x33383f, zones: { panel: 0x515862, hull_lower: 0x262b31, radome: 0x1b1f24, intake: 0x1b1f24, accent: 0xff5a3c } },
   ],
   'FA18': [
     { id: 'default', color: 0x6b7782, accent: 0x36e0ff },
-    { id: 'aggressor', accent: 0x36e0ff, color: 0x2e3742, zones: { 'Base_paint': 0x2e3742, 'Base_paint_2': 0x2e3742, 'side_color': 0x556272, 'Whitish_grey.001': 0x556272, 'Whitish_grey.002': 0x556272, 'Not_so_dark.001': 0x3c4854, 'Darker_paint': 0x3c4854, 'Fa18_L': 0x3c4854, 'Fa18_R': 0x3c4854, 'Darkness.001': 0x222932, 'darkenss': 0x222932, 'darkenss.001': 0x222932, 'Nato_black': 0x222932, 'Fa18_engine': 0x161b21, 'engine_color': 0x161b21, 'Glowing_green.001': 0x36e0ff } },
-    { id: 'blueangel', accent: 0xffd23f, color: 0x1c4fbf, zones: { 'Base_paint': 0x1c4fbf, 'Base_paint_2': 0x1c4fbf, 'side_color': 0x3f74e0, 'Whitish_grey.001': 0x3f74e0, 'Whitish_grey.002': 0x3f74e0, 'Not_so_dark.001': 0x143a96, 'Darker_paint': 0x143a96, 'Fa18_L': 0x143a96, 'Fa18_R': 0x143a96, 'Darkness.001': 0x0d2a72, 'darkenss': 0x0d2a72, 'darkenss.001': 0x0d2a72, 'Nato_black': 0x0d2a72, 'Fa18_engine': 0x0a1f55, 'engine_color': 0x0a1f55, 'Glowing_green.001': 0xffd23f } },
+    { id: 'aggressor', accent: 0x36e0ff, color: 0x2e3742, zones: { panel: 0x556272, hull_lower: 0x3c4854, radome: 0x222932, intake: 0x222932, accent: 0x36e0ff } },
+    { id: 'blueangel', accent: 0xffd23f, color: 0x1c4fbf, zones: { panel: 0x3f74e0, hull_lower: 0x143a96, radome: 0x0d2a72, intake: 0x0d2a72, accent: 0xffd23f } },
   ],
 };
 
