@@ -41,7 +41,7 @@ const R = await page.evaluate(() => {
   ok('#missionCard exists', !!g('missionCard'));
   try { localStorage.removeItem('skystrike_seenMissionType_strike'); } catch (e) {}
 
-  showMissionCard('strike', 'op.ironVeil.l7.blurb');
+  showMissionCard('strike', 'op.sarai.l3.blurb');
   const card = g('missionCard');
   ok('card shows on mission start', card && card.classList.contains('show'));
   ok('card title = STRIKE type name', g('missionCardTitle') && g('missionCardTitle').textContent === t('mission.name.strike'));
@@ -54,7 +54,7 @@ const R = await page.evaluate(() => {
   dismissMissionCard();
   ok('dismiss clears the card', !card.classList.contains('show') && !card.classList.contains('interactive'));
 
-  showMissionCard('strike', 'op.ironVeil.l7.blurb');
+  showMissionCard('strike', 'op.sarai.l3.blurb');
   ok('repeat encounter is non-interactive (does not block flying)', !card.classList.contains('interactive'));
   ok('repeat encounter arms the 5s auto-dismiss', missionCardT === 5);
   ok('repeat encounter hides the TAP hint', g('missionCardHint') && g('missionCardHint').style.display === 'none');
@@ -62,11 +62,11 @@ const R = await page.evaluate(() => {
   dismissMissionCard();
 
   ok('#opLore panel exists', !!g('opLore'));
-  openOperationLore('ironVeil');
+  openOperationLore('sarai');
   const lore = g('opLore');
   ok('op-lore panel shows on operation tap', lore && lore.classList.contains('show'));
-  ok('op-lore title = operation name', g('opLoreTitle') && g('opLoreTitle').textContent === t('op.ironVeil.name'));
-  ok('op-lore body = operation lore text', g('opLoreBody') && g('opLoreBody').textContent === t('op.ironVeil.lore') && g('opLoreBody').textContent.length > 20);
+  ok('op-lore title = operation name', g('opLoreTitle') && g('opLoreTitle').textContent === t('op.sarai.name'));
+  ok('op-lore body = operation lore text', g('opLoreBody') && g('opLoreBody').textContent === t('op.sarai.lore') && g('opLoreBody').textContent.length > 20);
   ok('op-lore has Enter + Back actions', !!(g('opLoreGo') && g('opLoreBack') && g('opLoreGo').textContent && g('opLoreBack').textContent));
   g('opLoreGo').click();
   ok('Enter proceeds to the level map', g('levelMap') && g('levelMap').classList.contains('show') && !lore.classList.contains('show'));

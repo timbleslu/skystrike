@@ -1,7 +1,7 @@
-/* Dev-only headless verification of OPERATION POLAR VORTEX (campaign op4). Boots the game (shot.mjs
-   boot pattern), sets the dev unlock bypass, drives operations-select → the op4 briefing (asserting
-   the briefing DOM shows RESOLVED strings — NO raw op.* i18n key leaks anywhere on screen), then
-   launches 3 distinct levels (l1/l4/l8) far enough to render the arctic arena. Saves op4-check-*.png.
+/* Dev-only headless verification of ACT IV · LAST LIGHT (campaign act 4, northreach). Boots the game
+   (shot.mjs boot pattern), sets the dev unlock bypass, drives operations-select → the act-4 briefing
+   (asserting the briefing DOM shows RESOLVED strings — NO raw op.* i18n key leaks anywhere on screen),
+   then launches 3 distinct missions (l1/l3/l4) far enough to render the arctic arena. Saves op4-check-*.png.
    Exits non-zero on any failed assertion or page error. Usage: node scripts/verify-op4.mjs [outPrefix] */
 import { launchGame, bootToHangar } from './lib/boot.mjs';
 
@@ -21,15 +21,15 @@ const brief = await page.evaluate(() => {
   const A = (name, cond) => out.asserts.push({ name, pass: !!cond });
   devUnlockLevels = true;
   if (typeof devUnlockAll !== 'undefined') devUnlockAll = true;
-  const op = OPERATIONS.find(o => o.id === 'polarVortex');
-  A('op4 polarVortex present in OPERATIONS', !!op);
-  A('op4 has 8 levels', !!op && op.levels.length === 8);
+  const op = OPERATIONS.find(o => o.id === 'northreach');
+  A('act4 northreach present in OPERATIONS', !!op);
+  A('act4 has 4 missions', !!op && op.levels.length === 4);
 
   openOperationsSelect();
   A('operations-select shown', document.getElementById('opsSelect').classList.contains('show'));
-  A('op4 card rendered in ops list', /POLAR VORTEX/i.test(document.getElementById('opsList').textContent || ''));
+  A('op4 card rendered in ops list', /LAST LIGHT/i.test(document.getElementById('opsList').textContent || ''));
 
-  openBriefing('polarVortex', 0);
+  openBriefing('northreach', 0);
   A('briefing overlay shown', document.getElementById('briefing').classList.contains('show'));
 
   const keys = new Set();
@@ -51,12 +51,12 @@ brief.asserts.forEach(a => results.push(a));
 await page.waitForTimeout(200);
 await page.screenshot({ path: `${prefix}-briefing.png` });
 
-const LEVELS = [[0, 'l1'], [3, 'l4'], [7, 'l8']];
+const LEVELS = [[0, 'l1'], [2, 'l3'], [3, 'l4']];
 for (const [idx, tag] of LEVELS) {
   const r = await page.evaluate((i) => {
     devUnlockLevels = true;
     if (typeof devUnlockAll !== 'undefined') devUnlockAll = true;
-    launchLevel('polarVortex', i);
+    launchLevel('northreach', i);
     const lvl = (typeof currentCampaignLevel === 'function') ? currentCampaignLevel() : null;
     return {
       state: (typeof state !== 'undefined') ? state : null,

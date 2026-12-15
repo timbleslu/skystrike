@@ -14,7 +14,7 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 | `npm test` | Node unit tests (`tests/*.test.js`, plain `assert`, ~5 s) |
 | `npm run verify` | ALL headless browser gates `scripts/verify-*.mjs` (~15 min, retries once) — **merge gate** |
 | `node scripts/verify-<name>.mjs` | one gate |
-| `node scripts/verify-campaign.mjs [op:idx] [passive]` | campaign bot — all levels, or one (`ironVeil:5`) |
+| `node scripts/verify-campaign.mjs [op:idx] [passive]` | campaign bot — all missions, or one (`sarai:2`) |
 | `npm run check` | test + verify |
 | `node scripts/i18n.mjs get\|set\|rm\|apply\|check` | edit/inspect strings without opening `js/lang/*` (see Recipes) |
 | `node scripts/shot.mjs <prefix> [tod]` | hangar/flight/fx screenshots (graphics changes) |
@@ -42,8 +42,8 @@ Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` 
 | `combat.js` | Player flight/weapons, missiles, damage, `killEnemy`, specials, boss phase FX, AWACS calls |
 | `main.js` | Game loop `animate`, wave scheduling `nextWave`/`handleWaves`, spawners, wingmen/CCA, `spawnCampaignBoss` |
 | `meta.js` | Persistent progression (SP, jets, skins, perks, achievements, stars, campaign saves) |
-| `opmap.js` | `OPERATIONS` campaign data (4 ops, 33 levels) + `levelPlan` |
-| `missions.js` | Typed missions + multi-beat sequence walker (pure `planPhase`) + glue: `allies` (friendly units), raids, radio `say`, timed events |
+| `opmap.js` | `OPERATIONS` campaign data (one war, 4 acts, 18 missions incl. 2 branch alternates) + `levelPlan` |
+| `missions.js` | Typed missions + multi-beat sequence walker (pure `planPhase`) + glue: `allies` (friendly units), raids, radio `say`, timed events, campaign set pieces (penetrate ceiling, barrage, support cut, checkpoints) |
 | `hud.js` | Canvas HUD (`drawHUD(hudView)` + `draw*` family) |
 | `ui-hud.js` | DOM HUD (`updateDom`), camera, `hudViewState` (reused objects — same-frame only), radio comms, mission title card, banners, tutorial |
 | `nav.js` | Full-screen router `SCREENS`/`showScreen`, Esc = BACK (`MENU_BACK`) |
@@ -74,7 +74,7 @@ Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` 
 - Before merging: `npm test` + `npm run verify` green. After UI/CSS changes, look at screenshots (`shot.mjs` / `shot-campaign.mjs`) at desktop + phone.
 
 ## Current state
-v1.9 — feature-complete web game: Endless / Daily / Weekly / Boss Rush modes, 4-operation scripted campaign, meta-progression, EN/ZH/KO. iOS: Capacitor scaffold removed (`npm run build:www` → `www/`, then `npx cap add ios`); before App Store: swap `storage.js` to `@capacitor/preferences` + device smoke test.
+v1.9 — feature-complete web game: Endless / Daily / Weekly / Boss Rush modes, a 4-act scripted campaign war (2026-12 redesign), meta-progression, EN/ZH/KO. iOS: Capacitor scaffold removed (`npm run build:www` → `www/`, then `npx cap add ios`); before App Store: swap `storage.js` to `@capacitor/preferences` + device smoke test.
 **Open:** device smoke tests (touch/motion/fps can't be simulated headless); ZH/KO strings are model-reviewed but not yet native-reviewed.
 
 ## Keep this file current — and small
