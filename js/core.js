@@ -726,6 +726,20 @@ function detectionDelta(o) {
   return -decay * dt;
 }
 
+/* PENETRATE (radar ceiling): above `ceiling` metres AGL the spotted meter rises (faster the higher you
+   climb over it); back under, it decays. Spotting is a one-shot escalation, never a fail (ADR-0006). */
+function ceilingDelta(agl, ceiling, dt, riseRate, decayRate) {
+  const over = agl - ceiling;
+  if (over > 0) return (riseRate == null ? 0.55 : riseRate) * (1 + Math.min(over / ceiling, 2)) * dt;
+  return -(decayRate == null ? 0.25 : decayRate) * dt;
+}
+// Retry-from-checkpoint: the latest phase index <= reached that is flagged `checkpoint`, else 0.
+function checkpointPhase(phases, reached) {
+  if (!Array.isArray(phases)) return 0;
+  for (let i = Math.min(reached | 0, phases.length - 1); i > 0; i--) if (phases[i] && phases[i].checkpoint) return i;
+  return 0;
+}
+
 function reconWon(m) {
   const w = (m.params && m.params.waypoints) || [];
   return w.length > 0 && w.every(p => p.hit);
@@ -793,12 +807,37 @@ function isOpUnlocked(campaign, ops, opId) {
   const last = prev.levels[prev.levels.length - 1];
   return _levelIsCleared(campaign, prev.id, last.id);
 }
+/* Branch slots: a level row with `alt: true` shares a SLOT with the row before it (the player picks one of
+   the two). Slots are numbered from 0; levelSlots(levels) → slot index per row. */
+function levelSlots(levels) {
+  const out = []; let s = -1;
+  for (let i = 0; i < levels.length; i++) { if (!(levels[i] && levels[i].alt) || i === 0) s++; out.push(s); }
+  return out;
+}
+function slotMembers(levels, slot) {
+  const sl = levelSlots(levels), out = [];
+  for (let i = 0; i < sl.length; i++) if (sl[i] === slot) out.push(i);
+  return out;
+}
+function slotCount(levels) { const sl = levelSlots(levels); return sl.length ? sl[sl.length - 1] + 1 : 0; }
+// first row of the slot after idx's slot, or -1 when idx is in the last slot
+function nextSlotIdx(levels, idx) {
+  const sl = levelSlots(levels);
+  for (let i = idx + 1; i < sl.length; i++) if (sl[i] !== sl[idx]) return i;
+  return -1;
+}
+// 'A'/'B' suffix for a row inside a branch slot, '' otherwise
+function slotLetter(levels, idx) {
+  const sl = levelSlots(levels), m = slotMembers(levels, sl[idx]);
+  return m.length > 1 ? String.fromCharCode(65 + m.indexOf(idx)) : '';
+}
 function isLevelUnlocked(campaign, ops, opId, levelIndex) {
   if (!isOpUnlocked(campaign, ops, opId)) return false;
   const op = ops.find(o => o.id === opId);
   if (!op || levelIndex < 0 || levelIndex >= op.levels.length) return false;
-  if (levelIndex === 0) return true;
-  return _levelIsCleared(campaign, opId, op.levels[levelIndex - 1].id);
+  const slot = levelSlots(op.levels)[levelIndex];
+  if (slot === 0) return true;
+  return slotMembers(op.levels, slot - 1).some(i => _levelIsCleared(campaign, opId, op.levels[i].id));
 }
 function levelState(campaign, ops, opId, levelIndex) {
   const op = ops.find(o => o.id === opId);
@@ -835,6 +874,12 @@ function markLevelCleared(campaign, ops, opId, levelIndex, score, stars, levelId
   cur.furthest = Math.max(cur.furthest || 0, Math.min(levelIndex + 1, op.levels.length - 1));
   next[opId] = cur;
   return next;
+}
+// Drops records of operations not in `ops` (returns a new map).
+function pruneCampaign(campaign, ops) {
+  const out = {};
+  for (const k in campaign) if (ops.some(o => o.id === k)) out[k] = campaign[k];
+  return out;
 }
 // Checkpoint value copies. On rollback the glue must RE-DERIVE player stats (commitNode mutates
 // derived stats in place), not just restore these.
@@ -888,7 +933,7 @@ function strikeSiteResolves(strikeWaveActive, missionType) {
 function campaignSpawnedKillCount(verb, spawn) {
   const s = spawn || {};
   if (verb === 'sweep') return (s.fighters || 0) + (s.aces || 0);
-  if (verb === 'intercept') return (s.bombers || 0);
+  if (verb === 'intercept') return (s.bombers || 0) + (s.courier || 0);
   if (verb === 'strike') return 1;
   return null;
 }
@@ -1414,6 +1459,7 @@ if (typeof module !== 'undefined' && module.exports) {
     instrumentState, speedDisplay, altDisplay, KT_TO_MPH, KT_TO_KPH, FT_TO_M,
     LEVEL_WAVE_MIN, LEVEL_WAVE_CAP, campaignWaveCount, levelCleared,
     isOpUnlocked, isLevelUnlocked, levelState, markLevelCleared,
+    pruneCampaign, levelSlots, slotMembers, slotCount, nextSlotIdx, slotLetter, ceilingDelta, checkpointPhase,
     captureSnapshot, rollbackSnapshot, grantLevelRewards, CAMPAIGN_REPLAY_REWARDS,
     objectiveTypes, nextObjectivePhase, strikeSiteResolves,
     campaignSpawnedKillCount, campaignProceduralTarget, campaignClearTarget,

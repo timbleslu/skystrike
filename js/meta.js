@@ -75,6 +75,8 @@ function starCondMet(cond, run) {
     case 'fastClear': return (run.timeSecs || 0) > 0 && run.timeSecs <= (cond.n || 0);
     case 'killsN':    return kills >= (cond.n || 0);
     case 'alliesIntact': return (run.missions || 0) >= 1 && (run.allyLosses || 0) === 0;
+    case 'stayLow':   return (run.missions || 0) >= 1 && (run.spotted || 0) === 0;
+    case 'noBarrage': return (run.missions || 0) >= 1 && (run.barrageHits || 0) === 0;
     default:          return false;
   }
 }
@@ -95,6 +97,8 @@ function starCondLive(cond, lr, ctx) {
     case 'gunOnly':  return { state: (lr.pMissiles || 0) > 0 ? 'fail' : (kills > 0 ? 'track' : 'pending') };
     case 'noFlares': return { state: (lr.pFlares || 0) > 0 ? 'fail' : 'track' };
     case 'alliesIntact': return { state: (lr.allyLosses || 0) > 0 ? 'fail' : 'track' };
+    case 'stayLow':   return { state: (lr.spotted || 0) > 0 ? 'fail' : 'track' };
+    case 'noBarrage': return { state: (lr.barrageHits || 0) > 0 ? 'fail' : 'track' };
     case 'killsN':   return { state: kills >= (cond.n || 0) ? 'met' : 'pending', cur: kills, need: cond.n || 0 };
     case 'kills': {
       var need = Math.ceil(starExpectedKills(lr) * STAR_KILL_FRAC);
@@ -121,6 +125,7 @@ var STAR_TYPE_CONDS = {
   STRIKE:    [{ type: 'objective' }, { type: 'accuracy', n: 50 }],
   RECON:     [{ type: 'objective' }, { type: 'clean' }],
   STEALTH:   [{ type: 'objective' }, { type: 'noDamage' }],
+  PENETRATE: [{ type: 'objective' }, { type: 'clean' }],
   ESCORT:    [{ type: 'objective' }, { type: 'alliesIntact' }],
   DEFEND:    [{ type: 'objective' }, { type: 'alliesIntact' }],
   FINAL:     [{ type: 'noDamage' },  { type: 'objective' }],
@@ -138,7 +143,7 @@ function levelConds(lvl) {
 /* `run` accumulates across an operation's levels (op-end SP stays cumulative) but stars are per level:
    snapshot counters at level start and diff here. */
 var RUN_DELTA_KEYS = ['shots', 'hits', 'missiles', 'kills', 'ground', 'boss', 'missions',
-  'escortKills', 'pMissiles', 'pGunKills', 'pFlares', 'damageTaken', 'cleanWaves', 'allyLosses', 'spawned'];
+  'escortKills', 'pMissiles', 'pGunKills', 'pFlares', 'damageTaken', 'cleanWaves', 'allyLosses', 'spawned', 'spotted', 'barrageHits'];
 function snapshotRunCounters(run) {
   var s = {}; run = run || {};
   for (var i = 0; i < RUN_DELTA_KEYS.length; i++) s[RUN_DELTA_KEYS[i]] = run[RUN_DELTA_KEYS[i]] || 0;
@@ -369,6 +374,9 @@ function validMeta(m) {
 function loadMeta() {
   meta = loadHealed(META_KEY, freshMeta, { valid: validMeta });
   for (var i = 0; i < STARTER_JETS.length; i++) if (!meta.jets[STARTER_JETS[i]]) meta.jets[STARTER_JETS[i]] = true;
+  // campaign redesign 2026-12: records for operations that no longer exist (the pre-redesign 33-level
+  // campaign) are dropped, so campaign progress starts fresh; SP/jets/unlocks are untouched.
+  if (typeof OPERATIONS !== 'undefined' && meta.campaign) meta.campaign = pruneCampaign(meta.campaign, OPERATIONS);
 }
 function saveMeta() { try { store.set(META_KEY, JSON.stringify(meta)); } catch (e) {} }
 

@@ -293,6 +293,7 @@ function spawnCrate(pos) {
 }
 
 function maybeSpawnCrate(dt) {
+  if (campaignMode && campaignNoSupport) return;
   crateTimer -= dt;
   if (crateTimer > 0) return;
   // gap stretches from ~11-17s to ~18-28s by wave 14 so late-game resource pressure returns
@@ -562,6 +563,8 @@ function tpBaseFor(e) {
 function killEnemy(e, byPlayer = true, byCCA) {
   missionKill(mission, e);   // credit objectives before the entity is torn down
   if (byPlayer && mission && mission.type === 'stealth') onStealthKill(e);
+  if (e.squadKey && campaignMode) radioKey('sable', 'comms.gen.squadDown', { name: e.callsign });
+  else if (e.turncoat && campaignMode && !missionNotes._houndDown) { missionNotes._houndDown = true; radioKey('pike', 'comms.gen.houndDown'); }
   const big = e.type === 'boss' || e.type === 'bomber';
   e.alive = false; explode(e.group.position, big);
   if (byPlayer) { haptic(big ? [30, 30, 30] : 20); shakeCam(big ? 0.42 : 0.25); audio.killSfx(); killFlash = big ? 0.5 : 0.28; }
@@ -665,6 +668,7 @@ function aliveByDistance(pos) {
 // Free but cooldown-gated and capped per sector; the decision is the pure awacsResolve (core.js).
 function awacsAction(key) {
   if (!player) return false;
+  if (campaignMode && campaignNoSupport) { showBanner(t('banner.noSupport')); audio.warn(); return false; }
   const now = performance.now() / 1000;
   const res = awacsResolve({ uses: awacsUses, last: awacsLast }, AWACS_COOLDOWNS, AWACS_USES_MAX, key, now);
   if (!res.ok) {
