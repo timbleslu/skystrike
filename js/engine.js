@@ -270,7 +270,12 @@ function buildPostFX() {
     'void main(){',
     '  vec3 bloom = texture2D(b0, vUv).rgb * 0.30 + texture2D(b1, vUv).rgb * 0.26 + texture2D(b2, vUv).rgb * 0.20',
     '             + texture2D(b3, vUv).rgb * 0.14 + texture2D(b4, vUv).rgb * 0.10;',
-    '  gl_FragColor = vec4(texture2D(scene, vUv).rgb + bloom * strength, 1.0);',
+    '  vec3 c = texture2D(scene, vUv).rgb + bloom * strength;',
+    // grade: a little extra saturation and a soft lens vignette (high tier only, before tonemapping)
+    '  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));',
+    '  c = max(mix(vec3(lum), c, 1.08), 0.0);',
+    '  c *= mix(1.0, 0.8, smoothstep(0.5, 1.15, length((vUv - 0.5) * vec2(1.25, 1.0)) * 1.414));',
+    '  gl_FragColor = vec4(c, 1.0);',
     '  #include <tonemapping_fragment>',
     '  #include <colorspace_fragment>',
     '}'].join('\n'), {
@@ -353,11 +358,12 @@ function buildSky() {
     uniforms: {
       top: { value: new THREE.Color(0x081230) }, bot: { value: new THREE.Color(0x1d4a63) }, hor: { value: new THREE.Color(0x2a6a7a) },
       sunDir: { value: new THREE.Vector3(0.5, 1.0, 0.35).normalize() }, sunCol: { value: new THREE.Color(0xfff3d0) }, scatter: { value: 1.0 },
+      overcast: { value: 0 }, ocCol: { value: new THREE.Color(0x8a9099) },
     },
     vertexShader: 'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
     fragmentShader: [
       'varying vec3 vP; uniform vec3 top; uniform vec3 bot; uniform vec3 hor;',
-      'uniform vec3 sunDir; uniform vec3 sunCol; uniform float scatter;',
+      'uniform vec3 sunDir; uniform vec3 sunCol; uniform float scatter; uniform float overcast; uniform vec3 ocCol;',
       'void main(){',
       '  vec3 d = normalize(vP);',
       '  float h = d.y;',
@@ -365,6 +371,9 @@ function buildSky() {
       '  float s = max(dot(d, sunDir), 0.0);',
       '  c += sunCol * (pow(s, 20.0) * 0.5 + pow(s, 3.0) * 0.16) * scatter;',
       '  c += hor * pow(1.0 - abs(h), 6.0) * 0.18;',
+      // overcast: a flat grey lid, a touch darker overhead and brightest just above the horizon, sun hidden
+      '  vec3 oc = ocCol * mix(1.06, 0.72, smoothstep(0.0, 0.6, h)) * (h < 0.0 ? 0.9 : 1.0);',
+      '  c = mix(c, oc, overcast);',
       '  c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 160.0;',
       '  gl_FragColor = vec4(c, 1.0);',
       '  #include <tonemapping_fragment>',
@@ -374,7 +383,7 @@ function buildSky() {
   });
   scene.add(new THREE.Mesh(geo, mat));
   skyMat = mat;
-  const g = new THREE.Mesh(new THREE.SphereGeometry(420, 16, 12), new THREE.MeshBasicMaterial({ color: 0xfff3d0, fog: false }));
+  const g = new THREE.Mesh(new THREE.SphereGeometry(420, 16, 12), new THREE.MeshBasicMaterial({ color: 0xfff3d0, fog: false, transparent: true }));
   g.position.copy(sun.position).setLength(18000); scene.add(g); sunDisc = g;
 }
 
@@ -503,52 +512,59 @@ function latticeNoise(N) {
     return lerp(lerp(L[iv * (N + 1) + iu], L[iv * (N + 1) + iu + 1], su), lerp(L[(iv + 1) * (N + 1) + iu], L[(iv + 1) * (N + 1) + iu + 1], su), sv);
   };
 }
-let CLOUDTEX = null;
-function cloudPuffTex() {
-  if (CLOUDTEX) return CLOUDTEX;
+let CLOUDTEX = null, CUMULUSTEX = null;
+/* soft puff alpha: a round body whose edge is eaten by low-frequency noise (no hard threshold, so no
+   "coral" edges). lit = true bakes cumulus lighting into the texture: bright crown, grey flat base. */
+function puffCanvas(lit) {
   const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
   const x = c.getContext('2d'), img = x.createImageData(S, S);
-  const val = latticeNoise(48);
+  const val = latticeNoise(32);
   for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
     const u = i / S, v = j / S;
-    const r = Math.hypot(u - 0.5, v - 0.5) * 2;
-    const n = 0.55 * val(u, v, 6) + 0.3 * val(u, v, 13) + 0.15 * val(u, v, 27);
-    const body = clamp((1 - r) * 1.5, 0, 1);
-    const a = Math.pow(body, 1.5) * clamp(n * 2.2 - 0.45, 0, 1);
-    const k = (j * S + i) * 4, lum = 215 + n * 40;
-    img.data[k] = lum; img.data[k + 1] = lum; img.data[k + 2] = lum; img.data[k + 3] = a * 255;
+    const n = 0.55 * val(u, v, 4) + 0.3 * val(u, v, 9) + 0.15 * val(u, v, 19);
+    const r = Math.hypot(u - 0.5, (v - 0.5) * (lit ? 1.15 : 1)) * 2;
+    const d = r + (0.5 - n) * 0.55;
+    let a = clamp(1 - d, 0, 1); a = a * a * (3 - 2 * a);
+    let lum = 240 + n * 15;
+    if (lit) {
+      a *= clamp((0.86 - v) / 0.1, 0, 1);                       // flat base
+      const top = clamp((0.8 - v) / 0.6, 0, 1);                // 0 at the base, 1 at the crown
+      lum = 168 + 87 * top * top + (n - 0.5) * 30;
+    }
+    const k = (j * S + i) * 4;
+    img.data[k] = img.data[k + 1] = img.data[k + 2] = clamp(lum, 0, 255); img.data[k + 3] = a * 255;
   }
   x.putImageData(img, 0, 0);
-  CLOUDTEX = new THREE.CanvasTexture(c);
-  return CLOUDTEX;
+  return new THREE.CanvasTexture(c);
 }
+function cloudPuffTex() { return CLOUDTEX || (CLOUDTEX = puffCanvas(false)); }
+function cumulusTex() { return CUMULUSTEX || (CUMULUSTEX = puffCanvas(true)); }
 
 function buildClouds() {
-  const tex = cloudPuffTex();
-  for (let i = 0; i < 30; i++) {
+  const tex = cumulusTex();
+  for (let i = 0; i < 34; i++) {
     const g = new THREE.Group();
     const base = rand(300, 640);
-    const n = randInt(6, 10);
+    const n = randInt(7, 11);
     for (let p = 0; p < n; p++) {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: tex, transparent: true, opacity: rand(0.5, 0.72), depthWrite: false,
-        rotation: rand(0, TWO_PI),
-      }));
-      sp.position.set(rand(-1, 1) * base * 1.25, rand(-0.32, 0.42) * base, rand(-1, 1) * base * 1.25);
-      const s = rand(0.9, 1.7) * base;
-      sp.scale.set(s * rand(1.1, 1.5), s * rand(0.55, 0.75), 1);
+      // cumulus: wide, heavy lower puffs on a common base, smaller towers stacked above the middle
+      const up = Math.pow(Math.random(), 1.6), mid = 1 - up * 0.6;
+      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: rand(0.8, 0.95), depthWrite: false }));
+      sp.position.set(rand(-1, 1) * base * 1.3 * mid, up * base * 0.75, rand(-1, 1) * base * 1.3 * mid);
+      const s = rand(1.0, 1.6) * base * (1 - up * 0.35);
+      sp.scale.set(s * rand(1.2, 1.5), s * rand(0.75, 0.9), 1);
+      sp.position.y += sp.scale.y * 0.35;   // sprite centre sits above the shared base line
       sp.renderOrder = 2;
-      sp.userData.shade = clamp(sp.position.y / base + 0.5, 0, 1);
-      sp.userData.spin = rand(-0.02, 0.02);
+      sp.userData.shade = clamp(0.35 + up * 0.65, 0, 1);
       g.add(sp);
     }
-    g.position.set(rand(-10000, 10000), rand(680, 2700), rand(-10000, 10000));
+    g.position.set(rand(-10000, 10000), rand(680, 2500), rand(-10000, 10000));
     g.userData.radius = base * 1.55;
     scene.add(g); clouds.push(g);
   }
 }
 function retintClouds(T) {
-  const lit = new THREE.Color(0xffffff).lerp(new THREE.Color(T.disc), 0.3).multiplyScalar(1 - T.stars * 0.55);
+  const lit = new THREE.Color(0xffffff).lerp(new THREE.Color(T.disc), 0.3).multiplyScalar(1 - T.stars * 0.78);
   const shade = new THREE.Color(T.fog).lerp(lit, 0.38);
   const tmp = new THREE.Color();
   for (let i = 0; i < clouds.length; i++) {
@@ -564,8 +580,6 @@ function updateClouds(dt) {
     const g = clouds[i];
     g.position.x += 14 * dt;
     if (g.position.x > 13000) g.position.x = -13000;
-    const kids = g.children;
-    for (let k = 0; k < kids.length; k++) kids[k].material.rotation += kids[k].userData.spin * dt;
   }
 }
 function inCloud(pos) {
@@ -756,13 +770,23 @@ function applyTimeOfDay(tod) {
    switch at once. Per frame, updateWeather adds the fog DECK (fog thins as you climb out of it, and lock
    range recovers with it), storm GUSTS (sideways drift + buffet, strongest low), and lightning that can
    scramble missile seekers near you. drawWeatherOverlay draws biome-aware precipitation (rain/snow/sand). */
-const _wx = { t: 1, d0: 0, d1: 0, c0: null, c1: null, s0: 1, s1: 1, density: 0, gust: null, gustT: 0, buffetT: 0 };
+const _wx = { t: 1, d0: 0, d1: 0, c0: null, c1: null, s0: 1, s1: 1, density: 0, gust: null, gustT: 0, buffetT: 0,
+  ov0: 0, ov1: 0, dk0: 0, dk1: 0, l0: 1, l1: 1, ov: 0, deck: 0, light: 1, flash: 0 };
 function _weatherTargets(type) {
   const T = TODS[timeOfDay];
-  const fc = new THREE.Color(T.fog);
-  if (type === 'storm') fc.lerp(new THREE.Color(arenaBiome === 'desert' ? 0x5a4630 : 0x23262c), 0.55);
-  else if (type === 'fog' && arenaBiome === 'desert') fc.lerp(new THREE.Color(0x8a7458), 0.35);
-  return { density: fogDensityFor(gfxTier, type), color: fc, scatter: (1.15 - T.stars * 0.8) * (type === 'storm' ? 0.5 : 1) };
+  const fc = new THREE.Color(T.fog), night = T.stars;
+  // look = { overcast: sky lid 0..1, deck: low cloud ceiling 0..1, light: sun multiplier }
+  let ov = 0, deck = 0, light = 1;
+  if (type === 'storm') {
+    const pk = precipFor('storm', arenaBiome);
+    if (pk === 'sand') { fc.lerp(new THREE.Color(0xa07a4a), 0.8 - night * 0.4); ov = 0.9; light = 0.5; }
+    else if (pk === 'snow') { fc.lerp(new THREE.Color(0x9aa3ad), 0.7 - night * 0.45); ov = 0.92; deck = 1; light = 0.45; }
+    else { fc.lerp(new THREE.Color(0x3c434d), 0.7); ov = 0.94; deck = 1; light = 0.32; }
+  } else if (type === 'fog') {
+    fc.lerp(new THREE.Color(arenaBiome === 'desert' ? 0x8a7458 : 0xa9b2b8), arenaBiome === 'desert' ? 0.35 : 0.3 * (1 - night));
+    ov = 0.55; light = 0.7;
+  }
+  return { density: fogDensityFor(gfxTier, type), color: fc, scatter: (1.15 - T.stars * 0.8) * (type === 'storm' ? 0.5 : 1), ov, deck, light };
 }
 function applyWeather(type, smooth) {
   const m = resolveWeather(type, timeOfDay);
@@ -776,11 +800,14 @@ function applyWeather(type, smooth) {
   if (!_wx.c0) { _wx.c0 = new THREE.Color(); _wx.c1 = new THREE.Color(); }
   if (smooth && scene && scene.fog) {
     _wx.d0 = _wx.density || scene.fog.density; _wx.c0.copy(scene.fog.color); _wx.s0 = skyMat ? skyMat.uniforms.scatter.value : tg.scatter;
+    _wx.ov0 = _wx.ov; _wx.dk0 = _wx.deck; _wx.l0 = _wx.light;
     _wx.t = 0;
   } else {
     _wx.d0 = tg.density; _wx.c0.copy(tg.color); _wx.s0 = tg.scatter; _wx.t = 1;
+    _wx.ov0 = tg.ov; _wx.dk0 = tg.deck; _wx.l0 = tg.light;
   }
   _wx.d1 = tg.density; _wx.c1.copy(tg.color); _wx.s1 = tg.scatter;
+  _wx.ov1 = tg.ov; _wx.dk1 = tg.deck; _wx.l1 = tg.light;
   _applyWeatherBlend(_wx.t);
   retintClouds(T);
   if (weather.type === 'storm') {
@@ -800,6 +827,75 @@ function _applyWeatherBlend(t) {
     if (scene.background && scene.background.copy) scene.background.copy(scene.fog.color);
   }
   if (skyMat) skyMat.uniforms.scatter.value = _wx.s0 + (_wx.s1 - _wx.s0) * k;
+  _wx.ov = _wx.ov0 + (_wx.ov1 - _wx.ov0) * k;
+  _wx.deck = _wx.dk0 + (_wx.dk1 - _wx.dk0) * k;
+  _wx.light = _wx.l0 + (_wx.l1 - _wx.l0) * k;
+  _applyWeatherLight();
+}
+// sky lid, sun, lights, sea and cloud ceiling follow the blended look; _wx.flash (lightning) lifts them briefly
+function _applyWeatherLight() {
+  const T = TODS[timeOfDay], ov = _wx.ov, fl = _wx.flash;
+  const fogC = scene && scene.fog ? scene.fog.color : null;
+  if (skyMat && fogC) { skyMat.uniforms.overcast.value = ov; skyMat.uniforms.ocCol.value.copy(fogC).multiplyScalar(1 + fl * 1.6); }
+  if (sun) sun.intensity = T.sunI * _wx.light + fl * 2.5;
+  if (ambientLight) ambientLight.intensity = T.amb * (0.8 + 0.2 * _wx.light) + fl * 1.2;
+  if (hemiLight) hemiLight.intensity = T.hemi * (0.85 + 0.15 * _wx.light);
+  if (sunDisc) { sunDisc.material.opacity = 1 - ov; sunDisc.visible = ov < 0.98; }
+  const f = 1 - T.stars * 0.8;
+  if (haloA) haloA.material.opacity = 0.6 * f * (1 - ov);
+  if (haloB) haloB.material.opacity = 0.32 * f * (1 - ov);
+  if (seaMat && fogC) {
+    seaMat.uniforms.horCol.value.setHex(T.hor).lerp(fogC, ov);
+    seaMat.uniforms.skyTop.value.setHex(T.top).lerp(fogC, ov).multiplyScalar(1 - ov * 0.3);
+    seaMat.uniforms.sunCol.value.setHex(T.disc).multiplyScalar(1 - ov * 0.9);
+  }
+  if (_wx.deck > 0.01 && !cloudDeck) buildCloudDeck();
+  if (cloudDeck) {
+    cloudDeck.visible = _wx.deck > 0.01;
+    cloudDeck.material.opacity = 0.97 * _wx.deck;
+    if (fogC) cloudDeck.material.color.copy(fogC).multiplyScalar(1.1 + fl * 2.6);
+  }
+}
+
+/* storm ceiling: one huge tiled-noise sheet at cloud base. It follows the camera but its texture stays
+   world-locked (offset = position / tile), so it never swims; FogExp2 fades its far edge into the sky. */
+const CLOUD_DECK_Y = 1900, CLOUD_DECK_SIZE = 44000, CLOUD_DECK_TILE = 5500;
+let cloudDeck = null;
+function tileNoiseTex(S, cells) {
+  const L = [], N = cells; for (let i = 0; i < N * N * 4; i++) L.push(Math.random());
+  const val = (u, v, sc) => {   // periodic value noise over an sc×sc lattice (sc ≤ 2N) so the texture tiles
+    const gu = u * sc, gv = v * sc, iu = Math.floor(gu), iv = Math.floor(gv), fu = gu - iu, fv = gv - iv;
+    const su = fu * fu * (3 - 2 * fu), sv = fv * fv * (3 - 2 * fv), M = sc, W2 = 2 * N;
+    const at = (a, b) => L[((b % M) * W2 + (a % M)) % L.length];
+    return lerp(lerp(at(iu, iv), at(iu + 1, iv), su), lerp(at(iu, iv + 1), at(iu + 1, iv + 1), su), sv);
+  };
+  const c = document.createElement('canvas'); c.width = c.height = S;
+  const x = c.getContext('2d'), img = x.createImageData(S, S);
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    const u = i / S, v = j / S;
+    const n = 0.5 * val(u, v, 4) + 0.27 * val(u, v, 8) + 0.15 * val(u, v, 16) + 0.08 * val(u, v, 32);
+    const k = (j * S + i) * 4, a = clamp((n - 0.22) * 2.6, 0, 1), lum = 70 + n * n * 230;
+    img.data[k] = img.data[k + 1] = img.data[k + 2] = lum; img.data[k + 3] = a * 255;
+  }
+  x.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+function buildCloudDeck() {
+  const tex = tileNoiseTex(256, 32);
+  tex.repeat.set(CLOUD_DECK_SIZE / CLOUD_DECK_TILE, CLOUD_DECK_SIZE / CLOUD_DECK_TILE);
+  const geo = new THREE.PlaneGeometry(CLOUD_DECK_SIZE, CLOUD_DECK_SIZE); geo.rotateX(Math.PI / 2);
+  cloudDeck = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+  cloudDeck.position.y = CLOUD_DECK_Y; cloudDeck.renderOrder = 1; cloudDeck.visible = false;
+  scene.add(cloudDeck);
+}
+function updateCloudDeck(dt) {
+  if (!cloudDeck || !cloudDeck.visible || !camera) return;
+  cloudDeck.position.x = camera.position.x; cloudDeck.position.z = camera.position.z;
+  const m = cloudDeck.material.map, rep = m.repeat.x;
+  _wx.deckDrift = (_wx.deckDrift || 0) + dt * 22;   // the ceiling crawls with the wind
+  m.offset.set(((camera.position.x + _wx.deckDrift) / CLOUD_DECK_SIZE) * rep % 1, (-camera.position.z / CLOUD_DECK_SIZE) * rep % 1);
 }
 // 0..1 how much of the current weather's precipitation is showing (ramps with the blend)
 function weatherIntensity() { return _wx.t < 1 ? _wx.t : 1; }
@@ -866,6 +962,8 @@ let _lightT = 5;
 const _gustV = { x: 0, z: 0, tx: 0, tz: 0 };
 function updateWeather(dt) {
   if (_wx.t < 1) { _wx.t = Math.min(1, _wx.t + dt / WEATHER_BLEND_SECS); _applyWeatherBlend(_wx.t); }
+  if (_wx.flash > 0) { _wx.flash = Math.max(0, _wx.flash - dt * 4); _applyWeatherLight(); }
+  updateCloudDeck(dt);
   // enemy tracers are fog:false, so dim them by hand under fog/storm — incoming fire is harder to spot
   if (ASSET.ebulletMat) ASSET.ebulletMat.opacity = weather.type === 'fog' ? 0.5 : weather.type === 'storm' ? 0.65 : 0.98;
   const flying = state === 'playing' && player && player.group && player.alive !== false;
@@ -889,7 +987,8 @@ function updateWeather(dt) {
     _lightT -= dt;
     if (_lightT <= 0) {
       const intensity = 0.18 + Math.random() * 0.62;
-      empFlash = Math.max(empFlash, intensity * weatherIntensity());
+      empFlash = Math.max(empFlash, intensity * 0.5 * weatherIntensity());
+      _wx.flash = intensity * weatherIntensity();   // the clouds and the land light up, not just the screen
       onLightningFlash(intensity);
       _lightT = 4 + Math.random() * 11;
       const ch = lightningScrambleChance(intensity);
@@ -1285,6 +1384,14 @@ function spawnTrail(pos, color, op, sz) {
   const m = particleSprite(glowTex(), true, true, color, op || 0.4);
   m.position.copy(pos); m.scale.setScalar(rand(6, 10) * k); scene.add(m);
   particles.push({ mesh: m, vel: null, life: 0.85 * k, max: 0.85 * k, type: 'trail', grow: 9 * k });
+}
+// condensation (wingtip vortices, contrails): small soft white puffs, normally blended so they read as
+// vapour against a bright sky instead of glowing balls; spawned densely so the chain reads as a streak
+function spawnVapor(pos, op, sz) {
+  if (particles.length > 560) return;
+  const m = particleSprite(cloudPuffTex(), false, true, 0xf4f8fc, op, rand(0, TWO_PI));
+  m.position.copy(pos); m.scale.setScalar(rand(2.2, 3.2) * sz); scene.add(m);
+  particles.push({ mesh: m, vel: null, life: 0.7 * sz, max: 0.7 * sz, type: 'vapor', grow: 4 * sz, op });
 }
 function spawnShockwave(pos, k, op) {
   const ring = new THREE.Mesh(ASSET.ringGeo, new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: op || 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));

@@ -423,6 +423,7 @@ function updateParticles(dt) {
     else if (p.type === 'spark') { p.vel.multiplyScalar(1 - 2 * dt); p.mesh.material.opacity = t; }
     else if (p.type === 'ring') { const k = 1 + (1 - t) * (p.ringK || 46); p.mesh.scale.setScalar(k); p.mesh.material.opacity = t * t * (p.ringOp || 0.85); if (camera) p.mesh.lookAt(camera.position); }
     else if (p.type === 'trail') { p.mesh.scale.addScalar(p.grow * dt); p.mesh.material.opacity = t * 0.4; }
+    else if (p.type === 'vapor') { p.mesh.scale.addScalar(p.grow * dt); p.mesh.material.opacity = t * t * p.op; }
     else if (p.type === 'fire') {
       p.mesh.scale.addScalar(p.grow * dt);
       p.mesh.material.rotation += p.rot * dt;
@@ -1010,8 +1011,9 @@ function updatePlayer(dt) {
   if ((player.highG || Math.abs(player.pitchRate) > tb * 0.8) && player.speed > 240) {
     player.vaporT = (player.vaporT || 0) - dt;
     if (player.vaporT <= 0) {
-      player.vaporT = 0.022;
-      for (let s = 1; s >= -1; s -= 2) spawnTrail(t4.copy(pos).addScaledVector(rgt, 9 * s), 0xcfe2f2, 0.3);
+      player.vaporT = 0.018;
+      const span = (player.group.userData.cfg && player.group.userData.cfg.wingspan) || 9;
+      for (let s = 1; s >= -1; s -= 2) spawnVapor(t4.copy(pos).addScaledVector(rgt, span * s), 0.34, 0.8);
     }
   }
 
@@ -1021,8 +1023,9 @@ function updatePlayer(dt) {
     const glowS = 1 + player.throttle * 1.6 + (player.overdrive > 0 ? 1.8 : 0);
     for (let i = 0; i < engs.length; i++) {
       const en = engs[i];
-      en.glow.scale.set(1, 1, glowS * 1.4 * (0.9 + Math.random() * 0.2));
-      en.glow.material.opacity = 0.4 + player.throttle * 0.45;
+      // the glow is only the hot nozzle mouth; the faded flame cone carries the plume
+      en.glow.scale.set(1, 1, (0.6 + glowS * 0.15) * (0.9 + Math.random() * 0.2));
+      en.glow.material.opacity = 0.22 + player.throttle * 0.28;
       en.flame.scale.set(1, 1, baseFl * (0.82 + Math.random() * 0.36));
       en.flame.material.opacity = 0.32 + player.throttle * 0.45;
       en.flame.material.color.setHex(player.overdrive > 0 ? 0xff7a2a : player.jet.accent);
@@ -1035,13 +1038,9 @@ function updatePlayer(dt) {
     if (player.overdrive > 0 || (player.throttle > 0.95 && player.speed > st.maxSpeed * 0.92)) {
       const bk = fwdOf(player.group, t4).multiplyScalar(-1);
       const op = player.overdrive > 0 ? 0.32 : 0.18;
-      for (let s = 1; s >= -1; s -= 2) spawnTrail(t5.copy(pos).addScaledVector(rgt, 6 * s).addScaledVector(bk, 4), 0xbfeaff, op);
+      for (let s = 1; s >= -1; s -= 2) spawnVapor(t5.copy(pos).addScaledVector(rgt, 3 * s).addScaledVector(bk, 10), op * 1.2, 1.1);
     }
-    if (player.highG || Math.abs(player.pitchRate) > st.turnRate * 1.5 || Math.abs(player.rollRate) > st.turnRate * 1.7) {
-      const span = (player.group.userData.cfg && player.group.userData.cfg.wingspan) || 9;
-      for (let s = 1; s >= -1; s -= 2) spawnTrail(t4.copy(pos).addScaledVector(rgt, span * s), 0xffffff, 0.32);
-    }
-    player._trailT = 0.07;
+    player._trailT = 0.014;
   }
 
   // gun overheat: gunHeat/gunLocked aren't in createPlayer, hence the ?? defaults

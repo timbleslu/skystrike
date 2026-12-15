@@ -48,6 +48,18 @@ function patchJetSurface(mat) {
   };
 }
 
+/* afterburner plume fade: opaque at the nozzle, gone at the tip (cone uv.y: 0 at the base, 1 at the tip),
+   so the plume reads as hot gas thinning out, and from dead astern as a bright ring around a softer core */
+let _flameFade = null;
+function flameFadeTex() {
+  if (_flameFade) return _flameFade;
+  const c = document.createElement('canvas'); c.width = 4; c.height = 64;
+  const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 64);
+  gr.addColorStop(0, '#000'); gr.addColorStop(0.45, '#3a3a3a'); gr.addColorStop(0.8, '#909090'); gr.addColorStop(1, '#c8c8c8');
+  x.fillStyle = gr; x.fillRect(0, 0, 4, 64);
+  _flameFade = new THREE.CanvasTexture(c); _flameFade.userData = { shared: true };
+  return _flameFade;
+}
 /* per-frame afterburner: flame/core stretch + flicker with throttle, shock diamonds fade in at burner */
 function animEngines(group, thr) {
   const eng = group.userData.engines; if (!eng) return;
@@ -58,7 +70,7 @@ function animEngines(group, thr) {
     const fl = 0.92 + Math.random() * 0.16;
     en.flame.scale.set(fl, fl, (0.55 + thr * 1.05) * fl);
     en.flame.material.opacity = (0.28 + thr * 0.42) * fl;
-    en.glow.material.opacity = 0.35 + thr * 0.3;
+    en.glow.material.opacity = 0.2 + thr * 0.25;
     if (en.core) { en.core.scale.set(fl, fl, (0.4 + thr * 1.25) * fl); en.core.material.opacity = (0.18 + thr * 0.55) * fl; }
     if (en.dia) {
       const on = thr > 0.52; en.dia.visible = on;
@@ -723,14 +735,14 @@ function buildJet(color, accent, cfg, hero) {
       const inner = new THREE.Mesh(cacheGeo(gk('exinner'), () => new THREE.CylinderGeometry(rR * 0.6, rR * 0.7, 1.6, segN)), nozIn);
       inner.rotation.x = Math.PI / 2; inner.scale.y = flat; inner.position.set(ex, 0, exZ + 0.2); g.add(inner);
     }
-    const glow = new THREE.Mesh(cacheGeo(gk('exglow'), () => new THREE.SphereGeometry(rR * 0.78, 10, 8)), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.5, fog: false }));
+    const glow = new THREE.Mesh(cacheGeo(gk('exglow'), () => new THREE.SphereGeometry(rR * 0.78, 10, 8)), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     glow.position.set(ex, 0, exZ + 0.5); glow.scale.set(1, flat, 1.8); g.add(glow);
-    const flame = new THREE.Mesh(cacheGeo(gk('exflame'), () => new THREE.ConeGeometry(rR * 0.7, 5.5, hero ? 18 : 12)), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    const flame = new THREE.Mesh(cacheGeo(gk('exflame'), () => new THREE.ConeGeometry(rR * 0.7, 5.5, hero ? 18 : 12, 1, true)), new THREE.MeshBasicMaterial({ alphaMap: flameFadeTex(), color: accent, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     flame.rotation.x = Math.PI / 2; flame.position.set(ex, 0, exZ + 2.4); g.add(flame);
     const eng = { glow, flame };
     if (hero) {
       // white-hot inner tongue + shock-diamond ladder
-      const core = new THREE.Mesh(new THREE.ConeGeometry(rR * 0.4, 3.8, 14), new THREE.MeshBasicMaterial({ color: 0xfff4dc, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      const core = new THREE.Mesh(new THREE.ConeGeometry(rR * 0.4, 3.8, 14, 1, true), new THREE.MeshBasicMaterial({ alphaMap: flameFadeTex(), color: 0xfff4dc, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
       core.rotation.x = Math.PI / 2; core.position.set(ex, 0, exZ + 1.8); g.add(core);
       const diaMat = new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
       const dia = new THREE.Group();
@@ -839,10 +851,10 @@ function addBurner(g, burn, accent) {
     const ny = burn.y, nz = burn.z;
     const glow = new THREE.Mesh(cacheGeo(rk + ':glow', () => new THREE.SphereGeometry(0.9 * r, 12, 10)), new THREE.MeshBasicMaterial({ color: acc, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     glow.position.set(ex, ny, nz + 0.3); glow.scale.set(1, 1, 1.8); g.add(glow);
-    const flame = new THREE.Mesh(cacheGeo(rk + ':flame', () => new THREE.ConeGeometry(0.62 * r, 6.0 * r, 16)), new THREE.MeshBasicMaterial({ color: acc, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    const flame = new THREE.Mesh(cacheGeo(rk + ':flame', () => new THREE.ConeGeometry(0.62 * r, 6.0 * r, 16, 1, true)), new THREE.MeshBasicMaterial({ alphaMap: flameFadeTex(), color: acc, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     flame.rotation.x = Math.PI / 2;
     flame.position.set(ex, ny, nz + 2.6 * r); g.add(flame);
-    const core = new THREE.Mesh(cacheGeo(rk + ':core', () => new THREE.ConeGeometry(0.34 * r, 4.0 * r, 14)), new THREE.MeshBasicMaterial({ color: 0xfff4dc, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    const core = new THREE.Mesh(cacheGeo(rk + ':core', () => new THREE.ConeGeometry(0.34 * r, 4.0 * r, 14, 1, true)), new THREE.MeshBasicMaterial({ alphaMap: flameFadeTex(), color: 0xfff4dc, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     core.rotation.x = Math.PI / 2; core.position.set(ex, ny, nz + 1.9 * r); g.add(core);
     const diaMat = new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
     const dia = new THREE.Group();
