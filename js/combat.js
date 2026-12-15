@@ -552,7 +552,7 @@ function bossApplyPhase(e, ph) {
   e.turnRate = e.phaseState.turnRate;
   const cfg = e._phaseCfg && e._phaseCfg[ph - 1];
   if (cfg) {
-    if (cfg.weather) applyWeather(cfg.weather);
+    if (cfg.weather) applyWeather(cfg.weather, true);
     if (cfg.tod != null) applyTimeOfDay(cfg.tod);
   }
 }

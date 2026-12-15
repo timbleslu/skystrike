@@ -102,7 +102,10 @@ function countUp(el, target, ms, fmt) {
 function weatherLabel() {
   const night = timeOfDay === 2, wt = weather.type;
   if (wt === 'clear' && !night) return '';
-  let s = wt !== 'clear' ? t('weather.' + wt) : '';
+  const pk = precipFor(wt, arenaBiome);
+  let s = wt === 'storm' && pk !== 'rain' ? t(pk === 'sand' ? 'weather.sandstorm' : 'weather.blizzard') : wt !== 'clear' ? t('weather.' + wt) : '';
+  // fog deck: tell the pilot whether they are hidden inside it or have climbed out above it
+  if (wt === 'fog' && player && player.group) s += ' · ' + t(fogDeckMul('fog', player.group.position.y) < 0.5 ? 'weather.aboveDeck' : 'weather.inDeck');
   if (night) s = s ? (s + ' · ' + t('weather.night')) : t('weather.night');
   return s;
 }

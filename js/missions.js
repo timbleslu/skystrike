@@ -820,7 +820,7 @@ function tickPhaseEvents() {
       if (mission && mission.type === 'sweep') mission.target += sweepKills(ev.spawn);
       applySpawnRequests(reqs, mission, wave);
     }
-    if (ev.weather) applyWeather(ev.weather);
+    if (ev.weather) applyWeather(ev.weather, true);
     if (ev.banner) showBanner(t(ev.banner));
     if (ev.support === false) { campaignNoSupport = true; showBanner(t('banner.supportLost')); audio.warn(); }
     else if (ev.support === true) campaignNoSupport = false;

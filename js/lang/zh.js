@@ -950,4 +950,9 @@ I18N.ZH = {
   'boss.vesper.p1': '阶段1 — 风暴中的导弹齐射。',
   'boss.vesper.p2': '阶段2 — 在雾中模仿你并藏在箔条后。',
   'boss.vesper.p3': '阶段3 — 最终的迎头对决。',
+  'banner.lightningScramble': '⚡ 雷击 — 导引头受扰',
+  'weather.sandstorm': '沙暴',
+  'weather.blizzard': '暴风雪',
+  'weather.inDeck': '云层内',
+  'weather.aboveDeck': '云层之上',
 };

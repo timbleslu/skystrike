@@ -50,6 +50,42 @@ function fogDensityFor(tier, weatherType) {
   return FOG_CLEAR_DENSITY[tier] || FOG_CLEAR_DENSITY.medium;
 }
 
+/* ---------------- weather 2.0 (2026-12) ---------------- */
+// Visual weather changes blend over WEATHER_BLEND_SECS instead of snapping (mid-mission weather turns).
+const WEATHER_BLEND_SECS = 5;
+// What falls from the sky: storms rain, except arctic (snow) and desert (sand); arctic fog carries light snow.
+function precipFor(type, biome) {
+  if (type === 'storm') return biome === 'arctic' ? 'snow' : biome === 'desert' ? 'sand' : 'rain';
+  if (type === 'fog' && biome === 'arctic') return 'snow';
+  return null;
+}
+// FOG is a low cloud DECK you can climb out of: full density up to `base`, thinning linearly to `floor`×
+// at `top` (m). Storms are full-depth systems (no deck). Above the deck you see and lock normally again —
+// the trade is cover (fly low, inside it) vs sight (climb above it).
+const FOG_DECK = { base: 1400, top: 3600, floor: 0.2 };
+function fogDeckMul(type, alt) {
+  if (type !== 'fog') return 1;
+  if (alt <= FOG_DECK.base) return 1;
+  if (alt >= FOG_DECK.top) return FOG_DECK.floor;
+  return 1 - (1 - FOG_DECK.floor) * (alt - FOG_DECK.base) / (FOG_DECK.top - FOG_DECK.base);
+}
+// Lock range at altitude: in fog the weather penalty fades out as you climb out of the deck.
+function weatherLockRangeAt(type, baseMul, alt) {
+  if (type !== 'fog') return baseMul;
+  const out = (1 - fogDeckMul(type, alt)) / (1 - FOG_DECK.floor);   // 0 inside the deck .. 1 above it
+  return baseMul + (1 - baseMul) * out;
+}
+// Storm turbulence strength (0 = calm): gusts push the jet sideways, hardest near the ground (rotor / mountain
+// wave), so low-level runs in a storm are a real handful.
+function gustStrength(type, agl) {
+  if (type !== 'storm') return 0;
+  return 1 + 0.8 * clamp((900 - agl) / 900, 0, 1);
+}
+// A close lightning flash scrambles seekers (yours AND theirs) with this chance; weak flashes do nothing.
+function lightningScrambleChance(intensity) {
+  return intensity < 0.5 ? 0 : clamp((intensity - 0.5) * 1.6, 0, 0.6);
+}
+
 /* ---------------- boss phases ---------------- */
 const BOSS_PHASE2_HP = 0.6;
 const BOSS_PHASE3_HP = 0.3;
@@ -1449,6 +1485,7 @@ if (typeof module !== 'undefined' && module.exports) {
     resolveQuality,
     TERRAIN_TIER, SEA_TIER, terrainDetailH, valueNoise2, terrainHeight, TERRAIN_MAX_H, BIOMES, biomeFor,
     FOG_CLEAR_DENSITY, FOG_ACTIVE_DENSITY, fogDensityFor,
+    WEATHER_BLEND_SECS, precipFor, FOG_DECK, fogDeckMul, weatherLockRangeAt, gustStrength, lightningScrambleChance,
     GROUNDOBJ_TIER, GROUNDOBJ_RADIUS, GROUNDOBJ_WATER_MARGIN, GROUNDOBJ_PLATFORM_CLEAR, GROUNDOBJ_BUILD_MAX_SLOPE, planGroundObjects,
     shapeAxis, AGGRESSION, mapFlightInput, motionAxis, emaSmooth,
     enemyIsAimingPlayer,

@@ -809,4 +809,9 @@ I18N.EN = {
   'boss.vesper.p1': 'Phase 1 — missile salvos in the storm.',
   'boss.vesper.p2': 'Phase 2 — mirrors you and hides behind chaff in the fog.',
   'boss.vesper.p3': 'Phase 3 — the final head-on duel.',
+  'banner.lightningScramble': '⚡ LIGHTNING — SEEKERS SCRAMBLED',
+  'weather.sandstorm': 'SANDSTORM',
+  'weather.blizzard': 'BLIZZARD',
+  'weather.inDeck': 'IN THE DECK',
+  'weather.aboveDeck': 'ABOVE THE DECK',
 };

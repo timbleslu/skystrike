@@ -950,4 +950,9 @@ I18N.KO = {
   'boss.vesper.p1': '1단계 — 폭풍 속 미사일 일제 사격.',
   'boss.vesper.p2': '2단계 — 안개 속에서 너를 따라 하며 채프 뒤에 숨는다.',
   'boss.vesper.p3': '3단계 — 최후의 정면 결투.',
+  'banner.lightningScramble': '⚡ 낙뢰 — 탐색기 교란',
+  'weather.sandstorm': '모래폭풍',
+  'weather.blizzard': '눈보라',
+  'weather.inDeck': '운층 안',
+  'weather.aboveDeck': '운층 위',
 };

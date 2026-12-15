@@ -751,32 +751,58 @@ function applyTimeOfDay(tod) {
   buildEnvMap();
 }
 
-function applyWeather(type) {
+/* Weather 2.0 (2026-12). applyWeather(type) snaps (arena build / TOD / menus); applyWeather(type, true)
+   BLENDS the look over WEATHER_BLEND_SECS (mid-mission weather turns, boss phases). Gameplay multipliers
+   switch at once. Per frame, updateWeather adds the fog DECK (fog thins as you climb out of it, and lock
+   range recovers with it), storm GUSTS (sideways drift + buffet, strongest low), and lightning that can
+   scramble missile seekers near you. drawWeatherOverlay draws biome-aware precipitation (rain/snow/sand). */
+const _wx = { t: 1, d0: 0, d1: 0, c0: null, c1: null, s0: 1, s1: 1, density: 0, gust: null, gustT: 0, buffetT: 0 };
+function _weatherTargets(type) {
+  const T = TODS[timeOfDay];
+  const fc = new THREE.Color(T.fog);
+  if (type === 'storm') fc.lerp(new THREE.Color(arenaBiome === 'desert' ? 0x5a4630 : 0x23262c), 0.55);
+  else if (type === 'fog' && arenaBiome === 'desert') fc.lerp(new THREE.Color(0x8a7458), 0.35);
+  return { density: fogDensityFor(gfxTier, type), color: fc, scatter: (1.15 - T.stars * 0.8) * (type === 'storm' ? 0.5 : 1) };
+}
+function applyWeather(type, smooth) {
   const m = resolveWeather(type, timeOfDay);
   weather.type = m.type;
   weather.radarMul = m.radarMul;
-  weather.lockRangeMul = m.lockRangeMul;
+  weather.baseLockRangeMul = weather.lockRangeMul = m.lockRangeMul;
   weather.lockSpeedMul = m.lockSpeedMul;
   weather.fogMul = m.fogMul;
   const T = TODS[timeOfDay];
-  const storm = weather.type === 'storm';
-  if (scene && scene.fog) {
-    scene.fog.density = fogDensityFor(gfxTier, weather.type);
-    const fc = new THREE.Color(T.fog);
-    if (storm) fc.lerp(new THREE.Color(0x23262c), 0.55);
-    scene.fog.color.copy(fc);
-    if (scene.background && scene.background.copy) scene.background.copy(fc);
+  const tg = _weatherTargets(weather.type);
+  if (!_wx.c0) { _wx.c0 = new THREE.Color(); _wx.c1 = new THREE.Color(); }
+  if (smooth && scene && scene.fog) {
+    _wx.d0 = _wx.density || scene.fog.density; _wx.c0.copy(scene.fog.color); _wx.s0 = skyMat ? skyMat.uniforms.scatter.value : tg.scatter;
+    _wx.t = 0;
+  } else {
+    _wx.d0 = tg.density; _wx.c0.copy(tg.color); _wx.s0 = tg.scatter; _wx.t = 1;
   }
-  if (skyMat) skyMat.uniforms.scatter.value = (1.15 - T.stars * 0.8) * (storm ? 0.5 : 1);
+  _wx.d1 = tg.density; _wx.c1.copy(tg.color); _wx.s1 = tg.scatter;
+  _applyWeatherBlend(_wx.t);
   retintClouds(T);
-  if (storm) {
-    const grey = new THREE.Color(0x3a3f47);
+  if (weather.type === 'storm') {
+    const grey = new THREE.Color(arenaBiome === 'desert' ? 0x6a5238 : 0x3a3f47);
     for (let i = 0; i < clouds.length; i++) {
       const kids = clouds[i].children;
       for (let k = 0; k < kids.length; k++) kids[k].material.color.lerp(grey, 0.5).multiplyScalar(0.8);
     }
   }
 }
+function _applyWeatherBlend(t) {
+  const k = t * t * (3 - 2 * t);
+  _wx.density = _wx.d0 + (_wx.d1 - _wx.d0) * k;
+  if (scene && scene.fog) {
+    scene.fog.density = _wx.density;
+    scene.fog.color.copy(_wx.c0).lerp(_wx.c1, k);
+    if (scene.background && scene.background.copy) scene.background.copy(scene.fog.color);
+  }
+  if (skyMat) skyMat.uniforms.scatter.value = _wx.s0 + (_wx.s1 - _wx.s0) * k;
+}
+// 0..1 how much of the current weather's precipitation is showing (ramps with the blend)
+function weatherIntensity() { return _wx.t < 1 ? _wx.t : 1; }
 
 function onLightningFlash(intensity) { audio.thunder(intensity); }
 
@@ -788,45 +814,101 @@ function _buildRain(n) {
   for (let i = 0; i < n; i++) a[i] = { x: Math.random(), y: Math.random(), len: 0.02 + Math.random() * 0.05, spd: 0.9 + Math.random() * 0.9, };
   return a;
 }
+// precipitation as screen-space streaks. Rain falls with a slant; snow and sand fly at the camera from the
+// centre outward (radial), faster with airspeed — sells forward motion through the weather.
 function drawWeatherOverlay(ctx, dt) {
-  if (!ctx || weather.type !== 'storm') return;
-  if (prefersReducedMotion()) return;
+  if (!ctx) return;
+  const kind = precipFor(weather.type, arenaBiome);
+  if (!kind || prefersReducedMotion()) return;
+  const I = weatherIntensity();
   const cap = gfxTier === 'low' ? (RAIN_MAX >> 1) : RAIN_MAX;
   if (!_rain || _rain.length !== cap) _rain = _buildRain(cap);
+  const spd = player ? clamp(player.speed / 400, 0.4, 2) : 1;
   ctx.save();
-  ctx.fillStyle = 'rgba(60,66,78,0.10)';
-  ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = 'rgba(200,215,235,0.55)';
-  ctx.lineWidth = Math.max(1, W / 1280);
-  ctx.globalAlpha = 0.33;
-  ctx.beginPath();
-  for (let i = 0; i < _rain.length; i++) {
-    const p = _rain[i];
-    p.y += p.spd * dt * 1.35;
-    p.x += p.spd * dt * _rainAngle;
-    if (p.y > 1) { p.y -= 1.05; p.x = Math.random(); }
-    if (p.x > 1) p.x -= 1;
-    const sx = p.x * W, sy = p.y * H;
-    ctx.moveTo(sx, sy);
-    ctx.lineTo(sx - _rainAngle * p.len * H, sy + p.len * H);
+  if (kind === 'rain') {
+    ctx.fillStyle = 'rgba(60,66,78,' + (0.10 * I) + ')'; ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = 'rgba(200,215,235,0.55)'; ctx.lineWidth = Math.max(1, W / 1280); ctx.globalAlpha = 0.33 * I;
+    ctx.beginPath();
+    for (let i = 0; i < _rain.length; i++) {
+      const p = _rain[i];
+      p.y += p.spd * dt * 1.35; p.x += p.spd * dt * _rainAngle;
+      if (p.y > 1) { p.y -= 1.05; p.x = Math.random(); }
+      if (p.x > 1) p.x -= 1;
+      const sx = p.x * W, sy = p.y * H;
+      ctx.moveTo(sx, sy); ctx.lineTo(sx - _rainAngle * p.len * H, sy + p.len * H);
+    }
+    ctx.stroke();
+  } else {
+    const sand = kind === 'sand';
+    if (sand) { ctx.fillStyle = 'rgba(150,112,64,' + (0.16 * I) + ')'; ctx.fillRect(0, 0, W, H); }
+    else if (weather.type === 'storm') { ctx.fillStyle = 'rgba(200,215,230,' + (0.06 * I) + ')'; ctx.fillRect(0, 0, W, H); }
+    ctx.strokeStyle = sand ? 'rgba(225,190,135,0.7)' : 'rgba(240,246,255,0.9)';
+    ctx.lineWidth = Math.max(1, W / (sand ? 1100 : 700)); ctx.globalAlpha = (sand ? 0.35 : 0.55) * I * (weather.type === 'fog' ? 0.5 : 1);
+    ctx.beginPath();
+    const cx = W / 2, cy = H / 2, R = Math.hypot(W, H) / 2;
+    for (let i = 0; i < _rain.length; i++) {
+      const p = _rain[i];   // reuse: x = angle (0..1), y = radius (0..1)
+      const r0 = p.y;
+      p.y += (0.15 + p.y * 1.6) * p.spd * spd * dt * (sand ? 1.6 : 0.8);
+      if (p.y > 1) { p.y = Math.random() * 0.12; p.x = Math.random(); continue; }
+      const a = p.x * TWO_PI + (sand ? 0 : Math.sin(p.x * 40 + p.y * 3) * 0.05);
+      const ca = Math.cos(a), sa = Math.sin(a) * 0.62;
+      const tail = sand ? 1 : 0.35;
+      ctx.moveTo(cx + ca * r0 * R, cy + sa * r0 * R);
+      ctx.lineTo(cx + ca * (r0 + (p.y - r0) * (1 + 6 * tail)) * R, cy + sa * (r0 + (p.y - r0) * (1 + 6 * tail)) * R);
+    }
+    ctx.stroke();
   }
-  ctx.stroke();
   ctx.restore();
 }
 
 let _lightT = 5;
+const _gustV = { x: 0, z: 0, tx: 0, tz: 0 };
 function updateWeather(dt) {
+  if (_wx.t < 1) { _wx.t = Math.min(1, _wx.t + dt / WEATHER_BLEND_SECS); _applyWeatherBlend(_wx.t); }
   // enemy tracers are fog:false, so dim them by hand under fog/storm — incoming fire is harder to spot
   if (ASSET.ebulletMat) ASSET.ebulletMat.opacity = weather.type === 'fog' ? 0.5 : weather.type === 'storm' ? 0.65 : 0.98;
+  const flying = state === 'playing' && player && player.group && player.alive !== false;
+  const alt = flying ? player.group.position.y : 0;
+  // fog deck: density + lock range follow your altitude (the blend sets the base density)
+  if (scene && scene.fog && weather.type === 'fog') scene.fog.density = _wx.density * fogDeckMul('fog', alt);
+  weather.lockRangeMul = weatherLockRangeAt(weather.type, weather.baseLockRangeMul || weather.lockRangeMul, alt);
+  if (!flying) return;
+  // storm gusts: a slowly wandering sideways push + buffet, harder near the ground
+  const agl = alt - Math.max(terrainH(player.group.position.x, player.group.position.z), SEA_LEVEL_Y);
+  const g = gustStrength(weather.type, agl) * weatherIntensity();
+  if (g > 0) {
+    _wx.gustT -= dt;
+    if (_wx.gustT <= 0) { const a = Math.random() * TWO_PI, m = 10 + Math.random() * 26; _gustV.tx = Math.cos(a) * m; _gustV.tz = Math.sin(a) * m; _wx.gustT = 1.5 + Math.random() * 3; }
+    _gustV.x += (_gustV.tx - _gustV.x) * Math.min(1, dt * 1.2); _gustV.z += (_gustV.tz - _gustV.z) * Math.min(1, dt * 1.2);
+    player.group.position.x += _gustV.x * g * dt; player.group.position.z += _gustV.z * g * dt;
+    _wx.buffetT -= dt;
+    if (_wx.buffetT <= 0) { shakeCam(0.05 + 0.09 * g * Math.random()); _wx.buffetT = 0.25 + Math.random() * 0.6; }
+  } else { _gustV.x = _gustV.z = 0; }
   if (weather.type === 'storm') {
     _lightT -= dt;
     if (_lightT <= 0) {
       const intensity = 0.18 + Math.random() * 0.62;
-      empFlash = Math.max(empFlash, intensity);
+      empFlash = Math.max(empFlash, intensity * weatherIntensity());
       onLightningFlash(intensity);
       _lightT = 4 + Math.random() * 11;
+      const ch = lightningScrambleChance(intensity);
+      if (ch > 0) lightningScramble(ch);
     }
   }
+}
+// a close strike: each missile near you (either side) may lose its seeker; your lock-in-progress resets
+function lightningScramble(chance) {
+  let n = 0;
+  const pp = player.group.position;
+  for (let i = 0; i < missiles.length; i++) {
+    const m = missiles[i];
+    if (m.mesh.position.distanceToSquared(pp) > 2500 * 2500 || Math.random() >= chance) continue;
+    if (m.enemy) m.decoyed = true; else m.target = null;
+    n++;
+  }
+  if (player.lockProgress > 0) { player.lockProgress = 0; n++; }
+  if (n) showBanner(t('banner.lightningScramble'));
 }
 
 let groundObjGroup = null;
