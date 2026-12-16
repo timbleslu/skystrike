@@ -7,6 +7,15 @@
     "models/town/desert.glb": 62608,
     "models/town/temperate.glb": 60316,
     "models/town/tropical.glb": 62664,
+    "models/units/aaa_gun.glb": 43124,
+    "models/units/outpost.glb": 37228,
+    "models/units/radar_site.glb": 38560,
+    "models/units/sam_launcher.glb": 46612,
+    "models/units/ship_cargo.glb": 34812,
+    "models/units/ship_frigate.glb": 36156,
+    "models/units/transport.glb": 38444,
+    "models/units/truck.glb": 36704,
+    "models/units/truck_friendly.glb": 36148,
     "models/veg/broadleaf_a.glb": 411532,
     "models/veg/broadleaf_b.glb": 411384,
     "models/veg/bush_a.glb": 263628,
@@ -54,6 +63,31 @@
     "views": 8
   },
   "models": {
+    "aaa_gun": {
+      "empties": [
+        "muzzle"
+      ],
+      "file": "models/units/aaa_gun.glb",
+      "lods": [
+        "aaa_gun_lod0",
+        "aaa_gun_lod1"
+      ],
+      "nodes": [
+        "turret",
+        "barrels",
+        "turret_lod1",
+        "barrels_lod1"
+      ],
+      "size_m": [
+        7,
+        3.5,
+        3.5
+      ],
+      "tris": [
+        900,
+        260
+      ]
+    },
     "airbase_control_tower": {
       "file": "models/town/airbase.glb",
       "nodes": [
@@ -462,6 +496,24 @@
         132
       ]
     },
+    "outpost": {
+      "empties": [],
+      "file": "models/units/outpost.glb",
+      "lods": [
+        "outpost_lod0",
+        "outpost_lod1"
+      ],
+      "nodes": [],
+      "size_m": [
+        40,
+        40,
+        12
+      ],
+      "tris": [
+        1148,
+        188
+      ]
+    },
     "palm_a": {
       "biomes": [
         "tropical",
@@ -479,6 +531,27 @@
         364,
         76,
         4
+      ]
+    },
+    "radar_site": {
+      "empties": [],
+      "file": "models/units/radar_site.glb",
+      "lods": [
+        "radar_site_lod0",
+        "radar_site_lod1"
+      ],
+      "nodes": [
+        "dish",
+        "dish_lod1"
+      ],
+      "size_m": [
+        8,
+        8,
+        10
+      ],
+      "tris": [
+        592,
+        130
       ]
     },
     "rock_0": {
@@ -551,6 +624,72 @@
       "tris": [
         396,
         76
+      ]
+    },
+    "sam_launcher": {
+      "empties": [
+        "tube_0",
+        "tube_1",
+        "tube_2",
+        "tube_3"
+      ],
+      "file": "models/units/sam_launcher.glb",
+      "lods": [
+        "sam_launcher_lod0",
+        "sam_launcher_lod1"
+      ],
+      "nodes": [
+        "turret",
+        "turret_lod1"
+      ],
+      "size_m": [
+        10,
+        4,
+        4
+      ],
+      "tris": [
+        1456,
+        304
+      ]
+    },
+    "ship_cargo": {
+      "empties": [],
+      "file": "models/units/ship_cargo.glb",
+      "lods": [
+        "ship_cargo_lod0",
+        "ship_cargo_lod1"
+      ],
+      "nodes": [],
+      "size_m": [
+        150,
+        22,
+        30
+      ],
+      "tris": [
+        606,
+        450
+      ]
+    },
+    "ship_frigate": {
+      "empties": [
+        "sam_0",
+        "sam_1",
+        "ciws_0"
+      ],
+      "file": "models/units/ship_frigate.glb",
+      "lods": [
+        "ship_frigate_lod0",
+        "ship_frigate_lod1"
+      ],
+      "nodes": [],
+      "size_m": [
+        120,
+        15,
+        35
+      ],
+      "tris": [
+        738,
+        250
       ]
     },
     "shrub_desert_a": {
@@ -655,6 +794,24 @@
         198
       ]
     },
+    "transport": {
+      "empties": [],
+      "file": "models/units/transport.glb",
+      "lods": [
+        "transport_lod0",
+        "transport_lod1"
+      ],
+      "nodes": [],
+      "size_m": [
+        12,
+        3,
+        3.5
+      ],
+      "tris": [
+        1124,
+        244
+      ]
+    },
     "tropical_block": {
       "file": "models/town/tropical.glb",
       "nodes": [
@@ -737,6 +894,42 @@
       ],
       "tris": [
         234
+      ]
+    },
+    "truck": {
+      "empties": [],
+      "file": "models/units/truck.glb",
+      "lods": [
+        "truck_lod0",
+        "truck_lod1"
+      ],
+      "nodes": [],
+      "size_m": [
+        8,
+        2.5,
+        3
+      ],
+      "tris": [
+        864,
+        216
+      ]
+    },
+    "truck_friendly": {
+      "empties": [],
+      "file": "models/units/truck_friendly.glb",
+      "lods": [
+        "truck_friendly_lod0",
+        "truck_friendly_lod1"
+      ],
+      "nodes": [],
+      "size_m": [
+        8,
+        2.5,
+        3
+      ],
+      "tris": [
+        840,
+        192
       ]
     }
   },
