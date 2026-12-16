@@ -8,7 +8,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import math
 import numpy as np
-import bpy
 import assetkit as k
 
 """Orthographic integration of procedural density and emission along parallel rays."""
@@ -67,11 +66,26 @@ def frame(kind, t):
         u = x / r
         v = (y - lift) / r
         drift = 135 * t + (0 if blast else 147 if flak else 276)
+    # Offset lobes break up the circular envelope. Each one travels outwards
+    # and rises at its own speed throughout the life of the plume.
+    if not (fire or water):
+        envelope = 0.67 - u * u - v * v
+        puffs = np.random.default_rng(54 if blast else 39 if flak else 89)
+        for j in range(14):
+            angle = math.tau * j / 14 + puffs.uniform(-0.13, 0.13) + 0.24 * t
+            distance = puffs.uniform(0.5, 0.82) * (0.78 + 0.26 * t)
+            px = distance * math.cos(angle)
+            py = distance * math.sin(angle) + 0.12 * t
+            radius = puffs.uniform(0.27, 0.43)
+            envelope = np.maximum(
+                envelope, 2.65 * (radius**2 - (u - px) ** 2 - (v - py) ** 2)
+            )
     color = np.zeros((256, 256, 3), np.float32)
     alpha = np.zeros_like(x)
-    for z in np.linspace(0.95, -0.95, 16, dtype=np.float32):
+    for z in np.linspace(0.95, -0.95, 22, dtype=np.float32):
         n = turbulence(u * 171 + 193 + z * 95, v * 171 + 207 - drift + z * 39)
         n += 0.52 * turbulence(u * 339 - z * 176, v * 339 + z * 101 - drift * 2)
+        n += 0.225 * turbulence(u * 755 + z * 61, v * 755 + z * 83 - drift * 4)
         if fire:
             density = 1.13 - (u / 0.49) ** 2 - (v * 0.69) ** 1.5 - z * z + 0.32 * n
             light = clip(0.48 + 0.5 * density - 0.29 * v + 0.07 * n)
@@ -102,11 +116,13 @@ def frame(kind, t):
             )
             light = clip(0.77 + 0.14 * n + 0.18 * z)
         else:
-            density = 0.82 - u * u - v * v - z * z + 0.22 * n
+            density = envelope - z * z + 0.172 * n
             if flak:
                 density += 0.14 * np.cos(np.arctan2(v, u) * 13 + n) * np.hypot(u, v)
-            light = clip(0.42 + 0.27 * (v - u) + 0.23 * z + 0.12 * n)
-        a = clip(density * 0.71) * (1 - alpha)
+            # Estimate the light-facing slope of the volume towards the top left.
+            local = density - np.roll(density, (4, 4), axis=(0, 1))
+            light = clip(0.35 + 0.25 * (v - u) + 0.28 * z + 0.075 * n + 0.96 * local)
+        a = clip(density * 0.54) * (1 - alpha)
         if water:
             rgb = (0.63 + 0.37 * light)[:, :, None] * np.array(
                 [211, 235, 249], np.float32
@@ -122,7 +138,9 @@ def frame(kind, t):
             rgb = grey[:, :, None] * np.array([1, 0.99, 0.98], np.float32)
             if fire or blast:
                 temp = (
-                    light if fire else clip(1.07 - 2.13 * t + 0.15 * n + 0.25 * density)
+                    light
+                    if fire
+                    else clip(1.09 - 2.08 * t + 0.21 * n + 0.24 * density - 0.13 * z)
                 )
                 glow = np.stack(
                     [
@@ -137,6 +155,29 @@ def frame(kind, t):
         alpha += a
     fade = border * (1 if fire else clip((1 - t) * 2.45))
     if blast:
+        # Hot specks and short trails separate from the fireball before cooling.
+        particles = np.random.default_rng(943)
+        angles = particles.uniform(0, math.tau, 235)
+        speed = particles.uniform(0.62, 1.27, len(angles))
+        sparks = np.zeros_like(x)
+        for step in range(8):
+            age = max(t - 0.0026 * step, 0)
+            dist = speed * (1 - math.exp(-6.8 * age))
+            xx = dist * np.cos(angles)
+            yy = dist * np.sin(angles) - age**2 * 0.91
+            visible = (abs(xx) < 0.985) & (abs(yy) < 0.985)
+            ij = (
+                (127.5 - yy[visible] * 128).astype(int),
+                (127.5 + xx[visible] * 128).astype(int),
+            )
+            np.add.at(sparks, ij, (1 - step / 8) * 0.65)
+        sparks = clip(
+            sparks + 0.32 * np.roll(sparks, 1, 0) + 0.24 * np.roll(sparks, 1, 1)
+        ) * clip(1.53 - 2.45 * t)
+        flare = clip(1 - 5 * t) * np.exp(-3.4 * (u * u + v * v))
+        heat = clip(sparks + flare)
+        color += heat[:, :, None] * (np.array([255, 183, 83]) - color).clip(min=0)
+        alpha += heat * (1 - alpha)
         color *= fade[:, :, None]
     else:
         color /= np.maximum(alpha[:, :, None], 1e-5)

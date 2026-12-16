@@ -1,11 +1,11 @@
 {
   "files": {
-    "fx/explosion_8x8.webp": 663036,
-    "fx/fire_4x4.webp": 220646,
-    "fx/flak_4x4.webp": 134818,
+    "fx/explosion_8x8.webp": 1065850,
+    "fx/fire_4x4.webp": 228810,
+    "fx/flak_4x4.webp": 161190,
     "fx/heat_noise.webp": 7178,
-    "fx/smoke_8x8.webp": 477678,
-    "fx/splash_4x4.webp": 194312,
+    "fx/smoke_8x8.webp": 580972,
+    "fx/splash_4x4.webp": 195984,
     "jets/bomber.glb": 266188,
     "jets/eft.glb": 279856,
     "jets/f22.glb": 298272,
@@ -19,34 +19,34 @@
     "jets/std.glb": 260376,
     "jets/su57.glb": 290208,
     "jets/tejas.glb": 261908,
-    "models/ordnance.glb": 23412,
-    "models/rocks/rocks.glb": 320716,
-    "models/town/airbase.glb": 60288,
-    "models/town/alpine.glb": 61096,
-    "models/town/arctic.glb": 59724,
-    "models/town/desert.glb": 62608,
-    "models/town/temperate.glb": 60316,
-    "models/town/tropical.glb": 62664,
-    "models/units/aaa_gun.glb": 43124,
-    "models/units/outpost.glb": 37228,
-    "models/units/radar_site.glb": 38560,
-    "models/units/sam_launcher.glb": 46612,
-    "models/units/ship_cargo.glb": 34812,
-    "models/units/ship_frigate.glb": 36156,
-    "models/units/transport.glb": 38444,
-    "models/units/truck.glb": 36704,
-    "models/units/truck_friendly.glb": 36148,
-    "models/veg/broadleaf_a.glb": 411532,
-    "models/veg/broadleaf_b.glb": 411384,
-    "models/veg/bush_a.glb": 263628,
-    "models/veg/conifer_a.glb": 409468,
-    "models/veg/conifer_b.glb": 409320,
-    "models/veg/impostors.webp": 298134,
-    "models/veg/impostors_2.webp": 159168,
-    "models/veg/palm_a.glb": 267220,
-    "models/veg/shrub_desert_a.glb": 263468,
-    "models/veg/veg_atlas.webp": 65118,
-    "models/veg/veg_atlas_n.webp": 31516
+    "models/ordnance.glb": 158672,
+    "models/rocks/rocks.glb": 741200,
+    "models/town/airbase.glb": 420348,
+    "models/town/alpine.glb": 451828,
+    "models/town/arctic.glb": 427716,
+    "models/town/desert.glb": 424056,
+    "models/town/temperate.glb": 433896,
+    "models/town/tropical.glb": 447236,
+    "models/units/aaa_gun.glb": 549716,
+    "models/units/outpost.glb": 543892,
+    "models/units/radar_site.glb": 544200,
+    "models/units/sam_launcher.glb": 553488,
+    "models/units/ship_cargo.glb": 544456,
+    "models/units/ship_frigate.glb": 544316,
+    "models/units/transport.glb": 545240,
+    "models/units/truck.glb": 544676,
+    "models/units/truck_friendly.glb": 544108,
+    "models/veg/broadleaf_a.glb": 508980,
+    "models/veg/broadleaf_b.glb": 508612,
+    "models/veg/bush_a.glb": 379100,
+    "models/veg/conifer_a.glb": 507052,
+    "models/veg/conifer_b.glb": 507048,
+    "models/veg/impostors.webp": 279564,
+    "models/veg/impostors_2.webp": 158688,
+    "models/veg/palm_a.glb": 382812,
+    "models/veg/shrub_desert_a.glb": 379148,
+    "models/veg/veg_atlas.webp": 98558,
+    "models/veg/veg_atlas_n.webp": 114148
   },
   "fx": {
     "explosion": {
@@ -165,7 +165,7 @@
         3.5
       ],
       "tris": [
-        900,
+        1068,
         260
       ]
     },
@@ -219,7 +219,7 @@
         28.3
       ],
       "tris": [
-        252
+        504
       ]
     },
     "airbase_fuel_tank": {
@@ -270,12 +270,12 @@
         "alpine_block"
       ],
       "size_m": [
-        19.52,
+        19.635,
         15.28,
-        19.46
+        19.64
       ],
       "tris": [
-        162
+        222
       ]
     },
     "alpine_hangar": {
@@ -284,12 +284,12 @@
         "alpine_hangar"
       ],
       "size_m": [
-        35.12,
+        35.43,
         27.28,
         11.3
       ],
       "tris": [
-        198
+        238
       ]
     },
     "alpine_long_house": {
@@ -298,12 +298,12 @@
         "alpine_long_house"
       ],
       "size_m": [
-        20.12,
+        20.635,
         10.28,
-        9.71
+        9.89
       ],
       "tris": [
-        90
+        150
       ]
     },
     "alpine_small_house": {
@@ -312,12 +312,12 @@
         "alpine_small_house"
       ],
       "size_m": [
-        11.12,
+        11.635,
         9.28,
-        9.08
+        9.26
       ],
       "tris": [
-        90
+        150
       ]
     },
     "alpine_tower": {
@@ -340,12 +340,12 @@
         "alpine_warehouse"
       ],
       "size_m": [
-        28.12,
+        28.43,
         17.28,
         7.8
       ],
       "tris": [
-        198
+        238
       ]
     },
     "arctic_block": {
@@ -354,12 +354,12 @@
         "arctic_block"
       ],
       "size_m": [
-        19.12,
+        20.545,
         15.28,
         19.17
       ],
       "tris": [
-        210
+        294
       ]
     },
     "arctic_hangar": {
@@ -368,12 +368,12 @@
         "arctic_hangar"
       ],
       "size_m": [
-        35.12,
+        35.135,
         27.28,
         12.55
       ],
       "tris": [
-        270
+        286
       ]
     },
     "arctic_long_house": {
@@ -382,12 +382,12 @@
         "arctic_long_house"
       ],
       "size_m": [
-        20.12,
+        21.545,
         10.28,
         9.97
       ],
       "tris": [
-        162
+        246
       ]
     },
     "arctic_small_house": {
@@ -396,12 +396,12 @@
         "arctic_small_house"
       ],
       "size_m": [
-        11.12,
+        12.545,
         9.28,
         9.45
       ],
       "tris": [
-        162
+        246
       ]
     },
     "arctic_tower": {
@@ -424,12 +424,12 @@
         "arctic_warehouse"
       ],
       "size_m": [
-        28.12,
+        28.135,
         17.28,
         9.05
       ],
       "tris": [
-        270
+        286
       ]
     },
     "bomb": {
@@ -460,7 +460,7 @@
       ],
       "file": "models/veg/broadleaf_a.glb",
       "height_m": 17,
-      "impostor_width_m": 20.075,
+      "impostor_width_m": 20.912,
       "lods": [
         "broadleaf_a_lod0",
         "broadleaf_a_lod1",
@@ -479,7 +479,7 @@
       ],
       "file": "models/veg/broadleaf_b.glb",
       "height_m": 13,
-      "impostor_width_m": 18.25,
+      "impostor_width_m": 17.489,
       "lods": [
         "broadleaf_b_lod0",
         "broadleaf_b_lod1",
@@ -501,7 +501,7 @@
       ],
       "file": "models/veg/bush_a.glb",
       "height_m": 1.6,
-      "impostor_width_m": 2.915,
+      "impostor_width_m": 3.26,
       "lods": [
         "bush_a_lod0",
         "bush_a_lod1",
@@ -528,8 +528,8 @@
         "conifer_a_lod2"
       ],
       "tris": [
-        504,
-        84,
+        506,
+        86,
         4
       ]
     },
@@ -548,8 +548,8 @@
         "conifer_b_lod2"
       ],
       "tris": [
-        504,
-        84,
+        506,
+        86,
         4
       ]
     },
@@ -559,12 +559,12 @@
         "desert_block"
       ],
       "size_m": [
-        18.3,
+        19.225,
         14.3,
         12.07
       ],
       "tris": [
-        180
+        228
       ]
     },
     "desert_hangar": {
@@ -573,12 +573,12 @@
         "desert_hangar"
       ],
       "size_m": [
-        34.3,
+        35.02,
         26.3,
         9.17
       ],
       "tris": [
-        132
+        168
       ]
     },
     "desert_long_house": {
@@ -587,12 +587,12 @@
         "desert_long_house"
       ],
       "size_m": [
-        19.3,
+        20.225,
         9.3,
         5.47
       ],
       "tris": [
-        132
+        180
       ]
     },
     "desert_small_house": {
@@ -601,12 +601,12 @@
         "desert_small_house"
       ],
       "size_m": [
-        10.3,
+        11.225,
         8.3,
         5.47
       ],
       "tris": [
-        132
+        180
       ]
     },
     "desert_tower": {
@@ -629,12 +629,12 @@
         "desert_warehouse"
       ],
       "size_m": [
-        27.3,
+        28.02,
         16.3,
         7.17
       ],
       "tris": [
-        132
+        168
       ]
     },
     "drop_tank": {
@@ -753,7 +753,7 @@
         12
       ],
       "tris": [
-        1148,
+        1340,
         188
       ]
     },
@@ -901,7 +901,7 @@
         4
       ],
       "tris": [
-        1456,
+        1672,
         304
       ]
     },
@@ -919,7 +919,7 @@
         30
       ],
       "tris": [
-        606,
+        1406,
         450
       ]
     },
@@ -941,7 +941,7 @@
         35
       ],
       "tris": [
-        738,
+        1202,
         250
       ]
     },
@@ -951,7 +951,7 @@
       ],
       "file": "models/veg/shrub_desert_a.glb",
       "height_m": 2.4,
-      "impostor_width_m": 4.183,
+      "impostor_width_m": 4.531,
       "lods": [
         "shrub_desert_a_lod0",
         "shrub_desert_a_lod1",
@@ -999,12 +999,12 @@
         "temperate_block"
       ],
       "size_m": [
-        19.12,
+        19.635,
         15.28,
-        14.98
+        15.16
       ],
       "tris": [
-        138
+        198
       ]
     },
     "temperate_hangar": {
@@ -1013,12 +1013,12 @@
         "temperate_hangar"
       ],
       "size_m": [
-        35.12,
+        35.43,
         27.28,
         11.3
       ],
       "tris": [
-        198
+        238
       ]
     },
     "temperate_long_house": {
@@ -1027,12 +1027,12 @@
         "temperate_long_house"
       ],
       "size_m": [
-        20.12,
+        20.635,
         10.28,
-        6.83
+        7.01
       ],
       "tris": [
-        90
+        150
       ]
     },
     "temperate_small_house": {
@@ -1041,12 +1041,12 @@
         "temperate_small_house"
       ],
       "size_m": [
-        11.12,
+        11.635,
         9.28,
-        6.52
+        6.7
       ],
       "tris": [
-        90
+        150
       ]
     },
     "temperate_tower": {
@@ -1069,12 +1069,12 @@
         "temperate_warehouse"
       ],
       "size_m": [
-        28.12,
+        28.43,
         17.28,
         7.8
       ],
       "tris": [
-        198
+        238
       ]
     },
     "transport": {
@@ -1091,7 +1091,7 @@
         3.5
       ],
       "tris": [
-        1124,
+        1340,
         244
       ]
     },
@@ -1106,7 +1106,7 @@
         11.673
       ],
       "tris": [
-        162
+        198
       ]
     },
     "tropical_hangar": {
@@ -1120,7 +1120,7 @@
         10.39
       ],
       "tris": [
-        234
+        274
       ]
     },
     "tropical_long_house": {
@@ -1134,7 +1134,7 @@
         4.981
       ],
       "tris": [
-        114
+        150
       ]
     },
     "tropical_small_house": {
@@ -1148,7 +1148,7 @@
         4.791
       ],
       "tris": [
-        114
+        150
       ]
     },
     "tropical_tower": {
@@ -1176,7 +1176,7 @@
         7.15
       ],
       "tris": [
-        234
+        274
       ]
     },
     "truck": {
@@ -1193,7 +1193,7 @@
         3
       ],
       "tris": [
-        864,
+        1232,
         216
       ]
     },
@@ -1211,7 +1211,7 @@
         3
       ],
       "tris": [
-        840,
+        1208,
         192
       ]
     }

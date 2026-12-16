@@ -41,26 +41,73 @@ x = u * 2 - 1
 f = k.noise(512, 512, 36, 42, rng)
 fine = k.noise(512, 512, 132, 136, rng)
 bark = k.noise(512, 512, 7, 72, rng) * 0.7 + k.noise(512, 512, 3, 19, rng)
-fir = (np.abs(x) < (0.96 - v * 0.88 + 0.065 * f)) & (
-    (np.sin(75 * (v - 0.31 * np.abs(x)) + 0.65 * f) > -0.52) | (abs(x) < 0.24)
+
+
+# Leaf clusters use overlapping tapered blades with independent vein relief.
+def leaf_cluster():
+    shade = np.zeros_like(x)
+    depth = np.zeros_like(x)
+    for _ in range(470):
+        a = rng.uniform(0, math.tau)
+        r = rng.uniform(0, 0.89) ** 0.53
+        cx, cy = 256 + 224 * r * np.cos(a), 256 + 224 * r * np.sin(a)
+        tilt = a + rng.normal(0, 0.62)
+        h = rng.uniform(15, 39)
+        w = h * rng.uniform(0.33, 0.65)
+        sl = np.s_[int(cy - 40) : int(cy + 41), int(cx - 40) : int(cx + 41)]
+        dx, dy = u[sl] * 512 - cx, v[sl] * 512 - cy
+        along = (dx * np.cos(tilt) + dy * np.sin(tilt)) / h
+        across = (dy * np.cos(tilt) - dx * np.sin(tilt)) / w
+        blade = abs(across) + along**2
+        inside = blade < 1
+        ridge = np.exp(-35 * across**2)
+        veins = np.sin(24 * along - 11 * abs(across))
+        depth[sl][inside] = (1.4 - 0.72 * blade + 0.19 * ridge + 0.06 * veins)[inside]
+        shade[sl][inside] = (
+            rng.uniform(-0.14, 0.13) + 0.14 * along + 0.08 * ridge + 0.03 * veins
+        )[inside]
+    return depth > 0, shade, depth
+
+
+leaves, leaf_shade, leaf_height = leaf_cluster()
+# A central stem supports crooked sprays, with shorter needles near the tip.
+distance = abs(x)
+stem = distance < 0.035
+spray = 85 * (v - 0.25 * distance) + 1.2 * f + 0.28 * fine
+needle = abs(np.sin(225 * (v - 0.62 * distance) + 1.5 * fine))
+fir = stem | (
+    (distance < 0.1 + 0.86 * v + 0.083 * f) & (np.sin(spray) + 0.45 * needle > -0.46)
 )
-leaves = x * x + (2 * v - 1) ** 2 + 0.11 * f + 0.05 * fine < 0.82
-palm = (abs(x) < np.sin(v * math.pi) ** 0.62 * 0.98) & (
-    (np.sin(132 * (v - 0.17 * abs(x)) + 0.26 * f) > -0.74) | (abs(x) < 0.04)
-)
+rib = 145 * (v - 0.21 * distance) + 0.5 * f + 0.2 * fine
+palm = (distance < np.sin(v * math.pi) ** 0.64 * 0.98) & ((np.cos(rib) > -0.72) | stem)
+bark_detail = 0.7 * bark + 0.29 * k.noise(512, 512, 19, 180, rng)
 layers = []
-for mask, shade, rgb in [
-    (u >= 0, bark * 0.1, [136, 125, 112]),
-    (fir, 0.07 * f + 0.045 * fine, [157, 179, 149]),
-    (leaves, 0.09 * f + 0.04 * fine, [176, 190, 160]),
-    (palm, 0.05 * f + 0.08 * np.cos(132 * (v - 0.17 * abs(x))), [159, 184, 148]),
+relief = []
+for mask, shade, height, rgb in [
+    (u >= 0, bark_detail * 0.15, bark_detail * 1.15, [134, 121, 103]),
+    (
+        fir,
+        0.08 * f + 0.07 * fine + 0.1 * np.sin(spray),
+        0.45 * np.sin(spray) + 0.18 * needle + 0.1 * fine,
+        [159, 179, 149],
+    ),
+    (leaves, leaf_shade + 0.04 * f, leaf_height, [176, 192, 163]),
+    (
+        palm,
+        0.08 * f + 0.12 * np.cos(rib),
+        0.61 * np.cos(rib) + 0.68 * stem,
+        [161, 185, 145],
+    ),
 ]:
     layers.append(np.dstack([(1 + shade[:, :, None]) * rgb, mask * 255]))
+    relief.append(height * mask)
 atlas = np.vstack([np.hstack(layers[:2]), np.hstack(layers[2:])])
 base = k.webp("veg_atlas", atlas)
-n = k.webp("veg_atlas_n", k.normal(atlas[:, :, 1] * 0.009))
+n = k.webp(
+    "veg_atlas_n", k.normal(np.vstack([np.hstack(relief[:2]), np.hstack(relief[2:])]))
+)
 for p in (base, n):
-    k.ship(folder + p.name, p.read_bytes(), 300000)
+    k.ship(folder + p.name, p.read_bytes(), 550000)
 mat = k.material("canopy", base, True, n)
 bark, fir, leaf, palm = [k.rect(i, 2, 2) for i in range(4)]
 
@@ -120,22 +167,29 @@ def plant(i, lod):
             for q in range(5 if low else 10):
                 a = q * 2.4 + j * 1.78
                 r = (0.24 + 0.085 * i) * (1 - 0.84 * t) * rng.uniform(0.77, 1.12)
-                z = 0.26 + 0.73 * t
-                root = np.array([0, 0, z + 0.05])
-                tip = np.array([math.cos(a) * r, math.sin(a) * r, z - 0.6 * r])
-                card(m, root, tip, 1.18 * r, fir, a)
+                z = 0.31 + 0.68 * t + rng.uniform(-0.027, 0.027)
+                root = np.array([0, 0, min(z + 0.05, 0.957)])
+                tip = np.array(
+                    [math.cos(a) * r, math.sin(a) * r, z - rng.uniform(0.38, 0.68) * r]
+                )
+                card(m, root, tip, 1.09 * r, fir, a)
                 if not low:
                     side = np.array([-math.sin(a), math.cos(a), 0]) * 0.24 * r
                     card(
                         m,
                         root + side,
-                        tip - side - [0, 0, 0.07],
+                        tip - side - [0, 0, 0.047],
                         0.67 * r,
                         fir,
                         a + 0.46,
                     )
-        for a in (0, 1.57):
-            card(m, np.array([0, 0, 0.78]), np.array([0, 0, 1]), 0.11, fir, a)
+        for a in (0, math.pi / 3, 2 * math.pi / 3):
+            span = np.array([math.cos(a), math.sin(a), 0]) * 0.068
+            base = np.array([0, 0, 0.84])
+            tip = np.array([0, 0, 1.083])
+            m.face(
+                [base - span, base + span, tip + 0.05 * span, tip - 0.05 * span], fir
+            )
     else:
         tree = i in (2, 3)
         if tree:
@@ -144,7 +198,15 @@ def plant(i, lod):
         for j in range(groups):
             a = j * 2.4
             r = (j / groups) ** 0.6 * (0.34 if i == 2 else 0.45 if i == 3 else 0.64)
-            z = (0.82 - 0.27 * j / groups) if tree else (0.74 - 0.32 * j / groups)
+            z = (
+                (
+                    0.82
+                    - (0.29 if i == 2 else 0.17) * j / groups
+                    + rng.uniform(-0.05, 0.04)
+                )
+                if tree
+                else (0.74 - 0.32 * j / groups)
+            )
             p = np.array([math.cos(a) * r, math.sin(a) * r, z])
             m.rod(
                 (0, 0, 0.28 if tree else 0),
@@ -154,17 +216,33 @@ def plant(i, lod):
                 3 if low or not tree else 5,
                 end=0.006,
             )
-            w = 0.37 if tree else 0.29 if i == 5 else 0.68
+            w = 0.335 if tree else 0.29 if i == 5 else 0.68
             for q in range(
                 (8 if low else 17) if tree else (5 if low else 10 if i == 5 else 9)
             ):
                 theta = q * 2.4 + a
-                offset = rng.uniform(-0.34, 0.34) * w
+                offset = rng.uniform(-0.48, 0.48) * w
                 c = p + np.array(
                     [math.cos(theta) * offset, math.sin(theta) * offset, offset * 0.58]
                 )
-                d = np.array([math.cos(theta) * 0.25, math.sin(theta) * 0.25, 0.45]) * w
-                card(m, c - d, c + d, w, leaf, theta)
+                d = (
+                    np.array(
+                        [
+                            math.cos(theta) * 0.25,
+                            math.sin(theta) * 0.25,
+                            rng.uniform(0.17, 0.49),
+                        ]
+                    )
+                    * w
+                )
+                card(
+                    m,
+                    c - d,
+                    c + d,
+                    w * rng.uniform(0.73, 1.09),
+                    leaf,
+                    theta + rng.uniform(-0.48, 0.48),
+                )
     scale = heights[i] / max(p[2] for p in m.v)
     m.v = [(x * scale, y * scale, max(0, z * scale)) for x, y, z in m.v]
     return m.build(names[i] + "_lod" + str(lod), mat, True)
@@ -198,7 +276,7 @@ for page in range(2):
             copies.append(copy)
     stem = "impostors" if not page else "impostors_2"
     path = k.out / (stem + ".png")
-    k.render(copies, (4, 0, 2), (0, -1, 0), 8, path, height=4, samples=6)
+    k.render(copies, (4, 0, 2), (0, -1, 0), 8, path, height=4, samples=10)
     for obj in copies:
         bpy.data.objects.remove(obj, do_unlink=True)
     image = bpy.data.images.load(str(path))
@@ -207,7 +285,7 @@ for page in range(2):
     sc.render.image_settings.quality = 86
     path = path.with_suffix(".webp")
     image.save_render(str(path), scene=sc)
-    k.ship(folder + path.name, path.read_bytes(), 500000)
+    k.ship(folder + path.name, path.read_bytes(), 800000)
     distant = k.material(stem, path, True)
     for i in indices:
         name = names[i]
@@ -228,7 +306,7 @@ for page in range(2):
         obs = plants[i] + [m.build(name + "_lod2", distant, True)]
         lods = [o.name for o in obs]
         file = folder + name + ".glb"
-        counts = k.export(file, obs, dict(zip(lods, limits[i])), 900000, True)
+        counts = k.export(file, obs, dict(zip(lods, limits[i])), 1400000, True)
         k.info["models"][name] = dict(
             file=file,
             lods=lods,
