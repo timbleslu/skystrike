@@ -24,8 +24,8 @@ let timeOfDay = 0;
 const TODS = [
   // intensities are physical-light scaled (useLegacyLights = false ≈ legacy × π); fog matches the horizon
   // haze so distant land dissolves into the sky; seaK dims the biome's water colour for the light level
-  { key: 'DAY',  top: 0x2a5fa8, hor: 0xa4c6d8, bot: 0x6e98ae, fog: 0x98b9cb, sun: 0xfff0d6, sunI: 4.2, amb: 0.95, hemi: 0.75, rim: 1.25, stars: 0.0,  disc: 0xfff3d0, sunY: 1.0, seaK: 1.0 },
-  { key: 'DUSK', top: 0x243268, hor: 0xf09a5a, bot: 0x6a4458, fog: 0x9a6a66, sun: 0xffb060, sunI: 3.6, amb: 0.7, hemi: 0.6, rim: 1.1, stars: 0.35, disc: 0xffcf88, sunY: 0.32, seaK: 0.55 },
+  { key: 'DAY',  top: 0x2a5fa8, hor: 0xa4c6d8, bot: 0x6e98ae, fog: 0x98b9cb, sun: 0xfff0d6, sunI: 4.2, amb: 0.95, hemi: 0.75, rim: 1.25, stars: 0.0,  disc: 0xfff3d0, sunY: 0.55, seaK: 1.0 },
+  { key: 'DUSK', top: 0x243268, hor: 0xf09a5a, bot: 0x6a4458, fog: 0x9a6a66, sun: 0xffb060, sunI: 3.6, amb: 0.7, hemi: 0.6, rim: 1.1, stars: 0.35, disc: 0xffcf88, sunY: 0.075, seaK: 0.55 },
   { key: 'NIGHT', top: 0x02040f, hor: 0x142440, bot: 0x070d1c, fog: 0x0f1a2e, sun: 0x9fb6ff, sunI: 1.7, amb: 0.55, hemi: 0.5, rim: 0.95, stars: 1.0, disc: 0xcdd8ff, sunY: 0.6, seaK: 0.15 },
 ];
 

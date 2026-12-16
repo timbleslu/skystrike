@@ -19,6 +19,7 @@ function markShadowCasters(g) {
    identical across materials so they share one compiled program. */
 function patchJetSurface(mat) {
   mat.onBeforeCompile = (sh) => {
+    atmoUniforms(sh);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vOPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOPos = position;');
