@@ -1,5 +1,6 @@
 {
   "files": {
+    "models/rocks/rocks.glb": 320716,
     "models/veg/broadleaf_a.glb": 411532,
     "models/veg/broadleaf_b.glb": 411384,
     "models/veg/bush_a.glb": 263628,
@@ -164,6 +165,78 @@
         364,
         76,
         4
+      ]
+    },
+    "rock_0": {
+      "extent_m": 2,
+      "file": "models/rocks/rocks.glb",
+      "lods": [
+        "rock_0_lod0",
+        "rock_0_lod1"
+      ],
+      "tris": [
+        396,
+        76
+      ]
+    },
+    "rock_1": {
+      "extent_m": 4,
+      "file": "models/rocks/rocks.glb",
+      "lods": [
+        "rock_1_lod0",
+        "rock_1_lod1"
+      ],
+      "tris": [
+        396,
+        76
+      ]
+    },
+    "rock_2": {
+      "extent_m": 7,
+      "file": "models/rocks/rocks.glb",
+      "lods": [
+        "rock_2_lod0",
+        "rock_2_lod1"
+      ],
+      "tris": [
+        396,
+        76
+      ]
+    },
+    "rock_3": {
+      "extent_m": 11,
+      "file": "models/rocks/rocks.glb",
+      "lods": [
+        "rock_3_lod0",
+        "rock_3_lod1"
+      ],
+      "tris": [
+        396,
+        76
+      ]
+    },
+    "rock_4": {
+      "extent_m": 17,
+      "file": "models/rocks/rocks.glb",
+      "lods": [
+        "rock_4_lod0",
+        "rock_4_lod1"
+      ],
+      "tris": [
+        396,
+        76
+      ]
+    },
+    "rock_5": {
+      "extent_m": 25,
+      "file": "models/rocks/rocks.glb",
+      "lods": [
+        "rock_5_lod0",
+        "rock_5_lod1"
+      ],
+      "tris": [
+        396,
+        76
       ]
     },
     "shrub_desert_a": {
