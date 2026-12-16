@@ -9,13 +9,13 @@ if (typeof require === 'function' && typeof campaignClearTarget === 'undefined')
   try {
     var _core = require('./core.js');
     ['campaignClearTarget', 'nextObjectivePhase', 'objectiveTypes', 'reconProgress', 'nextWaypoint',
-      'detectionDelta', 'reconWon', 'stealthWon', 'escortOutcome', 'interceptDoomed'].forEach(function (k) {
+      'detectionDelta', 'reconWon', 'stealthWon', 'escortOutcome', 'interceptDoomed', 'ceilingDelta'].forEach(function (k) {
       if (typeof globalThis[k] === 'undefined' && _core[k]) globalThis[k] = _core[k];
     });
   } catch (e) { /* core.js not resolvable — pure fns needing it simply won't run in this env */ }
 }
 
-const MISSION_TYPES = ['sweep', 'intercept', 'escort', 'defend', 'strike', 'recon', 'stealth', 'boss'];
+const MISSION_TYPES = ['sweep', 'intercept', 'escort', 'defend', 'strike', 'recon', 'stealth', 'penetrate', 'boss'];
 
 function missionForSector(type) {
   if (type === 'FURBALL' || type === 'SWEEP') return 'sweep';
@@ -25,6 +25,7 @@ function missionForSector(type) {
   if (type === 'DEFEND') return 'defend';
   if (type === 'RECON') return 'recon';
   if (type === 'STEALTH') return 'stealth';
+  if (type === 'PENETRATE') return 'penetrate';
   if (type === 'ELITE') return 'none';
   if (type === 'DEPOT') return 'none';
   if (type === 'FINAL' || type === 'BOSS') return 'boss';
@@ -123,6 +124,15 @@ const MISSIONS = {
       return 'active';
     },
   },
+  // PENETRATE (radar ceiling): fly a chain of low waypoints. Climbing above params.ceiling (m AGL) fills
+  // params.spot; at 1 the flight is SPOTTED once (interceptors launch, run.spotted++) — an escalation, never
+  // a fail (ADR-0006 spirit). Win = every waypoint reached.
+  penetrate: {
+    setup: function (wave, rng) {
+      return { target: 3, timer: 0, params: { waypoints: [], count: 3, hitRadius: 420, ceiling: 320, spot: 0, spotted: false } };
+    },
+    winFail: function (m) { return reconWon(m) ? 'won' : 'active'; },
+  },
   boss: {
     setup: function (wave, rng) { return { target: 1, timer: 0, params: {} }; },
     onKill: function (e, m) { if (e && (e.type === 'boss' || e.finalCap)) m.progress++; },
@@ -177,6 +187,7 @@ function planPhase(desc, wave, phase, total, isFirst) {
   const verb = missionForSector(d === desc ? d.type : desc);
   const mission = startMission(verb, wave, Math.random);
   if (d.wp != null) { mission.params.count = d.wp; mission.target = d.wp; }
+  if (d.ceiling != null && verb === 'penetrate') mission.params.ceiling = d.ceiling;
   const spawn = d.spawn || null;
   const clamped = phaseClearTarget(verb, wave, spawn);
   if (clamped !== null) mission.target = clamped;
@@ -202,6 +213,8 @@ function planPhase(desc, wave, phase, total, isFirst) {
     spawnRequests: spawnRequests,
     say: Array.isArray(d.say) ? d.say : null,
     events: Array.isArray(d.events) ? d.events : null,
+    barrage: (d.barrage && typeof d.barrage === 'object') ? d.barrage : null,
+    checkpoint: !!d.checkpoint,
     banners: {
       callout: { phase: phase, total: total },
       missionStart: !!isFirst,
@@ -234,16 +247,25 @@ function budgetRequests(out, spawn, raid, bomberVerb) {
   if (spawn.hostileAce) out.push({ kind: 'hostileAce' });
   if (spawn.bombers) out.push(raid ? { kind: 'bombers', n: spawn.bombers, verb: bomberVerb, raid: true } : { kind: 'bombers', n: spawn.bombers, verb: bomberVerb });
   if (spawn.drones) out.push({ kind: 'drones', n: spawn.drones });
+  if (spawn.squadron) out.push({ kind: 'squadron', n: spawn.squadron });
+  if (spawn.courier) out.push({ kind: 'courier', n: spawn.courier });
   return out;
 }
 function raidsAllies(verb, flag) { return (verb === 'escort' || verb === 'defend') ? flag !== false : !!flag; }
-function sweepKills(spawn) { return (spawn.fighters || 0) + (spawn.aces || 0) + (spawn.hostileAce ? 1 : 0); }
+function sweepKills(spawn) { return (spawn.fighters || 0) + (spawn.aces || 0) + (spawn.hostileAce ? 1 : 0) + (spawn.squadron || 0); }
 
 let mission = null;          // active mission state, or null (observable — hud.js/combat.js/main.js read it)
 let missionSeq = null;
 let phaseClock = 0;
 let phaseEvents = null;
 let missionNotes = {};
+// Campaign set-piece state (campaign redesign 2026-12): support cut (no AWACS calls / crates), the phase to
+// resume from on a checkpoint retry, the furthest phase reached this sortie, and the live barrage.
+let campaignNoSupport = false;
+let campaignStartPhase = 0;
+let campaignPhaseReached = 0;
+let phaseBarrage = null;
+const barrageShells = [];
 
 let allies = [];
 let bombs = [];
@@ -353,6 +375,7 @@ function clearAllies() {
   allies.length = 0;
   for (let i = 0; i < bombs.length; i++) { scene.remove(bombs[i].mesh); }
   bombs.length = 0;
+  clearBarrage();
 }
 function pickRaidTarget(from) {
   let best = null, bd = Infinity;
@@ -456,6 +479,10 @@ function objectiveText(m) {
   if (m.type === 'sweep')     return t('mission.sweep') + ' ' + m.progress + '/' + m.target;
   if (m.type === 'recon')     return t('mission.recon') + ' ' + m.progress + '/' + m.target;
   if (m.type === 'boss')      return t('mission.boss');
+  if (m.type === 'penetrate') {
+    const tag = m.params.spotted ? t('mission.penetrate.spotted') : m.params._high ? t('mission.penetrate.high') : t('mission.penetrate.low');
+    return t('mission.penetrate') + ' ' + m.progress + '/' + m.target + ' — ' + tag + (m.params.spotted ? '' : ' ' + Math.round(m.params.spot * 100) + '%');
+  }
   if (m.type === 'stealth') {
     if (stealthBlown) return t('mission.stealth') + ' — ' + t('mission.stealth.escape');
     const det = Math.round(((m.params.detect || 0)) * 100);
@@ -477,6 +504,8 @@ function sayLines(lines) {
 
 function startSectorMission(plan, wave) {
   missionSeq = missionSequence(plan.objectives);
+  if (missionSeq && campaignStartPhase > 0) missionSeq.idx = Math.min(campaignStartPhase, missionSeq.phases.length - 1);
+  campaignStartPhase = 0;
   if (missionSeq) { startMissionPhase(missionSeq, wave, true); return; }
   const type = plan.mission;
   if (type === 'none' || type === 'boss' || !MISSIONS[type]) { mission = null; return; }
@@ -494,6 +523,9 @@ function startMissionPhase(seq, wave, isFirst) {
   mission = plan.mission;
   phaseClock = 0; missionNotes = {};
   phaseEvents = plan.events ? plan.events.map(ev => Object.assign({ _fired: false }, ev)) : null;
+  campaignPhaseReached = Math.max(campaignPhaseReached, seq.idx);
+  phaseBarrage = plan.barrage ? { every: plan.barrage.every || 14, radius: plan.barrage.radius || 260, dmg: plan.barrage.dmg || 22, delay: plan.barrage.delay || 3, t: (plan.barrage.every || 14) * 0.5 } : null;
+  if (plan.checkpoint && !isFirst) showBanner(t('banner.checkpoint'));
   applySpawnRequests(plan.spawnRequests, mission, wave);
   const b = plan.banners;
   announceObjective(b);
@@ -532,6 +564,8 @@ function applySpawnRequests(reqs, m, wave) {
       if (r.verb === 'intercept') pendingSpawns.push(() => { if (mission === m) m.params.spawnedAll = true; });   // arm the early "bomber escaped" fail only once every target is airborne
     }
     else if (r.kind === 'drones') { const n = r.n; pendingSpawns.push(() => spawnDroneSwarm(n)); }
+    else if (r.kind === 'squadron') { for (let k = 0; k < r.n; k++) pendingSpawns.push(() => spawnSquadronAce()); }
+    else if (r.kind === 'courier') { if (m) m.params.courier = true; for (let k = 0; k < r.n; k++) pendingSpawns.push(() => { spawnCourier(); if (mission === m) m.params.spawnedAll = true; }); }
     else if (r.kind === 'boss') {
       pendingSpawns.push(() => {
         const lvl = currentCampaignLevel();
@@ -570,6 +604,63 @@ function spawnMissionProps(verb, m, wave) {
   else if (verb === 'defend') spawnDefendAsset(m, wave);
   else if (verb === 'recon') spawnReconWaypoints(m, wave);
   else if (verb === 'stealth') spawnStealthExtraction(m, wave);
+  else if (verb === 'penetrate') spawnPenetrateRoute(m, wave);
+}
+
+// PENETRATE: a chain of LOW waypoints running roughly ahead (each ~2.4 km on, ±35° drift), sitting
+// ~140 m over the ground so reaching them means flying under the ceiling.
+function spawnPenetrateRoute(m, wave) {
+  const p = player.group.position;
+  const fwd = fwdOf(player.group, t1); const fl = Math.hypot(fwd.x, fwd.z) || 1;
+  let hx = fwd.x / fl, hz = fwd.z / fl, cx = p.x, cz = p.z;
+  const wps = [];
+  for (let k = 0; k < m.params.count; k++) {
+    const turn = rand(-0.6, 0.6), c = Math.cos(turn), sn = Math.sin(turn);
+    const nx = hx * c - hz * sn, nz = hx * sn + hz * c; hx = nx; hz = nz;
+    cx += hx * 2400; cz += hz * 2400;
+    wps.push({ x: cx, y: allyGroundY(cx, cz) + 140, z: cz, hit: false });
+  }
+  m.params.waypoints = wps;
+}
+function playerAGL() { const p = player.group.position; return p.y - allyGroundY(p.x, p.z); }
+function penetrateSpotted(m) {
+  m.params.spotted = true; m.params.spot = 1;
+  run.spotted = (run.spotted || 0) + 1;
+  showBanner(t('banner.spotted')); radioKey('ovl', 'comms.gen.spotted'); audio.warn();
+  for (let k = 0; k < 2; k++) pendingSpawns.push(spawnFighter);
+}
+
+// BARRAGE: every `every` s a warning shell is marked where the player WILL be in `delay` s (lead on the
+// current velocity); it bursts after `delay`. Inside `radius` → damagePlayer + run.barrageHits++.
+function tickBarrage(dt) {
+  const b = phaseBarrage;
+  if (b && mission && mission.status === 'active') {
+    b.t -= dt;
+    if (b.t <= 0) {
+      b.t = b.every;
+      const at = player.group.position.clone().addScaledVector(player.vel || t1.set(0, 0, 0), b.delay * 0.85);
+      const mesh = new THREE.Mesh(new THREE.SphereGeometry(b.radius, 14, 10), new THREE.MeshBasicMaterial({ color: 0xff3a2a, wireframe: true, transparent: true, opacity: 0.5, depthWrite: false }));
+      mesh.position.copy(at); scene.add(mesh);
+      barrageShells.push({ mesh, t: b.delay, radius: b.radius, dmg: b.dmg });
+      if (!missionNotes._barrageCall) { missionNotes._barrageCall = true; radioKey('ovl', 'comms.gen.barrage'); }
+      showBanner(t('banner.barrage')); audio.warn();
+    }
+  }
+  for (let i = barrageShells.length - 1; i >= 0; i--) {
+    const sh = barrageShells[i];
+    sh.t -= dt;
+    sh.mesh.material.opacity = 0.25 + 0.35 * Math.abs(Math.sin(sh.t * 9));
+    sh.mesh.rotation.y += dt * 1.5;
+    if (sh.t > 0) continue;
+    explode(sh.mesh.position, true);
+    if (player.group.position.distanceTo(sh.mesh.position) < sh.radius) { run.barrageHits = (run.barrageHits || 0) + 1; damagePlayer(sh.dmg, 'barrage'); }
+    scene.remove(sh.mesh); sh.mesh.geometry.dispose(); sh.mesh.material.dispose();
+    barrageShells.splice(i, 1);
+  }
+}
+function clearBarrage() {
+  for (let i = 0; i < barrageShells.length; i++) { const sh = barrageShells[i]; scene.remove(sh.mesh); sh.mesh.geometry.dispose(); sh.mesh.material.dispose(); }
+  barrageShells.length = 0; phaseBarrage = null;
 }
 
 function spawnEscortConvoy(m, wave) {
@@ -729,6 +820,11 @@ function tickPhaseEvents() {
       if (mission && mission.type === 'sweep') mission.target += sweepKills(ev.spawn);
       applySpawnRequests(reqs, mission, wave);
     }
+    if (ev.weather) applyWeather(ev.weather, true);
+    if (ev.banner) showBanner(t(ev.banner));
+    if (ev.support === false) { campaignNoSupport = true; showBanner(t('banner.supportLost')); audio.warn(); }
+    else if (ev.support === true) campaignNoSupport = false;
+    if (ev.turncoats) { for (let k = 0; k < ev.turncoats; k++) pendingSpawns.push(spawnTurncoat); if (mission && mission.type === 'sweep') mission.target += ev.turncoats; }
     sayLines(ev.say);
   }
 }
@@ -740,6 +836,7 @@ function updateMission(dt) {
   if (campaignEnd) return;
   phaseClock += dt;
   tickPhaseEvents();
+  if (phaseBarrage || barrageShells.length) tickBarrage(dt);
   if (mission.type === 'escort') {
     let enRoute = 0, delivered = 0;
     for (let i = 0; i < allies.length; i++) {
@@ -771,6 +868,17 @@ function updateMission(dt) {
     const r = reconProgress(mission.params.waypoints, player.group.position, mission.params.hitRadius);
     if (r.hitCount > mission.progress) audio.ping();
     mission.progress = r.hitCount;
+  } else if (mission.type === 'penetrate') {
+    const mp = mission.params;
+    if (!mp.spotted) {
+      mp.spot = clamp(mp.spot + ceilingDelta(playerAGL(), mp.ceiling, dt), 0, 1);
+      mp._high = playerAGL() > mp.ceiling;
+      if (mp._high) { mp._beepT = (mp._beepT || 0) - dt; if (mp._beepT <= 0) { audio.warn(); mp._beepT = 1.1 - mp.spot * 0.7; } }
+      if (mp.spot >= 1) penetrateSpotted(mission);
+    }
+    const rp = reconProgress(mp.waypoints, player.group.position, mp.hitRadius);
+    if (rp.hitCount > mission.progress) audio.ping();
+    mission.progress = rp.hitCount;
   } else if (mission.type === 'stealth') {
     const firing = (player.firingT || 0) > 0;
     if (firing) blowStealthCover();
@@ -800,6 +908,7 @@ function updateMission(dt) {
     mission._wpHit = rs.hitCount;
   }
   tickMission(mission, dt);
+  if (mission.status === 'failed' && mission.params.courier && mission.failReason === 'bomberEscaped') mission.failReason = 'courierEscaped';
   if (mission.status === 'won') onMissionResolved(true);
   else if (mission.status === 'failed') onMissionResolved(false, mission.failReason);
 }

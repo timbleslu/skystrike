@@ -20,8 +20,8 @@ for (const op of OPERATIONS) for (const lvl of op.levels) {
 }
 assert.ok(flagOffStrikePhases.length > 0,
   'at least one multi-phase STRIKE level has spawn.ground:false (the bug surface)');
-assert.ok(flagOffStrikePhases.includes('ironVeil.firstLight'),
-  'the campaign opener firstLight is one of them (regression anchor), got: ' + flagOffStrikePhases.join(', '));
+assert.ok(flagOffStrikePhases.includes('sarai.lowTide'),
+  'the campaign opener lowTide is one of them (regression anchor), got: ' + flagOffStrikePhases.join(', '));
 for (const id of flagOffStrikePhases) {
   assert.strictEqual(strikeSiteResolves(false, null), false, id + ': old flag-only gate would hang');
   assert.strictEqual(strikeSiteResolves(false, 'strike'), true, id + ': mission-driven gate resolves it');

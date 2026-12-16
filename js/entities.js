@@ -19,6 +19,7 @@ function markShadowCasters(g) {
    identical across materials so they share one compiled program. */
 function patchJetSurface(mat) {
   mat.onBeforeCompile = (sh) => {
+    atmoUniforms(sh);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vOPos;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOPos = position;');
@@ -48,17 +49,59 @@ function patchJetSurface(mat) {
   };
 }
 
+/* afterburner plume fade: opaque at the nozzle, gone at the tip (cone uv.y: 0 at the base, 1 at the tip),
+   so the plume reads as hot gas thinning out, and from dead astern as a bright ring around a softer core */
+let _flameFade = null;
+/* nozzle interior seen from behind: white-hot core, dark flameholder ring, glowing liner,
+   cooler rim. Cylinder-cap UVs are radial about (0.5, 0.5), so a radial map lands right. */
+let _nozHeat = null;
+function nozzleHeatTex() {
+  if (_nozHeat) return _nozHeat;
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+  [[0, '#fff6e0'], [0.14, '#ffd59a'], [0.3, '#ff9a40'], [0.4, '#3a1606'], [0.5, '#2a0e04'], [0.6, '#ff8a30'],
+   [0.75, '#c8501a'], [0.9, '#5a2008'], [1, '#1a0802']].forEach(([o, col]) => gr.addColorStop(o, col));
+  x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+  // radial flameholder spokes
+  x.strokeStyle = 'rgba(20,8,2,0.75)'; x.lineWidth = 3;
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; x.beginPath(); x.moveTo(64 + Math.cos(a) * 14, 64 + Math.sin(a) * 14); x.lineTo(64 + Math.cos(a) * 34, 64 + Math.sin(a) * 34); x.stroke(); }
+  _nozHeat = new THREE.CanvasTexture(c); _nozHeat.colorSpace = THREE.SRGBColorSpace; _nozHeat.userData = { shared: true };
+  return _nozHeat;
+}
+function flameFadeTex() {
+  if (_flameFade) return _flameFade;
+  const c = document.createElement('canvas'); c.width = 4; c.height = 64;
+  const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 64);
+  gr.addColorStop(0, '#000'); gr.addColorStop(0.45, '#3a3a3a'); gr.addColorStop(0.8, '#909090'); gr.addColorStop(1, '#c8c8c8');
+  x.fillStyle = gr; x.fillRect(0, 0, 4, 64);
+  _flameFade = new THREE.CanvasTexture(c); _flameFade.userData = { shared: true };
+  return _flameFade;
+}
+/* Additive exhaust shapes read as solid discs when seen down their axis. Weight alpha by
+   |N·V| (≈ path length through a soft volume): a cone seen side-on stays a flame with soft
+   edges, seen from behind it thins out; the glow sphere becomes a soft blob, not a coin. */
+function softAdditive(mat, k) {
+  mat.onBeforeCompile = sh => {
+    atmoUniforms(sh);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vSoftN; varying vec3 vSoftV;')
+      .replace('#include <project_vertex>', '#include <project_vertex>\nvSoftN = normalize(normalMatrix * normal); vSoftV = normalize(-mvPosition.xyz);');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vSoftN; varying vec3 vSoftV;')
+      .replace('#include <alphamap_fragment>', '#include <alphamap_fragment>\ndiffuseColor.a *= pow(abs(dot(normalize(vSoftN), normalize(vSoftV))), ' + k.toFixed(2) + ');');
+  };
+  mat.customProgramCacheKey = () => 'softAdd' + k;
+  return mat;
+}
 /* per-frame afterburner: flame/core stretch + flicker with throttle, shock diamonds fade in at burner */
 function animEngines(group, thr) {
   const eng = group.userData.engines; if (!eng) return;
   const hm = group.userData.heatMat;
-  if (hm) hm.emissiveIntensity = 0.25 + thr * 1.9;
+  if (hm) hm.emissiveIntensity = 0.3 + thr * 0.85;
   for (let i = 0; i < eng.length; i++) {
     const en = eng[i];
     const fl = 0.92 + Math.random() * 0.16;
     en.flame.scale.set(fl, fl, (0.55 + thr * 1.05) * fl);
     en.flame.material.opacity = (0.28 + thr * 0.42) * fl;
-    en.glow.material.opacity = 0.35 + thr * 0.3;
+    en.glow.material.opacity = 0.1 + thr * 0.16;
     if (en.core) { en.core.scale.set(fl, fl, (0.4 + thr * 1.25) * fl); en.core.material.opacity = (0.18 + thr * 0.55) * fl; }
     if (en.dia) {
       const on = thr > 0.52; en.dia.visible = on;
@@ -203,7 +246,7 @@ function buildJet(color, accent, cfg, hero) {
   const dark  = new THREE.MeshStandardMaterial({ color: 0x222a33, metalness: 0.6, roughness: 0.5, envMapIntensity: 1.1, side: THREE.DoubleSide });
   const panel = new THREE.MeshStandardMaterial({ color: 0x171d25, metalness: 0.55, roughness: 0.6, side: THREE.DoubleSide });
   const steel = new THREE.MeshStandardMaterial({ color: 0x6b7785, metalness: 0.85, roughness: 0.3, envMapIntensity: 1.4 });
-  const nozIn = new THREE.MeshStandardMaterial({ color: 0x0a0d11, metalness: 0.3, roughness: 0.75, emissive: 0xff6a22, emissiveIntensity: 0.3 });
+  const nozIn = new THREE.MeshStandardMaterial({ color: 0x0a0d11, metalness: 0.3, roughness: 0.75, emissive: 0xffffff, emissiveMap: nozzleHeatTex(), emissiveIntensity: 0.3 });
   const sensor = new THREE.MeshStandardMaterial({ color: 0x1a2630, metalness: 0.55, roughness: 0.12, emissive: 0x0b1a26, emissiveIntensity: 0.5 });
   // hero canopy: clearcoated, faintly iridescent glass (gold-coated look); fodder keeps cheap tint
   const glass = hero
@@ -716,23 +759,23 @@ function buildJet(color, accent, cfg, hero) {
           pet.position.set(ex + Math.cos(a) * rR * 0.82, Math.sin(a) * rR * 0.82 * flat, exZ + 0.2);
           pet.rotation.z = a + Math.PI / 2; pet.scale.y = flat; g.add(pet);
         }
-        const can2 = new THREE.Mesh(cacheGeo(gk('excan2'), () => new THREE.CylinderGeometry(rR * 0.5, rR * 0.55, 0.6, segN)), new THREE.MeshBasicMaterial({ color: 0x331008, fog: false }));
+        const can2 = new THREE.Mesh(cacheGeo(gk('excan2'), () => new THREE.CylinderGeometry(rR * 0.5, rR * 0.55, 0.6, segN)), nozIn);   // its back cap shows the heat map
         can2.rotation.x = Math.PI / 2; can2.scale.y = flat; can2.position.set(ex, 0, exZ + 0.7); g.add(can2);
       }
       // nozzle interior: animEngines heats its emissive with throttle
       const inner = new THREE.Mesh(cacheGeo(gk('exinner'), () => new THREE.CylinderGeometry(rR * 0.6, rR * 0.7, 1.6, segN)), nozIn);
       inner.rotation.x = Math.PI / 2; inner.scale.y = flat; inner.position.set(ex, 0, exZ + 0.2); g.add(inner);
     }
-    const glow = new THREE.Mesh(cacheGeo(gk('exglow'), () => new THREE.SphereGeometry(rR * 0.78, 10, 8)), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.5, fog: false }));
+    const glow = new THREE.Mesh(cacheGeo(gk('exglow'), () => new THREE.SphereGeometry(rR * 0.78, 10, 8)), softAdditive(new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 4.0));
     glow.position.set(ex, 0, exZ + 0.5); glow.scale.set(1, flat, 1.8); g.add(glow);
-    const flame = new THREE.Mesh(cacheGeo(gk('exflame'), () => new THREE.ConeGeometry(rR * 0.7, 5.5, hero ? 18 : 12)), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    const flame = new THREE.Mesh(cacheGeo(gk('exflame'), () => new THREE.ConeGeometry(rR * 0.7, 5.5, hero ? 18 : 12, 1, true)), softAdditive(new THREE.MeshBasicMaterial({ alphaMap: flameFadeTex(), color: accent, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 1.1));
     flame.rotation.x = Math.PI / 2; flame.position.set(ex, 0, exZ + 2.4); g.add(flame);
     const eng = { glow, flame };
     if (hero) {
       // white-hot inner tongue + shock-diamond ladder
-      const core = new THREE.Mesh(new THREE.ConeGeometry(rR * 0.4, 3.8, 14), new THREE.MeshBasicMaterial({ color: 0xfff4dc, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+      const core = new THREE.Mesh(new THREE.ConeGeometry(rR * 0.4, 3.8, 14, 1, true), softAdditive(new THREE.MeshBasicMaterial({ alphaMap: flameFadeTex(), color: 0xfff4dc, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 1.1));
       core.rotation.x = Math.PI / 2; core.position.set(ex, 0, exZ + 1.8); g.add(core);
-      const diaMat = new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+      const diaMat = softAdditive(new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 1.6);
       const dia = new THREE.Group();
       for (let d = 0; d < 4; d++) {
         const m = new THREE.Mesh(new THREE.OctahedronGeometry(rR * (0.34 - d * 0.05), 1), diaMat);
@@ -837,14 +880,14 @@ function addBurner(g, burn, accent) {
   const heatMat = new THREE.MeshBasicMaterial({ color: 0xffcaa0, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   for (const ex of burn.xs) {
     const ny = burn.y, nz = burn.z;
-    const glow = new THREE.Mesh(cacheGeo(rk + ':glow', () => new THREE.SphereGeometry(0.9 * r, 12, 10)), new THREE.MeshBasicMaterial({ color: acc, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    const glow = new THREE.Mesh(cacheGeo(rk + ':glow', () => new THREE.SphereGeometry(0.9 * r, 12, 10)), softAdditive(new THREE.MeshBasicMaterial({ color: acc, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 4.0));
     glow.position.set(ex, ny, nz + 0.3); glow.scale.set(1, 1, 1.8); g.add(glow);
-    const flame = new THREE.Mesh(cacheGeo(rk + ':flame', () => new THREE.ConeGeometry(0.62 * r, 6.0 * r, 16)), new THREE.MeshBasicMaterial({ color: acc, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    const flame = new THREE.Mesh(cacheGeo(rk + ':flame', () => new THREE.ConeGeometry(0.62 * r, 6.0 * r, 16, 1, true)), softAdditive(new THREE.MeshBasicMaterial({ alphaMap: flameFadeTex(), color: acc, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 1.1));
     flame.rotation.x = Math.PI / 2;
     flame.position.set(ex, ny, nz + 2.6 * r); g.add(flame);
-    const core = new THREE.Mesh(cacheGeo(rk + ':core', () => new THREE.ConeGeometry(0.34 * r, 4.0 * r, 14)), new THREE.MeshBasicMaterial({ color: 0xfff4dc, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    const core = new THREE.Mesh(cacheGeo(rk + ':core', () => new THREE.ConeGeometry(0.34 * r, 4.0 * r, 14, 1, true)), softAdditive(new THREE.MeshBasicMaterial({ alphaMap: flameFadeTex(), color: 0xfff4dc, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 1.1));
     core.rotation.x = Math.PI / 2; core.position.set(ex, ny, nz + 1.9 * r); g.add(core);
-    const diaMat = new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
+    const diaMat = softAdditive(new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 1.6);
     const dia = new THREE.Group();
     for (let d = 0; d < 4; d++) {
       const m = new THREE.Mesh(cacheGeo(rk + ':dia' + d, () => new THREE.OctahedronGeometry((0.3 - d * 0.045) * r, 1)), diaMat);

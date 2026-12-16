@@ -19,8 +19,8 @@ function oldProceduralTarget(verb, wave) {
 }
 
 {
-  const openSkies = OPERATIONS[0].levels[1];
-  assert.strictEqual(openSkies.id, 'openSkies', 'op0 level1 is openSkies');
+  // the pre-redesign 'openSkies' row (4 fighters) that exposed the bug, kept as a fixture
+  const openSkies = { id: 'openSkies', type: 'FURBALL', spawn: { fighters: 4, aces: 0 } };
   assert.strictEqual(sectorMission(openSkies.type), 'sweep', 'openSkies is a sweep');
   const spawned = spawnedKill('sweep', openSkies.spawn);
   assert.strictEqual(spawned, 4, 'openSkies spawns 4 kill-targets per wave');
@@ -31,7 +31,7 @@ function oldProceduralTarget(verb, wave) {
 }
 
 {
-  const openSkies = OPERATIONS[0].levels[1];
+  const openSkies = { spawn: { fighters: 4, aces: 0 } };
   const required = campaignClearTarget('sweep', 2, openSkies.spawn);
   const spawned = spawnedKill('sweep', openSkies.spawn);
   assert.strictEqual(spawned, 4, 'openSkies wave 2 spawns 4');

@@ -75,14 +75,14 @@ function label(x, y, text, anchor) {
   return `<text x="${x}" y="${y}" fill="${PAL.inkDim}" font-size="2.5" letter-spacing="0.4" font-family="monospace" text-anchor="${anchor || 'start'}">${text}</text>`;
 }
 
-function ironVeil() {
+function sarai() {
   const focal = [60, 44];
   const land = `
     <g>
       <!-- mainland coast (W edge) -->
       <path d="M0 6 L11 10 L8 24 L14 38 L7 52 L13 66 L6 80 L10 94 L0 96 Z"
             fill="${PAL.land}" stroke="${PAL.landEdge}" stroke-width="0.3"/>
-      <!-- Daolin contested island (central objective) -->
+      <!-- Sarai contested island (central objective) -->
       <path d="M54 34 L66 31 L72 40 L68 52 L57 55 L50 47 L52 39 Z"
             fill="${PAL.land}" stroke="${PAL.landEdge}" stroke-width="0.3"/>
       <!-- island chain (reefs/islets) -->
@@ -92,11 +92,11 @@ function ironVeil() {
       <circle cx="42" cy="22" r="1.8" fill="${PAL.land}" stroke="${PAL.landEdge}" stroke-width="0.2"/>
       <circle cx="80" cy="42" r="1.5" fill="${PAL.land}" stroke="${PAL.landEdge}" stroke-width="0.2"/>
     </g>`;
-  const labels = `${label(2.5, 5, 'MAINLAND COAST')}${label(58, 30, 'DAOLIN I.', 'middle')}${label(86, 23, 'NORTH REEF', 'middle')}${label(50, 97, 'OPEN SEA · APPROACH', 'middle')}`;
-  return { theater: 'SOUTH CHINA SEA', sub: 'DAOLIN ISLAND CHAIN', focal, sea0: PAL.sea0, sea1: PAL.sea1, land, labels };
+  const labels = `${label(2.5, 5, 'MAINLAND COAST')}${label(58, 30, 'SARAI I.', 'middle')}${label(86, 23, 'NORTH REEF', 'middle')}${label(50, 97, 'OPEN SEA · APPROACH', 'middle')}`;
+  return { theater: 'SARAI ARCHIPELAGO', sub: 'WEST BEACH · NORTH REEF', focal, sea0: PAL.sea0, sea1: PAL.sea1, land, labels };
 }
 
-function midnightMeridian() {
+function harrow() {
   const focal = [50, 30];
   const land = `
     <g>
@@ -110,11 +110,11 @@ function midnightMeridian() {
       <path d="M22 20 L40 26 L60 20 L80 28" fill="none" stroke="${PAL.iceEdge}" stroke-width="0.3" stroke-dasharray="0.6 1.2"/>
       <path d="M16 64 L38 70 L62 66 L84 72" fill="none" stroke="${PAL.iceEdge}" stroke-width="0.3" stroke-dasharray="0.6 1.2"/>
     </g>`;
-  const labels = `${label(50, 18, 'VOSTOK RIDGE', 'middle')}${label(48, 45, 'FROZEN VALLEY', 'middle')}${label(8, 90, 'EXFIL', 'start')}${label(92, 12, 'FORWARD EDGE', 'end')}`;
-  return { theater: 'VOSTOK HIGHLANDS', sub: 'WINTER RIDGELINE', focal, sea0: '#0a1622', sea1: '#12202c', land, labels };
+  const labels = `${label(50, 18, 'HARROW RIDGE', 'middle')}${label(48, 45, 'FROZEN VALLEY', 'middle')}${label(8, 90, 'EXFIL', 'start')}${label(92, 12, 'FORWARD EDGE', 'end')}`;
+  return { theater: 'HARROW PASS', sub: 'SUMMIT APPROACH', focal, sea0: '#0a1622', sea1: '#12202c', land, labels };
 }
 
-function sunfireHorizon() {
+function kessel() {
   const focal = [58, 34];
   const land = `
     <g>
@@ -127,8 +127,8 @@ function sunfireHorizon() {
       <!-- SW coalition shoal -->
       <path d="M2 64 L14 62 L12 74 L0 76 Z" fill="${PAL.landAlt}" stroke="${PAL.landAltEdge}" stroke-width="0.25"/>
     </g>`;
-  const labels = `${label(62, 36, 'PENINSULA', 'middle')}${label(90, 60, 'MAINLAND', 'end')}${label(28, 92, 'GULF APPROACH', 'middle')}${label(6, 60, 'COALITION', 'start')}`;
-  return { theater: 'PERSIAN GULF', sub: 'FORTIFIED PENINSULA', focal, sea0: PAL.sea0, sea1: '#0a1922', land, labels };
+  const labels = `${label(62, 36, 'LANCE SITES', 'middle')}${label(90, 60, 'VARN BORDER', 'end')}${label(28, 92, 'GLASS CANYON', 'middle')}${label(6, 60, 'ACCORD', 'start')}`;
+  return { theater: 'KESSEL FLATS', sub: 'LANCE BELT', focal, sea0: PAL.sea0, sea1: '#0a1922', land, labels };
 }
 
 function buildSVG(id, spec) {
@@ -151,9 +151,9 @@ ${defs(id, spec.sea0, spec.sea1)}
 function main() {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   const ops = {
-    ironVeil: ironVeil(),
-    midnightMeridian: midnightMeridian(),
-    sunfireHorizon: sunfireHorizon(),
+    sarai: sarai(),
+    kessel: kessel(),
+    harrow: harrow(),
   };
   Object.keys(ops).forEach(id => {
     const svg = buildSVG(id, ops[id]);

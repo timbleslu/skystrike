@@ -183,14 +183,61 @@ function spawnBomber() {
   return e;
 }
 function spawnInterceptTarget() { spawnBomber()._missionTarget = true; }
+/* Campaign set pieces (campaign redesign 2026-12). Callsigns come from the level row:
+   lvl.squadron = ['sable.rook', …] (i18n keys under 'callsign.'), lvl.turncoat = 'hound'. */
+let squadronNext = 0;
+function spawnSquadronAce() {
+  const lvl = currentCampaignLevel();
+  const names = (lvl && lvl.squadron) || ['sable.lead'];
+  const key = names[squadronNext++ % names.length];
+  const e = spawnEliteFighter(aceShapePool());
+  e.aceName = jetNameForShape(e.shapeKey);
+  e.callsign = t('callsign.' + key); e.squadKey = key;
+  e.hp = e.maxHp = 260; e.turnRate = 1.55; e.speed = (e.speed || 280) * 1.08;
+  e.gunRunCd = rand(1.2, 2.4); e.bulletAmmo = 110; e.missileAmmo = 3; e.flareAmmo = 3;
+  styleElite(e, 0x2a2d33, 0x05060a, 0.9, 0xff3a2a, 0xff5a3a);
+  showBanner(tf('banner.hostileAceInbound', { name: e.callsign }));
+  return e;
+}
+function spawnTurncoat() {
+  const lvl = currentCampaignLevel();
+  const p = player.group.position, fwd = fwdOf(player.group, t1);
+  const side = rand(-1, 1) < 0 ? -1 : 1;
+  const pos = new THREE.Vector3(p.x - fwd.x * 700 + fwd.z * side * 260, p.y + rand(-60, 120), p.z - fwd.z * 700 - fwd.x * side * 260);
+  const e = createEnemy('fighter', pos, { shapePool: ['FA18'], useGLTF: true });
+  e.elite = true; e.turncoat = true;
+  e.callsign = t('callsign.' + ((lvl && lvl.turncoat) || 'hound')) + ' ' + (2 + enemies.filter(o => o.turncoat).length);
+  e.hp = e.maxHp = 210; e.turnRate = 1.45; e.gunRunCd = rand(0.6, 1.4);
+  e.bulletAmmo = 120; e.missileAmmo = 2; e.flareAmmo = 2;
+  dirToQuat(fwd, e.logicQuat); e.group.quaternion.copy(e.logicQuat);
+  styleElite(e, 0x6f7a6a, 0x101408, 0.6, 0xff7a3a, 0xff7a3a);
+  showBanner(t('banner.betrayal')); audio.warn();
+  return e;
+}
+// CHASE: one fast, flaring target spawned ahead and running AWAY; the bomber escape rule (12 km from its
+// spawn) is the border. Credited as an intercept target.
+function spawnCourier() {
+  const p = player.group.position, fwd = fwdOf(player.group, t1); const fl = Math.hypot(fwd.x, fwd.z) || 1;
+  const fx = fwd.x / fl, fz = fwd.z / fl;
+  const x = p.x + fx * 2300 + rand(-500, 500), z = p.z + fz * 2300 + rand(-500, 500);
+  const pos = new THREE.Vector3(x, clamp(p.y + rand(0, 400), terrainH(x, z) + 700, 4000), z);
+  const e = createEnemy('bomber', pos);
+  e.speed = 215; e.turnRate = 0.6; e.spawnPos = pos.clone(); e._missionTarget = true; e.courier = true;
+  e.flareAmmo = 5; e.hp = e.maxHp = Math.round(e.maxHp * 1.3);
+  e.callsign = t('callsign.courier');
+  e.escapeDir = new THREE.Vector3(fx + rand(-0.3, 0.3), 0, fz + rand(-0.3, 0.3)).normalize();
+  dirToQuat(e.escapeDir, e.logicQuat); e.group.quaternion.copy(e.logicQuat);
+  e.marker.material.color.setHex(0xff6a3a);
+  showBanner(t('banner.courier'));
+  return e;
+}
 function spawnFinalRival() {
   const e = spawnRival();
   e.finalCap = true; e.noFlee = true; e.hp = e.maxHp = Math.round(e.maxHp * 1.25);
   if (campaignBossPhases) e._phaseCfg = campaignBossPhases;
 }
-const CAMPAIGN_BOSS_SHAPE = { warlord: 'J20', glacier: 'SU57', corsair: 'F22', northWind: 'J50' };
 function spawnCampaignBoss(lvl) {
-  const shape = CAMPAIGN_BOSS_SHAPE[lvl.id] || 'SU57';
+  const shape = (lvl.boss && lvl.boss.shape) || 'SU57';
   const pp = player.group.position;
   const x = pp.x + rand(-1400, 1400), z = pp.z - 4400;
   const pos = new THREE.Vector3(x, clamp(pp.y + 500, terrainH(x, z) + 600, 4200), z);
@@ -867,13 +914,14 @@ function animate() {
     else handleWaves(dt);
     maybeSpawnCrate(dt);
     updateCamera(dt);
+    updateRibbons(dt * ts);
     updatePlayerShadow();
     audio.setEngineJet(player.jet && player.jet.id, player.throttle, clamp(player.speed / player.stats.maxSpeed, 0, 1));
     const hudView = hudViewState();
     drawHUD(hudView); drawRadar(); updateDom(dt, hudView);
     drawWeatherOverlay(h2d, dt);
   } else if (state === 'dead') {
-    updateParticles(dt);
+    updateParticles(dt); updateRibbons(dt);
     camera.updateMatrixWorld();
   }
   renderFrame();

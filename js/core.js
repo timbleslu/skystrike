@@ -50,6 +50,122 @@ function fogDensityFor(tier, weatherType) {
   return FOG_CLEAR_DENSITY[tier] || FOG_CLEAR_DENSITY.medium;
 }
 
+/* ---------------- atmosphere (2026-12 graphics) ----------------
+   Single-scattering Rayleigh + Mie sky (Nishita). The sky dome is baked on the GPU from the GLSL twin of
+   this (engine.js SKY_ATMO_GLSL — keep the constants in step); this JS copy derives the colours everything
+   else is lit and hazed with (horizon fog, sun light, hemisphere), so sky, haze and lighting agree.
+   Units: metres; radiance is relative (sunI scales it). Directions are unit [x, y, z], y up. */
+const ATMO = {
+  Re: 6360e3, Ra: 6420e3, Hr: 7994, Hm: 1200,
+  bR: [5.802e-6, 13.558e-6, 33.1e-6], bM: 3.996e-6, bMe: 4.4e-6, g: 0.8, sunI: 20,
+  bO: [0.650e-6, 1.881e-6, 0.085e-6],   // ozone absorption: keeps the horizon and twilight blue, not green-yellow
+};
+// distance along o + t·d to the far side of a sphere of radius R centred on the origin (-1 = miss)
+function _raySphereFar(ox, oy, oz, dx, dy, dz, R) {
+  const b = ox * dx + oy * dy + oz * dz, c = ox * ox + oy * oy + oz * oz - R * R, disc = b * b - c;
+  return disc < 0 ? -1 : -b + Math.sqrt(disc);
+}
+function _raySphereNear(ox, oy, oz, dx, dy, dz, R) {
+  const b = ox * dx + oy * dy + oz * dz, c = ox * ox + oy * oy + oz * oz - R * R, disc = b * b - c;
+  if (disc < 0) return -1;
+  const t = -b - Math.sqrt(disc);
+  return t > 0 ? t : -1;
+}
+// optical depth (Rayleigh, Mie) from a point along dir to the top of the atmosphere; null if it hits ground
+function _atmoOptical(px, py, pz, dx, dy, dz, n) {
+  if (_raySphereNear(px, py, pz, dx, dy, dz, ATMO.Re) > 0) return null;
+  const tl = _raySphereFar(px, py, pz, dx, dy, dz, ATMO.Ra), seg = tl / n;
+  let r = 0, m = 0, o = 0;
+  for (let j = 0; j < n; j++) {
+    const t = (j + 0.5) * seg, x = px + dx * t, y = py + dy * t, z = pz + dz * t;
+    const h = Math.sqrt(x * x + y * y + z * z) - ATMO.Re;
+    r += Math.exp(-h / ATMO.Hr) * seg; m += Math.exp(-h / ATMO.Hm) * seg; o += _ozone(h) * seg;
+  }
+  return [r, m, o];
+}
+function _ozone(h) { return Math.max(0, 1 - Math.abs(h - 25000) / 15000); }
+function atmoScatter(d, s, camH, sunI) {
+  const oy = ATMO.Re + (camH || 0), I = sunI == null ? ATMO.sunI : sunI;
+  let tMax = _raySphereFar(0, oy, 0, d[0], d[1], d[2], ATMO.Ra);
+  const tg = _raySphereNear(0, oy, 0, d[0], d[1], d[2], ATMO.Re);
+  if (tg > 0) tMax = tg;
+  const N = 24;   // samples bunch up near the eye (t ∝ u²): the near haze dominates long horizon rays
+  const mu = d[0] * s[0] + d[1] * s[1] + d[2] * s[2], g = ATMO.g;
+  const pR = 3 / (16 * Math.PI) * (1 + mu * mu);
+  const pM = 3 / (8 * Math.PI) * ((1 - g * g) * (1 + mu * mu)) / ((2 + g * g) * Math.pow(1 + g * g - 2 * g * mu, 1.5));
+  let oR = 0, oM = 0, oO = 0; const sR = [0, 0, 0], sM = [0, 0, 0];
+  for (let i = 0; i < N; i++) {
+    const u0 = i / N, u1 = (i + 1) / N, seg = tMax * (u1 * u1 - u0 * u0), um = (i + 0.5) / N;
+    const t = tMax * um * um, x = d[0] * t, y = oy + d[1] * t, z = d[2] * t;
+    const h = Math.sqrt(x * x + y * y + z * z) - ATMO.Re;
+    const hr = Math.exp(-h / ATMO.Hr) * seg, hm = Math.exp(-h / ATMO.Hm) * seg;
+    oR += hr; oM += hm; oO += _ozone(h) * seg;
+    const L = _atmoOptical(x, y, z, s[0], s[1], s[2], 8);
+    if (!L) continue;
+    for (let c = 0; c < 3; c++) {
+      const a = Math.exp(-(ATMO.bR[c] * (oR + L[0]) + ATMO.bMe * 1.1 * (oM + L[1]) + ATMO.bO[c] * (oO + L[2])));
+      sR[c] += a * hr; sM[c] += a * hm;
+    }
+  }
+  return [0, 1, 2].map(c => I * (sR[c] * ATMO.bR[c] * pR + sM[c] * ATMO.bM * pM));
+}
+// colour of sunlight that reaches the ground (relative, 1 = zenith-sun white-ish)
+function atmoTransmittance(s, camH) {
+  const L = _atmoOptical(0, ATMO.Re + (camH || 0), 0, s[0], s[1], s[2], 16);
+  if (!L) return [0, 0, 0];
+  return [0, 1, 2].map(c => Math.exp(-(ATMO.bR[c] * L[0] + ATMO.bMe * 1.1 * L[1] + ATMO.bO[c] * L[2])));
+}
+// the handful of colours a time of day is lit and hazed with, from one sun direction
+function skyPalette(s, sunI) {
+  const n = v => { const l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
+  const zen = atmoScatter([0, 1, 0], s, 500, sunI);
+  const hl = Math.hypot(s[0], s[2]) || 1, ax = s[0] / hl, az = s[2] / hl;
+  const towards = atmoScatter(n([ax, 0.03, az]), s, 500, sunI), away = atmoScatter(n([-ax, 0.03, -az]), s, 500, sunI);
+  const avg = [0, 0, 0];
+  for (let k = 0; k < 8; k++) {
+    const a = k / 8 * Math.PI * 2, c = atmoScatter(n([Math.cos(a), 0.03, Math.sin(a)]), s, 500, sunI);
+    for (let i = 0; i < 3; i++) avg[i] += c[i] / 8;
+  }
+  const mid = atmoScatter(n([-ax, 0.35, -az]), s, 500, sunI);
+  return { zenith: zen, horizon: avg, horizonSun: towards, horizonAnti: away, mid, sun: atmoTransmittance(s, 0) };
+}
+
+/* ---------------- weather 2.0 (2026-12) ---------------- */
+// Visual weather changes blend over WEATHER_BLEND_SECS instead of snapping (mid-mission weather turns).
+const WEATHER_BLEND_SECS = 5;
+// What falls from the sky: storms rain, except arctic (snow) and desert (sand); arctic fog carries light snow.
+function precipFor(type, biome) {
+  if (type === 'storm') return biome === 'arctic' ? 'snow' : biome === 'desert' ? 'sand' : 'rain';
+  if (type === 'fog' && biome === 'arctic') return 'snow';
+  return null;
+}
+// FOG is a low cloud DECK you can climb out of: full density up to `base`, thinning linearly to `floor`×
+// at `top` (m). Storms are full-depth systems (no deck). Above the deck you see and lock normally again —
+// the trade is cover (fly low, inside it) vs sight (climb above it).
+const FOG_DECK = { base: 1400, top: 3600, floor: 0.2 };
+function fogDeckMul(type, alt) {
+  if (type !== 'fog') return 1;
+  if (alt <= FOG_DECK.base) return 1;
+  if (alt >= FOG_DECK.top) return FOG_DECK.floor;
+  return 1 - (1 - FOG_DECK.floor) * (alt - FOG_DECK.base) / (FOG_DECK.top - FOG_DECK.base);
+}
+// Lock range at altitude: in fog the weather penalty fades out as you climb out of the deck.
+function weatherLockRangeAt(type, baseMul, alt) {
+  if (type !== 'fog') return baseMul;
+  const out = (1 - fogDeckMul(type, alt)) / (1 - FOG_DECK.floor);   // 0 inside the deck .. 1 above it
+  return baseMul + (1 - baseMul) * out;
+}
+// Storm turbulence strength (0 = calm): gusts push the jet sideways, hardest near the ground (rotor / mountain
+// wave), so low-level runs in a storm are a real handful.
+function gustStrength(type, agl) {
+  if (type !== 'storm') return 0;
+  return 1 + 0.8 * clamp((900 - agl) / 900, 0, 1);
+}
+// A close lightning flash scrambles seekers (yours AND theirs) with this chance; weak flashes do nothing.
+function lightningScrambleChance(intensity) {
+  return intensity < 0.5 ? 0 : clamp((intensity - 0.5) * 1.6, 0, 0.6);
+}
+
 /* ---------------- boss phases ---------------- */
 const BOSS_PHASE2_HP = 0.6;
 const BOSS_PHASE3_HP = 0.3;
@@ -726,6 +842,20 @@ function detectionDelta(o) {
   return -decay * dt;
 }
 
+/* PENETRATE (radar ceiling): above `ceiling` metres AGL the spotted meter rises (faster the higher you
+   climb over it); back under, it decays. Spotting is a one-shot escalation, never a fail (ADR-0006). */
+function ceilingDelta(agl, ceiling, dt, riseRate, decayRate) {
+  const over = agl - ceiling;
+  if (over > 0) return (riseRate == null ? 0.55 : riseRate) * (1 + Math.min(over / ceiling, 2)) * dt;
+  return -(decayRate == null ? 0.25 : decayRate) * dt;
+}
+// Retry-from-checkpoint: the latest phase index <= reached that is flagged `checkpoint`, else 0.
+function checkpointPhase(phases, reached) {
+  if (!Array.isArray(phases)) return 0;
+  for (let i = Math.min(reached | 0, phases.length - 1); i > 0; i--) if (phases[i] && phases[i].checkpoint) return i;
+  return 0;
+}
+
 function reconWon(m) {
   const w = (m.params && m.params.waypoints) || [];
   return w.length > 0 && w.every(p => p.hit);
@@ -793,12 +923,37 @@ function isOpUnlocked(campaign, ops, opId) {
   const last = prev.levels[prev.levels.length - 1];
   return _levelIsCleared(campaign, prev.id, last.id);
 }
+/* Branch slots: a level row with `alt: true` shares a SLOT with the row before it (the player picks one of
+   the two). Slots are numbered from 0; levelSlots(levels) → slot index per row. */
+function levelSlots(levels) {
+  const out = []; let s = -1;
+  for (let i = 0; i < levels.length; i++) { if (!(levels[i] && levels[i].alt) || i === 0) s++; out.push(s); }
+  return out;
+}
+function slotMembers(levels, slot) {
+  const sl = levelSlots(levels), out = [];
+  for (let i = 0; i < sl.length; i++) if (sl[i] === slot) out.push(i);
+  return out;
+}
+function slotCount(levels) { const sl = levelSlots(levels); return sl.length ? sl[sl.length - 1] + 1 : 0; }
+// first row of the slot after idx's slot, or -1 when idx is in the last slot
+function nextSlotIdx(levels, idx) {
+  const sl = levelSlots(levels);
+  for (let i = idx + 1; i < sl.length; i++) if (sl[i] !== sl[idx]) return i;
+  return -1;
+}
+// 'A'/'B' suffix for a row inside a branch slot, '' otherwise
+function slotLetter(levels, idx) {
+  const sl = levelSlots(levels), m = slotMembers(levels, sl[idx]);
+  return m.length > 1 ? String.fromCharCode(65 + m.indexOf(idx)) : '';
+}
 function isLevelUnlocked(campaign, ops, opId, levelIndex) {
   if (!isOpUnlocked(campaign, ops, opId)) return false;
   const op = ops.find(o => o.id === opId);
   if (!op || levelIndex < 0 || levelIndex >= op.levels.length) return false;
-  if (levelIndex === 0) return true;
-  return _levelIsCleared(campaign, opId, op.levels[levelIndex - 1].id);
+  const slot = levelSlots(op.levels)[levelIndex];
+  if (slot === 0) return true;
+  return slotMembers(op.levels, slot - 1).some(i => _levelIsCleared(campaign, opId, op.levels[i].id));
 }
 function levelState(campaign, ops, opId, levelIndex) {
   const op = ops.find(o => o.id === opId);
@@ -835,6 +990,12 @@ function markLevelCleared(campaign, ops, opId, levelIndex, score, stars, levelId
   cur.furthest = Math.max(cur.furthest || 0, Math.min(levelIndex + 1, op.levels.length - 1));
   next[opId] = cur;
   return next;
+}
+// Drops records of operations not in `ops` (returns a new map).
+function pruneCampaign(campaign, ops) {
+  const out = {};
+  for (const k in campaign) if (ops.some(o => o.id === k)) out[k] = campaign[k];
+  return out;
 }
 // Checkpoint value copies. On rollback the glue must RE-DERIVE player stats (commitNode mutates
 // derived stats in place), not just restore these.
@@ -888,7 +1049,7 @@ function strikeSiteResolves(strikeWaveActive, missionType) {
 function campaignSpawnedKillCount(verb, spawn) {
   const s = spawn || {};
   if (verb === 'sweep') return (s.fighters || 0) + (s.aces || 0);
-  if (verb === 'intercept') return (s.bombers || 0);
+  if (verb === 'intercept') return (s.bombers || 0) + (s.courier || 0);
   if (verb === 'strike') return 1;
   return null;
 }
@@ -1404,6 +1565,8 @@ if (typeof module !== 'undefined' && module.exports) {
     resolveQuality,
     TERRAIN_TIER, SEA_TIER, terrainDetailH, valueNoise2, terrainHeight, TERRAIN_MAX_H, BIOMES, biomeFor,
     FOG_CLEAR_DENSITY, FOG_ACTIVE_DENSITY, fogDensityFor,
+    WEATHER_BLEND_SECS, precipFor, FOG_DECK, fogDeckMul, weatherLockRangeAt, gustStrength, lightningScrambleChance,
+    ATMO, atmoScatter, atmoTransmittance, skyPalette,
     GROUNDOBJ_TIER, GROUNDOBJ_RADIUS, GROUNDOBJ_WATER_MARGIN, GROUNDOBJ_PLATFORM_CLEAR, GROUNDOBJ_BUILD_MAX_SLOPE, planGroundObjects,
     shapeAxis, AGGRESSION, mapFlightInput, motionAxis, emaSmooth,
     enemyIsAimingPlayer,
@@ -1414,6 +1577,7 @@ if (typeof module !== 'undefined' && module.exports) {
     instrumentState, speedDisplay, altDisplay, KT_TO_MPH, KT_TO_KPH, FT_TO_M,
     LEVEL_WAVE_MIN, LEVEL_WAVE_CAP, campaignWaveCount, levelCleared,
     isOpUnlocked, isLevelUnlocked, levelState, markLevelCleared,
+    pruneCampaign, levelSlots, slotMembers, slotCount, nextSlotIdx, slotLetter, ceilingDelta, checkpointPhase,
     captureSnapshot, rollbackSnapshot, grantLevelRewards, CAMPAIGN_REPLAY_REWARDS,
     objectiveTypes, nextObjectivePhase, strikeSiteResolves,
     campaignSpawnedKillCount, campaignProceduralTarget, campaignClearTarget,

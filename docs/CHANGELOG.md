@@ -2,6 +2,10 @@
 
 One line per release, newest first. Detail lives in `git log`.
 
+- **2026-12 graphics overhaul** — physical sky + height fog, textured terrain (CC0 photo detail, baked AO and sun shadows, erosion, land-use patchwork), rewritten sea, volumetric clouds, continuous contrail/wingtip ribbons, afterburner nozzle heat, sun lens flare, Blender-built trees/rocks/villages, explosion flipbooks and panel-detailed jets.
+- **2026-12 graphics pass** — overcast skies + storm cloud ceiling + lightning that lights the world, sunlight/sea follow the weather, lit cumulus clouds, vapour/contrails as condensation (not glow balls), fading afterburner plumes, high-tier colour grade + vignette.
+- **2026-12 weather 2.0** — weather blends instead of snapping, biome precipitation (rain / sandstorm / blizzard) that streaks with airspeed, a fog deck you can climb out of (lock range follows), low-altitude storm gusts, lightning that scrambles nearby seekers.
+- **2026-12 campaign redesign** — 33 template levels → one war in 4 acts (18 missions, 2 branch points, checkpoints), a signature set piece per mission (penetrate, barrage, chase, squadron aces, betrayal, support cut), fictional setting, story told over the radio.
 - **2026-09 chainsaw** — codebase trim: comments/dead code/verbosity cut across js/, CSS deduped, jet models Draco+WebP-compressed, stale docs/specs/one-off scripts removed.
 - **2026-09-26 maintainability** — i18n split into `js/lang/{en,zh,ko}.js` + `scripts/i18n.mjs` CLI; lean CLAUDE.md; bombers/wingmen bank into turns; SAM/AAA traverse yaw-only.
 - **v1.9 campaign overhaul** — fixed broken missions, `allies` seam, scripted multi-beat levels, immersion + screen rework, `verify-campaign` gate.

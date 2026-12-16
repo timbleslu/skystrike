@@ -230,7 +230,7 @@ function clearArenaEntities() {
   for (let l = 0; l < lists.length; l++) for (let i = 0; i < lists[l].length; i++) scene.remove(lists[l][i].mesh);
   for (let i = 0; i < particles.length; i++) releaseParticle(particles[i].mesh);   // pooled sprites stay warm for the next arena
   for (let i = 0; i < decoys.length; i++) despawnObject(decoys[i].mesh);
-  clearWingmen();
+  clearWingmen(); clearRibbons();
   enemies.length = bullets.length = missiles.length = flares.length = loots.length = particles.length = decoys.length = 0;
   pendingSpawns.length = 0; BPOOL.length = 0; hitMarkers.length = 0; dmgNumbers.length = 0;
   clearAllies();

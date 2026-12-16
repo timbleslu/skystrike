@@ -6,8 +6,8 @@
                     FAIL (the raiders are a real threat; ignoring them loses the convoy/asset).
    Exits non-zero on any wrong outcome or page error.
    Usage: node scripts/verify-campaign.mjs                 all levels (the merge gate)
-          node scripts/verify-campaign.mjs ironVeil:5      one level (op id : level index), kill mode
-          node scripts/verify-campaign.mjs ironVeil:5 passive   one level, ignore raiders (escort/defend must fail) */
+          node scripts/verify-campaign.mjs sarai:2      one level (op id : level index), kill mode
+          node scripts/verify-campaign.mjs sarai:2 passive   one level, ignore raiders (escort/defend must fail) */
 import { launchGame, bootToHangar } from './lib/boot.mjs';
 
 const KILL_EVERY = 1.2, SIM_CAP = 900, DT = 1 / 30;
@@ -52,7 +52,7 @@ for (const { L, mode, want } of runs) {
     while (simT < SIM_CAP && !outcome) {
       player.hp = player.maxHp; player.invuln = 0;
       const m = mission;
-      if (m && (m.type === 'recon' || m.type === 'stealth') && m.params.waypoints) {
+      if (m && (m.type === 'recon' || m.type === 'stealth' || m.type === 'penetrate') && m.params.waypoints) {
         const wp = m.params.waypoints.find(w => !w.hit);
         if (wp) { const p = player.group.position; const dx = wp.x - p.x, dy = wp.y - p.y, dz = wp.z - p.z; const d = Math.hypot(dx, dy, dz); const s = Math.min(d, 1500 * DT); if (d > 1) { p.x += dx / d * s; p.y += dy / d * s; p.z += dz / d * s; } }
       }

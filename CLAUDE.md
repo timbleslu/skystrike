@@ -14,7 +14,7 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 | `npm test` | Node unit tests (`tests/*.test.js`, plain `assert`, ~5 s) |
 | `npm run verify` | ALL headless browser gates `scripts/verify-*.mjs` (~15 min, retries once) — **merge gate** |
 | `node scripts/verify-<name>.mjs` | one gate |
-| `node scripts/verify-campaign.mjs [op:idx] [passive]` | campaign bot — all levels, or one (`ironVeil:5`) |
+| `node scripts/verify-campaign.mjs [op:idx] [passive]` | campaign bot — all missions, or one (`sarai:2`) |
 | `npm run check` | test + verify |
 | `node scripts/i18n.mjs get\|set\|rm\|apply\|check` | edit/inspect strings without opening `js/lang/*` (see Recipes) |
 | `node scripts/shot.mjs <prefix> [tod]` | hangar/flight/fx screenshots (graphics changes) |
@@ -26,7 +26,7 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` steps in `page.evaluate` rather than waiting in real time (see `verify-campaign.mjs` `__step`). New browser scripts MUST boot via `scripts/lib/boot.mjs` (`launchGame`/`bootToHangar`), never copied glue. `node --check` + `npm test` do NOT load most browser files — a refactor isn't verified until the browser gates pass.
 
 ## Load order (index.html — defines what exists when)
-`vendor/three → GLTFLoader → storage → core → prefs → roster → content-packs → globals → i18n → lang/en → lang/zh → lang/ko → engine → airframes → entities → rival → meta → opmap → missions → combat → hud → nav → ui-hud → ui-tech → ui-hangar → ui-flow → ui-settings → controls → main`
+`vendor/three → GLTFLoader → storage → core → prefs → roster → content-packs → globals → i18n → lang/en → lang/zh → lang/ko → engine → gfx-textures → atmosphere → terrain → sea → clouds-vol → trails → fx-flip → props → airframes → entities → rival → meta → opmap → missions → combat → hud → nav → ui-hud → ui-tech → ui-hangar → ui-flow → ui-settings → controls → main`
 
 **Require-safe (Node-testable, CommonJS footer, NO THREE/DOM/store at load):** `core.js` (all pure game logic), `prefs.js`, `roster.js`, `content-packs.js`, `airframes.js`, `meta.js`, `rival.js`, `opmap.js`, `missions.js` (pure half), `nav.js`. Tests `require()` the real code — never mirror it. New pure logic → `core.js` + a test. Localization tables load in Node via `tests/lib/i18n.js`.
 
@@ -36,14 +36,17 @@ Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` 
 | `core.js` | Pure cores: math, weather, boss phases, wave composition (`composeWave` — rng draw order is a contract), AWACS, aim-assist, steering, targeting, enemy tactical state, campaign progression/rewards, raids/convoys/escort outcomes, terrain height, instruments, units |
 | `globals.js` | Shared runtime state (`player`, `enemies`, `missiles`, `run` via `freshRun()`, campaign flags) + multi-file scratch (`t1…tA`, `q1/q2`) + palettes/skins |
 | `i18n.js` + `lang/{en,zh,ko}.js` | `t(key)`/`tf(key,vars)`/`jetText`/`techText`/`metaText`; one table per language (EN canonical) |
-| `engine.js` | Renderer, sky/sea/terrain shaders, biomes, ground scatter, bloom (`renderFrame()` — never `renderer.render`), particle pool, audio engine |
+| `engine.js` | Renderer, biomes, ground scatter, post (bloom, grade, sun lens flare; `renderFrame()` — never `renderer.render`), env map, particle pool, audio engine |
+| `gfx-textures.js` · `atmosphere.js` | GPU-baked tileable noise textures (`bakeTexture`) + CC0 photo terrain detail (`assets/tex/`, packed by `scripts/tex/pack_terrain.py`) · physical sky bake (`core.js` `atmoScatter`), TOD palettes, exponential height fog with sun in-scatter (overrides `THREE.ShaderChunk.fog_*`; every material gets `atmoUniforms`) |
+| `terrain.js` · `sea.js` · `clouds-vol.js` · `trails.js` | Terrain mesh + baked AO/sun-shadow/curvature + layered shader · sea shader (sky reflection, glitter, whitecaps) · high-tier raymarched volumetric clouds (WebGL2) · contrail/wingtip ribbon trails |
+| `fx-flip.js` · `props.js` | Flipbook sprites from `assets/fx` (explosion; procedural fallback until loaded) · Blender trees/rocks/buildings (`assets/models`, names per `assets/MANIFEST.json`) swapped into `buildGroundObjects` once loaded. Blender sources: `scripts/blender/{veg,rocks,town,units,ordnance,fx,jet_detail}.py` |
 | `airframes.js` · `roster.js` | Jet geometry spec `SHAPES` · jet roster `JETS` |
 | `entities.js` | Enemy creation + per-type AI (`updateEnemy/Bomber/Drone/Ground/Raider`), jet mesh building, glTF hero models (`JET_MODELS`) |
 | `combat.js` | Player flight/weapons, missiles, damage, `killEnemy`, specials, boss phase FX, AWACS calls |
 | `main.js` | Game loop `animate`, wave scheduling `nextWave`/`handleWaves`, spawners, wingmen/CCA, `spawnCampaignBoss` |
 | `meta.js` | Persistent progression (SP, jets, skins, perks, achievements, stars, campaign saves) |
-| `opmap.js` | `OPERATIONS` campaign data (4 ops, 33 levels) + `levelPlan` |
-| `missions.js` | Typed missions + multi-beat sequence walker (pure `planPhase`) + glue: `allies` (friendly units), raids, radio `say`, timed events |
+| `opmap.js` | `OPERATIONS` campaign data (one war, 4 acts, 18 missions incl. 2 branch alternates) + `levelPlan` |
+| `missions.js` | Typed missions + multi-beat sequence walker (pure `planPhase`) + glue: `allies` (friendly units), raids, radio `say`, timed events, campaign set pieces (penetrate ceiling, barrage, support cut, checkpoints) |
 | `hud.js` | Canvas HUD (`drawHUD(hudView)` + `draw*` family) |
 | `ui-hud.js` | DOM HUD (`updateDom`), camera, `hudViewState` (reused objects — same-frame only), radio comms, mission title card, banners, tutorial |
 | `nav.js` | Full-screen router `SCREENS`/`showScreen`, Esc = BACK (`MENU_BACK`) |
@@ -74,7 +77,7 @@ Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` 
 - Before merging: `npm test` + `npm run verify` green. After UI/CSS changes, look at screenshots (`shot.mjs` / `shot-campaign.mjs`) at desktop + phone.
 
 ## Current state
-v1.9 — feature-complete web game: Endless / Daily / Weekly / Boss Rush modes, 4-operation scripted campaign, meta-progression, EN/ZH/KO. iOS: Capacitor scaffold removed (`npm run build:www` → `www/`, then `npx cap add ios`); before App Store: swap `storage.js` to `@capacitor/preferences` + device smoke test.
+v1.9 — feature-complete web game: Endless / Daily / Weekly / Boss Rush modes, a 4-act scripted campaign war (2026-12 redesign), meta-progression, EN/ZH/KO. iOS: Capacitor scaffold removed (`npm run build:www` → `www/`, then `npx cap add ios`); before App Store: swap `storage.js` to `@capacitor/preferences` + device smoke test.
 **Open:** device smoke tests (touch/motion/fps can't be simulated headless); ZH/KO strings are model-reviewed but not yet native-reviewed.
 
 ## Keep this file current — and small

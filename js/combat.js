@@ -293,6 +293,7 @@ function spawnCrate(pos) {
 }
 
 function maybeSpawnCrate(dt) {
+  if (campaignMode && campaignNoSupport) return;
   crateTimer -= dt;
   if (crateTimer > 0) return;
   // gap stretches from ~11-17s to ~18-28s by wave 14 so late-game resource pressure returns
@@ -364,8 +365,17 @@ function explode(pos, big) {
   const glow = particleSprite(glowTex(), true, false, 0xff8a30, 0.5);
   glow.position.copy(pos); glow.scale.setScalar(big ? 190 : 100); scene.add(glow);
   particles.push({ mesh: glow, life: 0.5, max: 0.5, type: 'flash', grow: big ? 110 : 60, op: 0.5 });
-  // churning fireball
-  const nf = big ? 7 : 4;
+  // fireball: rendered flipbook (fireball → smoke) when loaded, else churning procedural sprites
+  if (flipReady('explosion')) {
+    for (let i = 0; i < (big ? 3 : 2); i++) {
+      const fb = flipSprite('explosion', 1, rand(0, TWO_PI));
+      fb.position.copy(pos).add(_xpV.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(big ? 14 : 6));
+      fb.scale.setScalar(rand(0.85, 1.15) * (big ? 260 : 130)); scene.add(fb);
+      const life = rand(1.7, 2.2);
+      particles.push({ mesh: fb, vel: new THREE.Vector3(rand(-8, 8), rand(4, 14), rand(-8, 8)), life, max: life, type: 'flip', flip: 'explosion', frames: 64, grow: big ? 40 : 22, rot: rand(-0.4, 0.4) });
+    }
+  }
+  const nf = flipReady('explosion') ? 0 : big ? 7 : 4;
   for (let i = 0; i < nf; i++) {
     const fb = particleSprite(fireTex(), true, false, 0xffffff, 0.95, rand(0, TWO_PI));
     fb.position.copy(pos).add(_xpV.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(big ? 16 : 7));
@@ -422,6 +432,12 @@ function updateParticles(dt) {
     else if (p.type === 'spark') { p.vel.multiplyScalar(1 - 2 * dt); p.mesh.material.opacity = t; }
     else if (p.type === 'ring') { const k = 1 + (1 - t) * (p.ringK || 46); p.mesh.scale.setScalar(k); p.mesh.material.opacity = t * t * (p.ringOp || 0.85); if (camera) p.mesh.lookAt(camera.position); }
     else if (p.type === 'trail') { p.mesh.scale.addScalar(p.grow * dt); p.mesh.material.opacity = t * 0.4; }
+    else if (p.type === 'flip') {
+      setFlipFrame(p.mesh, p.flip, Math.min(p.frames - 1, ((1 - t) * p.frames) | 0));
+      p.mesh.scale.addScalar(p.grow * dt);
+      p.mesh.material.rotation += p.rot * dt;
+      p.vel.multiplyScalar(1 - 1.5 * dt);
+    }
     else if (p.type === 'fire') {
       p.mesh.scale.addScalar(p.grow * dt);
       p.mesh.material.rotation += p.rot * dt;
@@ -551,7 +567,7 @@ function bossApplyPhase(e, ph) {
   e.turnRate = e.phaseState.turnRate;
   const cfg = e._phaseCfg && e._phaseCfg[ph - 1];
   if (cfg) {
-    if (cfg.weather) applyWeather(cfg.weather);
+    if (cfg.weather) applyWeather(cfg.weather, true);
     if (cfg.tod != null) applyTimeOfDay(cfg.tod);
   }
 }
@@ -562,6 +578,8 @@ function tpBaseFor(e) {
 function killEnemy(e, byPlayer = true, byCCA) {
   missionKill(mission, e);   // credit objectives before the entity is torn down
   if (byPlayer && mission && mission.type === 'stealth') onStealthKill(e);
+  if (e.squadKey && campaignMode) radioKey('sable', 'comms.gen.squadDown', { name: e.callsign });
+  else if (e.turncoat && campaignMode && !missionNotes._houndDown) { missionNotes._houndDown = true; radioKey('pike', 'comms.gen.houndDown'); }
   const big = e.type === 'boss' || e.type === 'bomber';
   e.alive = false; explode(e.group.position, big);
   if (byPlayer) { haptic(big ? [30, 30, 30] : 20); shakeCam(big ? 0.42 : 0.25); audio.killSfx(); killFlash = big ? 0.5 : 0.28; }
@@ -665,6 +683,7 @@ function aliveByDistance(pos) {
 // Free but cooldown-gated and capped per sector; the decision is the pure awacsResolve (core.js).
 function awacsAction(key) {
   if (!player) return false;
+  if (campaignMode && campaignNoSupport) { showBanner(t('banner.noSupport')); audio.warn(); return false; }
   const now = performance.now() / 1000;
   const res = awacsResolve({ uses: awacsUses, last: awacsLast }, AWACS_COOLDOWNS, AWACS_USES_MAX, key, now);
   if (!res.ok) {
@@ -1002,13 +1021,14 @@ function updatePlayer(dt) {
 
   player.stealth = player.stealthField > 0 || inCloud(pos);
 
-  // wingtip vortices while pulling hard
-  if ((player.highG || Math.abs(player.pitchRate) > tb * 0.8) && player.speed > 240) {
-    player.vaporT = (player.vaporT || 0) - dt;
-    if (player.vaporT <= 0) {
-      player.vaporT = 0.022;
-      for (let s = 1; s >= -1; s -= 2) spawnTrail(t4.copy(pos).addScaledVector(rgt, 9 * s), 0xcfe2f2, 0.3);
-    }
+  // wingtip vortices while pulling hard: continuous ribbons (trails.js), strength eases in/out
+  const rb = playerRibbons();
+  {
+    const pull = (player.highG || Math.abs(player.pitchRate) > tb * 0.8) && player.speed > 240;
+    rb.tipK += ((pull ? 1 : 0) - rb.tipK) * Math.min(1, dt * 6);
+    const span = (player.group.userData.cfg && player.group.userData.cfg.wingspan) || 9;
+    ribbonEmit(rb.tipL, t4.copy(pos).addScaledVector(rgt, -span), rb.tipK);
+    ribbonEmit(rb.tipR, t4.copy(pos).addScaledVector(rgt, span), rb.tipK);
   }
 
   const engs = player.group.userData.engines;
@@ -1017,27 +1037,23 @@ function updatePlayer(dt) {
     const glowS = 1 + player.throttle * 1.6 + (player.overdrive > 0 ? 1.8 : 0);
     for (let i = 0; i < engs.length; i++) {
       const en = engs[i];
-      en.glow.scale.set(1, 1, glowS * 1.4 * (0.9 + Math.random() * 0.2));
-      en.glow.material.opacity = 0.4 + player.throttle * 0.45;
+      // the glow is only the hot nozzle mouth; the faded flame cone carries the plume
+      en.glow.scale.set(1, 1, (0.6 + glowS * 0.15) * (0.9 + Math.random() * 0.2));
+      en.glow.material.opacity = 0.1 + player.throttle * 0.16;
       en.flame.scale.set(1, 1, baseFl * (0.82 + Math.random() * 0.36));
       en.flame.material.opacity = 0.32 + player.throttle * 0.45;
       en.flame.material.color.setHex(player.overdrive > 0 ? 0xff7a2a : player.jet.accent);
     }
   }
 
-  // contrails + wingtip vapor, kept sparse so level flight stays uncluttered
-  player._trailT -= dt;
-  if (player._trailT <= 0) {
-    if (player.overdrive > 0 || (player.throttle > 0.95 && player.speed > st.maxSpeed * 0.92)) {
-      const bk = fwdOf(player.group, t4).multiplyScalar(-1);
-      const op = player.overdrive > 0 ? 0.32 : 0.18;
-      for (let s = 1; s >= -1; s -= 2) spawnTrail(t5.copy(pos).addScaledVector(rgt, 6 * s).addScaledVector(bk, 4), 0xbfeaff, op);
-    }
-    if (player.highG || Math.abs(player.pitchRate) > st.turnRate * 1.5 || Math.abs(player.rollRate) > st.turnRate * 1.7) {
-      const span = (player.group.userData.cfg && player.group.userData.cfg.wingspan) || 9;
-      for (let s = 1; s >= -1; s -= 2) spawnTrail(t4.copy(pos).addScaledVector(rgt, span * s), 0xffffff, 0.32);
-    }
-    player._trailT = 0.07;
+  // contrails: at full burner, and always in the cold air up high (persistent contrail layer)
+  {
+    const hot = player.overdrive > 0 ? 1 : (player.throttle > 0.95 && player.speed > st.maxSpeed * 0.92) ? 0.55 : 0;
+    const high = clamp((pos.y - 3000) / 900, 0, 1) * 0.8;
+    rb.conK += (Math.max(hot, high) - rb.conK) * Math.min(1, dt * 3);
+    const bk = fwdOf(player.group, t4).multiplyScalar(-1);
+    ribbonEmit(rb.conL, t5.copy(pos).addScaledVector(rgt, -3).addScaledVector(bk, 10), rb.conK);
+    ribbonEmit(rb.conR, t5.copy(pos).addScaledVector(rgt, 3).addScaledVector(bk, 10), rb.conK);
   }
 
   // gun overheat: gunHeat/gunLocked aren't in createPlayer, hence the ?? defaults

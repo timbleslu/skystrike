@@ -595,3 +595,86 @@ def detail_meshes(parts, panel_relief, finish):
         flush=True,
     )
     return sources
+
+
+def bake_surface_detail(obj, normal, orm):
+    """Rasterize airframe coordinates into existing UVs and layer detail on the prior bake."""
+    size = 1024
+    mesh = obj.data
+    xyz = np.array([tuple(v.co) for v in mesh.vertices], dtype=np.float32)
+    uv = np.empty(2 * len(mesh.loops), np.float32)
+    mesh.uv_layers.active.data.foreach_get("uv", uv)
+    uv = uv.reshape(-1, 2) * size - 0.5
+    coords = np.zeros((size, size, 3), np.float32)
+    valid = np.zeros((size, size), bool)
+    tris = [
+        tri
+        for tri in mesh.loop_triangles
+        if mesh.materials[tri.material_index].name
+        in {"hull", "hull_lower", "accent", "panel"}
+    ]
+    # Evaluate pixel centres in batches to limit scratch memory.
+    for start in range(0, len(tris), 512):
+        batch = tris[start : start + 512]
+        tex = uv[[tuple(t.loops) for t in batch]]
+        pos = xyz[[tuple(t.vertices) for t in batch]]
+        low = np.maximum(np.ceil(tex.min(1)).astype(int), 0)
+        high = np.minimum(np.floor(tex.max(1)).astype(int), size - 1)
+        dims = np.maximum(high - low + 1, 0)
+        lengths = dims.prod(1)
+        idx = np.repeat(np.arange(len(batch)), lengths)
+        offset = np.arange(len(idx)) - (lengths.cumsum() - lengths)[idx]
+        col = low[idx, 0] + offset % dims[idx, 0]
+        row = low[idx, 1] + offset // dims[idx, 0]
+        a, b, c = tex.transpose(1, 0, 2)
+        dx, dy = col - a[idx, 0], row - a[idx, 1]
+        bx, by = (b - a)[idx].T
+        cx, cy = (c - a)[idx].T
+        det = bx * cy - by * cx
+        det[abs(det) < 1e-8] = np.nan
+        u, v = (dx * cy - dy * cx) / det, (dy * bx - dx * by) / det
+        inside = (u >= 0) & (v >= 0) & (u + v <= 1)
+        tri = pos[idx[inside]]
+        target = (row[inside], col[inside])
+        coords[target] = (
+            tri[:, 0]
+            + (tri[:, 1] - tri[:, 0]) * u[inside, None]
+            + (tri[:, 2] - tri[:, 0]) * v[inside, None]
+        )
+        valid[target] = True
+    assert valid.sum() > 10000
+    x, y, z = coords.transpose(2, 0, 1)
+    span = abs(x) + 0.37 * z
+    chord = y + 0.43 * abs(x)
+
+    def dist(value, pitch):
+        return abs((value + pitch / 2) % pitch - pitch / 2)
+
+    edge = np.minimum(dist(span, 1.62), dist(chord, 2.1))
+    seam = np.exp(-((edge / 0.038) ** 2))
+    studs = np.exp(
+        -((dist(chord, 0.23) / 0.035) ** 2 + ((dist(span, 1.62) - 0.105) / 0.034) ** 2)
+    )
+    relief = (0.17 * studs - 0.24 * seam) * valid
+    dv, du = np.gradient(relief)
+    streak = np.maximum(np.sin(41 * span + np.sin(0.82 * y) + z), 0) ** 10
+    wear = streak * np.exp(-((-chord) % 2.1) * 1.9)
+
+    def pixels(image):
+        image.scale(size, size)
+        data = np.empty(size * size * 4, np.float32)
+        image.pixels.foreach_get(data)
+        return data.reshape(size, size, 4)
+
+    n, p = pixels(normal), pixels(orm)
+    direction = n[:, :, :3] * 2 - 1
+    direction[:, :, 0] -= du
+    direction[:, :, 1] -= dv
+    direction /= np.maximum(np.linalg.norm(direction, axis=2, keepdims=True), 1e-6)
+    n[valid, :3] = direction[valid] * 0.5 + 0.5
+    p[:, :, 0] *= 1 - valid * (0.12 * seam + 0.055 * wear)
+    p[:, :, 1] += valid * (0.095 * wear + 0.06 * seam + 0.024 * np.sin(8 * span + y))
+    for image, values in [(normal, n), (orm, p)]:
+        image.pixels.foreach_set(np.clip(values, 0, 1).ravel())
+        image.update()
+        image.pack()

@@ -15,11 +15,13 @@ assert.strictEqual(sectorMission('DEPOT'), 'none', 'DEPOT → none');
 assert.strictEqual(sectorMission('FINAL'), 'boss', 'FINAL → boss');
 
 assert.ok(Array.isArray(OPERATIONS), 'OPERATIONS is an array');
-assert.strictEqual(OPERATIONS.length, 4, 'four operations (op4 POLAR VORTEX added)');
-assert.deepStrictEqual(OPERATIONS.map(function (o) { return o.id; }), ['ironVeil', 'midnightMeridian', 'sunfireHorizon', 'polarVortex'], 'op ids in order');
-assert.deepStrictEqual(OPERATIONS.map(function (o) { return o.levels.length; }), [8, 8, 9, 8], 'level counts 8/8/9/8');
+assert.strictEqual(sectorMission('PENETRATE'), 'penetrate', 'PENETRATE → penetrate');
+assert.strictEqual(OPERATIONS.length, 4, 'four acts of one war (campaign redesign 2026-12)');
+assert.deepStrictEqual(OPERATIONS.map(function (o) { return o.id; }), ['sarai', 'kessel', 'harrow', 'northreach'], 'act ids in order');
+assert.deepStrictEqual(OPERATIONS.map(function (o) { return o.levels.length; }), [4, 5, 5, 4], 'mission rows 4/5/5/4 (18 missions, 2 branch alternates)');
+assert.strictEqual(OPERATIONS.reduce(function (n, o) { return n + o.levels.filter(function (l) { return l.alt; }).length; }, 0), 2, 'exactly two branch points');
 
-const MISSION_TYPES = ['RECON', 'FURBALL', 'STEALTH', 'INTERCEPT', 'DEFEND', 'ESCORT', 'STRIKE'];
+const MISSION_TYPES = ['RECON', 'FURBALL', 'STEALTH', 'PENETRATE', 'INTERCEPT', 'DEFEND', 'ESCORT', 'STRIKE'];
 
 OPERATIONS.forEach(function (op) {
   assert.strictEqual(typeof op.nameKey, 'string', op.id + ' has a nameKey');
@@ -58,17 +60,17 @@ OPERATIONS.forEach(function (op) {
 const recon = OPERATIONS[0].levels[0];
 const rPlan = levelPlan(recon);
 assert.notStrictEqual(rPlan, recon.spawn, 'levelPlan returns a NEW object (not the spawn row)');
-assert.strictEqual(rPlan.fighters, 2, 'firstLight plan carries authored fighters');
-assert.strictEqual(rPlan.mission, 'recon', 'firstLight plan mission = recon');
-assert.strictEqual(rPlan.boss, false, 'firstLight plan is not a boss');
-assert.strictEqual(rPlan.weather, 'clear', 'firstLight plan carries authored weather');
-assert.strictEqual(rPlan.tod, 0, 'firstLight plan carries authored tod');
-const bossLvl = OPERATIONS[0].levels[7];
+assert.strictEqual(rPlan.fighters, 4, 'lowTide plan carries authored fighters');
+assert.strictEqual(rPlan.mission, 'penetrate', 'lowTide plan mission = penetrate');
+assert.strictEqual(rPlan.boss, false, 'lowTide plan is not a boss');
+assert.strictEqual(rPlan.weather, 'clear', 'lowTide plan carries authored weather');
+assert.strictEqual(rPlan.tod, 0, 'lowTide plan carries authored tod');
+const bossLvl = OPERATIONS[0].levels[3];
 const bPlan = levelPlan(bossLvl);
-assert.strictEqual(bPlan.boss, true, 'warlord plan flags boss:true (type FINAL)');
-assert.strictEqual(bPlan.mission, 'boss', 'warlord plan mission = boss');
+assert.strictEqual(bPlan.boss, true, 'rook plan flags boss:true (type FINAL)');
+assert.strictEqual(bPlan.mission, 'boss', 'rook plan mission = boss');
 
-const VALID_STAR_TYPES = ['kills', 'clean', 'objective', 'noDamage', 'accuracy', 'flawless', 'gunOnly', 'noFlares', 'fastClear', 'killsN', 'alliesIntact'];
+const VALID_STAR_TYPES = ['kills', 'clean', 'objective', 'noDamage', 'accuracy', 'flawless', 'gunOnly', 'noFlares', 'fastClear', 'killsN', 'alliesIntact', 'stayLow', 'noBarrage'];
 const KNOWN_BOSS_PATTERNS = ['standoff', 'headOn', 'dive', 'mirror'];
 const KNOWN_BOSS_FLAGS = ['chaff', 'mirror'];
 
@@ -93,6 +95,7 @@ OPERATIONS.forEach(function (op) {
       assert.ok(lvl.boss && Array.isArray(lvl.boss.phases) && lvl.boss.phases.length === 3, where + ' boss has 3 phases');
       assert.strictEqual(typeof lvl.boss.callsignKey, 'string', where + ' boss has a callsignKey');
       assert.strictEqual(typeof lvl.boss.introKey, 'string', where + ' boss has an introKey');
+      assert.strictEqual(typeof lvl.boss.shape, 'string', where + ' boss names its airframe (boss.shape)');
       lvl.boss.phases.forEach(function (ph, pi) {
         const pw = where + ' phase ' + (pi + 1);
         assert.strictEqual(typeof ph.descKey, 'string', pw + ' has a descKey');
@@ -110,25 +113,25 @@ const I18N = require('./lib/i18n.js').loadI18N();
 const langKeys = { EN: new Set(Object.keys(I18N.EN)), ZH: new Set(Object.keys(I18N.ZH)), KO: new Set(Object.keys(I18N.KO)) };
 assert.ok(langKeys.EN.size > 100 && langKeys.ZH.size > 100 && langKeys.KO.size > 100, 'i18n scrape found all three language dicts');
 
-const op4 = OPERATIONS.find(function (o) { return o.id === 'polarVortex'; });
-assert.ok(op4, 'op4 polarVortex exists');
-const op4Keys = new Set();
-[op4.nameKey, op4.theaterKey, op4.loreKey].forEach(function (k) { if (k) op4Keys.add(k); });
-op4.levels.forEach(function (lvl) {
-  [lvl.nameKey, lvl.loreKey, lvl.objectivesKey, lvl.enemyIntelKey].forEach(function (k) { if (k) op4Keys.add(k); });
-  const bk = levelBlurbKey(lvl); if (bk) op4Keys.add(bk);
-  if (lvl.boss) {
-    if (lvl.boss.callsignKey) op4Keys.add(lvl.boss.callsignKey);
-    if (lvl.boss.introKey) op4Keys.add(lvl.boss.introKey);
-    (lvl.boss.phases || []).forEach(function (ph) { if (ph.descKey) op4Keys.add(ph.descKey); });
-  }
+const opKeys = new Set();
+OPERATIONS.forEach(function (op) {
+  [op.nameKey, op.theaterKey, op.loreKey].forEach(function (k) { if (k) opKeys.add(k); });
+  op.levels.forEach(function (lvl) {
+    [lvl.nameKey, lvl.loreKey, lvl.objectivesKey, lvl.enemyIntelKey].forEach(function (k) { if (k) opKeys.add(k); });
+    const bk = levelBlurbKey(lvl); if (bk) opKeys.add(bk);
+    if (lvl.boss) {
+      if (lvl.boss.callsignKey) opKeys.add(lvl.boss.callsignKey);
+      if (lvl.boss.introKey) opKeys.add(lvl.boss.introKey);
+      (lvl.boss.phases || []).forEach(function (ph) { if (ph.descKey) opKeys.add(ph.descKey); });
+    }
+  });
 });
-assert.ok(op4Keys.size >= 48, 'op4 references the full key quad + blurb + boss keys (got ' + op4Keys.size + ')');
-op4Keys.forEach(function (k) {
+assert.ok(opKeys.size >= 100, 'campaign references the full key set (got ' + opKeys.size + ')');
+opKeys.forEach(function (k) {
   ['EN', 'ZH', 'KO'].forEach(function (L) {
-    assert.ok(langKeys[L].has(k), 'op4 key resolves in ' + L + ': ' + k);
+    assert.ok(langKeys[L].has(k), 'campaign key resolves in ' + L + ': ' + k);
   });
 });
 
 console.log('ok - operation map: OPERATIONS table, levelPlan, sector missions, set-pieces');
-console.log('ok - op4 POLAR VORTEX: table-shape invariants + EN/ZH/KO i18n parity (' + op4Keys.size + ' keys)');
+console.log('ok - campaign text: table-shape invariants + EN/ZH/KO i18n parity (' + opKeys.size + ' keys)');
