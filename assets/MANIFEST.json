@@ -1,5 +1,6 @@
 {
   "files": {
+    "models/ordnance.glb": 23412,
     "models/rocks/rocks.glb": 320716,
     "models/town/airbase.glb": 60288,
     "models/town/alpine.glb": 61096,
@@ -86,6 +87,45 @@
       "tris": [
         900,
         260
+      ]
+    },
+    "aam_long": {
+      "empties": [
+        "exhaust"
+      ],
+      "file": "models/ordnance.glb",
+      "length_m": 4,
+      "nodes": [
+        "aam_long"
+      ],
+      "tris": [
+        236
+      ]
+    },
+    "aam_short": {
+      "empties": [
+        "exhaust"
+      ],
+      "file": "models/ordnance.glb",
+      "length_m": 3,
+      "nodes": [
+        "aam_short"
+      ],
+      "tris": [
+        236
+      ]
+    },
+    "agm": {
+      "empties": [
+        "exhaust"
+      ],
+      "file": "models/ordnance.glb",
+      "length_m": 3.6,
+      "nodes": [
+        "agm"
+      ],
+      "tris": [
+        236
       ]
     },
     "airbase_control_tower": {
@@ -312,6 +352,17 @@
         270
       ]
     },
+    "bomb": {
+      "empties": [],
+      "file": "models/ordnance.glb",
+      "length_m": 2.6,
+      "nodes": [
+        "bomb"
+      ],
+      "tris": [
+        196
+      ]
+    },
     "broadleaf_a": {
       "biomes": [
         "temperate",
@@ -494,6 +545,28 @@
       ],
       "tris": [
         132
+      ]
+    },
+    "drop_tank": {
+      "empties": [],
+      "file": "models/ordnance.glb",
+      "length_m": 4.9,
+      "nodes": [
+        "drop_tank"
+      ],
+      "tris": [
+        220
+      ]
+    },
+    "flare_pod": {
+      "empties": [],
+      "file": "models/ordnance.glb",
+      "length_m": 1.85,
+      "nodes": [
+        "flare_pod"
+      ],
+      "tris": [
+        124
       ]
     },
     "outpost": {

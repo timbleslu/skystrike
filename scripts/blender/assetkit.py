@@ -238,7 +238,7 @@ def pack(g, buf):
     )
 
 
-def export(path, objects, limits, limit, mask=False):
+def export(path, objects, limits, limit, mask=False, aliases=None):
     common.select(objects)
     tmp = out / Path(path).name
     bpy.ops.export_scene.gltf(
@@ -282,6 +282,9 @@ def export(path, objects, limits, limit, mask=False):
             limits[node["name"]],
         )
     assert counts.keys() == limits.keys()
+    if aliases:
+        for node in g["nodes"]:
+            node["name"] = aliases.get(node["name"], node["name"])
     data = pack(g, buf)
     print(path, counts, len(data), flush=True)
     ship(path, data, limit)
@@ -336,16 +339,18 @@ def preview(name, objects):
         ]
     )
     low, high = points.min(0), points.max(0)
-    center = (low + high) / 2
+
     x, y, z = high - low
     bpy.ops.mesh.primitive_cube_add(
-        size=1.8, location=(high[0] + 1.35, low[1] + 0.9, low[2] + 0.9)
+        size=1.8, location=(high[0] + 1.35, low[1] - 0.95, low[2] + 0.9)
     )
     cube = bpy.context.object
     m = bpy.data.materials.new("Scale")
     m.diffuse_color = (0.95, 0.32, 0.07, 1)
     cube.data.materials.append(m)
     direction = Vector((0.79, 1, 0.54 if z < max(x, y) else 0.22))
+    if z < 1.3 and y > x:
+        direction = Vector((1, 0.33, 0.45))
     rot = direction.to_track_quat("Z", "Y")
     pts = np.vstack(
         (points, [tuple(Vector(p) + cube.location) for p in cube.bound_box])
