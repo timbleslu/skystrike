@@ -180,6 +180,7 @@ const terrainH = terrainHeight;
 function initThree() {
   installAtmosphereFog();   // before any material compiles
   deriveTodColors();
+  loadFlipbooks();
   THREE.ColorManagement.enabled = true;
 
   scene = new THREE.Scene();

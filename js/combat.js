@@ -365,8 +365,17 @@ function explode(pos, big) {
   const glow = particleSprite(glowTex(), true, false, 0xff8a30, 0.5);
   glow.position.copy(pos); glow.scale.setScalar(big ? 190 : 100); scene.add(glow);
   particles.push({ mesh: glow, life: 0.5, max: 0.5, type: 'flash', grow: big ? 110 : 60, op: 0.5 });
-  // churning fireball
-  const nf = big ? 7 : 4;
+  // fireball: rendered flipbook (fireball → smoke) when loaded, else churning procedural sprites
+  if (flipReady('explosion')) {
+    for (let i = 0; i < (big ? 3 : 2); i++) {
+      const fb = flipSprite('explosion', 1, rand(0, TWO_PI));
+      fb.position.copy(pos).add(_xpV.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(big ? 14 : 6));
+      fb.scale.setScalar(rand(0.85, 1.15) * (big ? 260 : 130)); scene.add(fb);
+      const life = rand(1.7, 2.2);
+      particles.push({ mesh: fb, vel: new THREE.Vector3(rand(-8, 8), rand(4, 14), rand(-8, 8)), life, max: life, type: 'flip', flip: 'explosion', frames: 64, grow: big ? 40 : 22, rot: rand(-0.4, 0.4) });
+    }
+  }
+  const nf = flipReady('explosion') ? 0 : big ? 7 : 4;
   for (let i = 0; i < nf; i++) {
     const fb = particleSprite(fireTex(), true, false, 0xffffff, 0.95, rand(0, TWO_PI));
     fb.position.copy(pos).add(_xpV.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(big ? 16 : 7));
@@ -423,7 +432,12 @@ function updateParticles(dt) {
     else if (p.type === 'spark') { p.vel.multiplyScalar(1 - 2 * dt); p.mesh.material.opacity = t; }
     else if (p.type === 'ring') { const k = 1 + (1 - t) * (p.ringK || 46); p.mesh.scale.setScalar(k); p.mesh.material.opacity = t * t * (p.ringOp || 0.85); if (camera) p.mesh.lookAt(camera.position); }
     else if (p.type === 'trail') { p.mesh.scale.addScalar(p.grow * dt); p.mesh.material.opacity = t * 0.4; }
-    else if (p.type === 'vapor') { p.mesh.scale.addScalar(p.grow * dt); p.mesh.material.opacity = t * t * p.op; }
+    else if (p.type === 'flip') {
+      setFlipFrame(p.mesh, p.flip, Math.min(p.frames - 1, ((1 - t) * p.frames) | 0));
+      p.mesh.scale.addScalar(p.grow * dt);
+      p.mesh.material.rotation += p.rot * dt;
+      p.vel.multiplyScalar(1 - 1.5 * dt);
+    }
     else if (p.type === 'fire') {
       p.mesh.scale.addScalar(p.grow * dt);
       p.mesh.material.rotation += p.rot * dt;
