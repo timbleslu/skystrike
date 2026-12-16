@@ -36,7 +36,7 @@ def ship(path, data, limit):
 def finish():
     total = sum(n for k, n in info["files"].items() if k.startswith(("models/", "fx/")))
     print("Payload:", total, flush=True)
-    assert total <= 12000000
+    assert total <= 16000000
     manifest.write_text(json.dumps(info, indent=2, sort_keys=True) + "\n")
 
 

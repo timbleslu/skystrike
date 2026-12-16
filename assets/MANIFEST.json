@@ -1,5 +1,11 @@
 {
   "files": {
+    "fx/explosion_8x8.webp": 663036,
+    "fx/fire_4x4.webp": 220646,
+    "fx/flak_4x4.webp": 134818,
+    "fx/heat_noise.webp": 7178,
+    "fx/smoke_8x8.webp": 477678,
+    "fx/splash_4x4.webp": 194312,
     "models/ordnance.glb": 23412,
     "models/rocks/rocks.glb": 320716,
     "models/town/airbase.glb": 60288,
@@ -29,7 +35,68 @@
     "models/veg/veg_atlas.webp": 65118,
     "models/veg/veg_atlas_n.webp": 31516
   },
-  "fx": {},
+  "fx": {
+    "explosion": {
+      "cols": 8,
+      "file": "fx/explosion_8x8.webp",
+      "fps": 30,
+      "frames": 64,
+      "loop": false,
+      "pivot": "center",
+      "premultiplied": true,
+      "rows": 8
+    },
+    "fire": {
+      "cols": 4,
+      "file": "fx/fire_4x4.webp",
+      "fps": 30,
+      "frames": 16,
+      "loop": true,
+      "pivot": "bottom",
+      "premultiplied": false,
+      "rows": 4
+    },
+    "flak": {
+      "cols": 4,
+      "file": "fx/flak_4x4.webp",
+      "fps": 30,
+      "frames": 16,
+      "loop": false,
+      "pivot": "center",
+      "premultiplied": false,
+      "rows": 4
+    },
+    "heat_noise": {
+      "cols": 1,
+      "file": "fx/heat_noise.webp",
+      "fps": 0,
+      "frames": 1,
+      "loop": false,
+      "pivot": "center",
+      "premultiplied": false,
+      "rows": 1
+    },
+    "smoke": {
+      "cols": 8,
+      "file": "fx/smoke_8x8.webp",
+      "fps": 30,
+      "frames": 64,
+      "loop": false,
+      "pivot": "center",
+      "premultiplied": false,
+      "rows": 8
+    },
+    "splash": {
+      "cols": 4,
+      "file": "fx/splash_4x4.webp",
+      "fps": 30,
+      "frames": 16,
+      "loop": false,
+      "pivot": "bottom",
+      "premultiplied": false,
+      "rows": 4
+    }
+  },
   "impostors": {
     "cell": 256,
     "columns_deg": [
