@@ -6,7 +6,7 @@ const FLIPBOOKS = {
   explosion: { file: 'assets/fx/explosion_8x8.webp', cols: 8, rows: 8, frames: 64, premul: true },
   smoke:     { file: 'assets/fx/smoke_8x8.webp', cols: 8, rows: 8, frames: 64 },
   flak:      { file: 'assets/fx/flak_4x4.webp', cols: 4, rows: 4, frames: 16 },
-  splash:    { file: 'assets/fx/splash_4x4.webp', cols: 4, rows: 4, frames: 16 },
+  splash:    { file: 'assets/fx/splash_4x4.webp', cols: 4, rows: 4, frames: 16, bottom: true },
 };
 function loadFlipbooks() {
   const L = new THREE.TextureLoader();

@@ -181,6 +181,7 @@ function initThree() {
   installAtmosphereFog();   // before any material compiles
   deriveTodColors();
   loadFlipbooks();
+  loadUnitModels();
   THREE.ColorManagement.enabled = true;
 
   scene = new THREE.Scene();
@@ -1093,8 +1094,12 @@ function buildAssets() {
 
 function buildMissileMesh(enemy) {
   const g = new THREE.Group();
-  g.add(new THREE.Mesh(ASSET.missileHullGeo, enemy ? ASSET.missileMatEnemy : ASSET.missileMatPlayer));
-  g.add(new THREE.Mesh(ASSET.missileTrimGeo, enemy ? ASSET.missileTrimEnemy : ASSET.missileTrimPlayer));
+  const aam = UNIT_MODELS.aam;
+  if (aam) { const m = new THREE.Mesh(aam.geo, enemy ? aam.enemyMat : aam.mat); m.scale.setScalar(6.2); g.add(m); }   // ~23 m, same as the lathe missile
+  else {
+    g.add(new THREE.Mesh(ASSET.missileHullGeo, enemy ? ASSET.missileMatEnemy : ASSET.missileMatPlayer));
+    g.add(new THREE.Mesh(ASSET.missileTrimGeo, enemy ? ASSET.missileTrimEnemy : ASSET.missileTrimPlayer));
+  }
   const exhaust = new THREE.Sprite(ASSET.mslExhaust);
   exhaust.position.z = 12.0; exhaust.scale.setScalar(6); g.add(exhaust);
   g.userData.exhaust = exhaust;
