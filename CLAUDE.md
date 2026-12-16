@@ -26,7 +26,7 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` steps in `page.evaluate` rather than waiting in real time (see `verify-campaign.mjs` `__step`). New browser scripts MUST boot via `scripts/lib/boot.mjs` (`launchGame`/`bootToHangar`), never copied glue. `node --check` + `npm test` do NOT load most browser files — a refactor isn't verified until the browser gates pass.
 
 ## Load order (index.html — defines what exists when)
-`vendor/three → GLTFLoader → storage → core → prefs → roster → content-packs → globals → i18n → lang/en → lang/zh → lang/ko → engine → gfx-textures → atmosphere → terrain → sea → clouds-vol → trails → airframes → entities → rival → meta → opmap → missions → combat → hud → nav → ui-hud → ui-tech → ui-hangar → ui-flow → ui-settings → controls → main`
+`vendor/three → GLTFLoader → storage → core → prefs → roster → content-packs → globals → i18n → lang/en → lang/zh → lang/ko → engine → gfx-textures → atmosphere → terrain → sea → clouds-vol → trails → fx-flip → props → airframes → entities → rival → meta → opmap → missions → combat → hud → nav → ui-hud → ui-tech → ui-hangar → ui-flow → ui-settings → controls → main`
 
 **Require-safe (Node-testable, CommonJS footer, NO THREE/DOM/store at load):** `core.js` (all pure game logic), `prefs.js`, `roster.js`, `content-packs.js`, `airframes.js`, `meta.js`, `rival.js`, `opmap.js`, `missions.js` (pure half), `nav.js`. Tests `require()` the real code — never mirror it. New pure logic → `core.js` + a test. Localization tables load in Node via `tests/lib/i18n.js`.
 
@@ -39,6 +39,7 @@ Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` 
 | `engine.js` | Renderer, biomes, ground scatter, post (bloom, grade, sun lens flare; `renderFrame()` — never `renderer.render`), env map, particle pool, audio engine |
 | `gfx-textures.js` · `atmosphere.js` | GPU-baked tileable noise textures (`bakeTexture`) + CC0 photo terrain detail (`assets/tex/`, packed by `scripts/tex/pack_terrain.py`) · physical sky bake (`core.js` `atmoScatter`), TOD palettes, exponential height fog with sun in-scatter (overrides `THREE.ShaderChunk.fog_*`; every material gets `atmoUniforms`) |
 | `terrain.js` · `sea.js` · `clouds-vol.js` · `trails.js` | Terrain mesh + baked AO/sun-shadow/curvature + layered shader · sea shader (sky reflection, glitter, whitecaps) · high-tier raymarched volumetric clouds (WebGL2) · contrail/wingtip ribbon trails |
+| `fx-flip.js` · `props.js` | Flipbook sprites from `assets/fx` (explosion; procedural fallback until loaded) · Blender trees/rocks/buildings (`assets/models`, names per `assets/MANIFEST.json`) swapped into `buildGroundObjects` once loaded. Blender sources: `scripts/blender/{veg,rocks,town,units,ordnance,fx,jet_detail}.py` |
 | `airframes.js` · `roster.js` | Jet geometry spec `SHAPES` · jet roster `JETS` |
 | `entities.js` | Enemy creation + per-type AI (`updateEnemy/Bomber/Drone/Ground/Raider`), jet mesh building, glTF hero models (`JET_MODELS`) |
 | `combat.js` | Player flight/weapons, missiles, damage, `killEnemy`, specials, boss phase FX, AWACS calls |

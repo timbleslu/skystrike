@@ -143,7 +143,7 @@ function buildCloudVol(P) {
     '  t1 = min(min(t1, tScene), 42000.0);',
     '  if (t1 <= t0) { gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0); return; }',
     `  float span = t1 - t0, stp = span / ${CLOUD_VOL.steps.toFixed(1)};`,
-    '  stp = clamp(stp, 40.0, 900.0);',
+    '  stp = clamp(stp, 40.0, 260.0);   // long grazing spans: cap the step (big steps slice tall clouds into bands); the far end falls to haze',
     '  float jit = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))) + frame * 0.618);',
     '  float t = t0 + stp * jit;',
     '  float T = 1.0; vec3 L = vec3(0.0); float tHit = -1.0;',

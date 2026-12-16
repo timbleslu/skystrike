@@ -836,7 +836,7 @@ function surfaceH(x, z) {
   const cfg = TERRAIN_TIER[terrainTierBuilt || gfxTier];
   return terrainH(x, z) + (cfg ? terrainDetailH(x, z, cfg) : 0);
 }
-const _gobjM4 = new THREE.Matrix4(), _gobjQ = new THREE.Quaternion(), _gobjP = new THREE.Vector3(), _gobjS = new THREE.Vector3(), _gobjC = new THREE.Color();
+const _gobjM4 = new THREE.Matrix4(), _gobjQ = new THREE.Quaternion(), _gobjP = new THREE.Vector3(), _gobjS = new THREE.Vector3(), _gobjC = new THREE.Color(), _gobjW = new THREE.Color(0xffffff);
 function makeInstanced(geo, mat, list, cast, each) {
   const im = new THREE.InstancedMesh(geo, mat, list.length);
   const sc = { sx: 1, sy: 1, sz: 1 };
@@ -890,6 +890,8 @@ function buildGroundObjects() {
   if (!plan.length) return;
   const tpl = groundObjTemplates();
   const cast = gfxTier === 'high';
+  loadProps();   // first call starts the background load; ready families replace placeholders on rebuild
+  const tintToward = (hex, k) => _gobjC.setHex(hex).lerp(_gobjW, k).getHex();
   const rocks = [], trees = [], blds = [], roads = [];
   for (const o of plan) {
     o.y = surfaceH(o.x, o.z);
@@ -897,14 +899,28 @@ function buildGroundObjects() {
   }
   const shade = (hex, o, k, amt) => _gobjC.setHex(hex).multiplyScalar(1 - amt + _gj(o, k) * amt * 2).getHex();
   groundObjGroup = new THREE.Group();
-  if (rocks.length) groundObjGroup.add(makeInstanced(tpl.rockGeo, tpl.mat, rocks, cast, (o) => shade(B.rock, o, 1, 0.18)));
-  if (trees.length) {
+  if (rocks.length && PROPS.rocks && PROPS.rocks.length) {
+    for (const [r, objs] of propBuckets(rocks, PROPS.rocks, 12))
+      groundObjGroup.add(makeInstanced(r.geo, r.mat, objs, cast, (o, i, s) => { s.sx = s.sy = s.sz = o.scale * 0.6; return tintToward(shade(B.rock, o, 1, 0.18), 0.35); }));
+  } else if (rocks.length) groundObjGroup.add(makeInstanced(tpl.rockGeo, tpl.mat, rocks, cast, (o) => shade(B.rock, o, 1, 0.18)));
+  const treeKinds = (BIOME_TREES[arenaBiome] || BIOME_TREES.temperate).filter(k => PROPS.veg && PROPS.veg[k]);
+  if (trees.length && treeKinds.length) {
+    // real trees: uniform scale with the plan's size jitter, canopy tint softened (the atlas is already green)
+    for (const [k, objs] of propBuckets(trees, treeKinds, 11))
+      groundObjGroup.add(makeInstanced(PROPS.veg[k].geo, PROPS.veg[k].mat, objs, cast,
+        (o, i, s) => { s.sx = s.sy = s.sz = 1.3 * PROP_WORLD_SCALE * o.scale * (0.8 + _gj(o, 2) * 0.6); return tintToward(shade(B.canopy, o, 3, 0.22), 0.2); }));
+  } else if (trees.length) {
     const tall = (o, i, s) => { s.sy = o.scale * (0.85 + _gj(o, 2) * 0.6); };
     groundObjGroup.add(makeInstanced(tpl.trunkGeo, tpl.mat, trees, cast, (o, i, s) => { tall(o, i, s); return 0x4a3a2a; }));
     groundObjGroup.add(makeInstanced(B.tree === 'broadleaf' ? tpl.broadleafGeo : tpl.coniferGeo, tpl.mat, trees, cast,
       (o, i, s) => { tall(o, i, s); return shade(B.canopy, o, 3, 0.22); }));
   }
-  if (blds.length) {
+  const town = PROPS.town[arenaBiome], bldKinds = town ? BIOME_BLDS.filter(k => town[k]) : [];
+  if (blds.length && bldKinds.length) {
+    for (const [k, objs] of propBuckets(blds, bldKinds, 10))
+      groundObjGroup.add(makeInstanced(town[k].geo, town[k].mat, objs, cast,
+        (o, i, s) => { s.sx = s.sy = s.sz = PROP_WORLD_SCALE * (0.9 + _gj(o, 4) * 0.3); return tintToward(B.walls[Math.floor(_gj(o, 8) * B.walls.length)], 0.55); }));
+  } else if (blds.length) {
     const dims = (o, i, s) => {
       const w = 0.8 + _gj(o, 4) * 0.7, tallB = _gj(o, 5) > 0.9 ? 1.8 + _gj(o, 6) * 1.6 : 0.8 + _gj(o, 6) * 0.6;
       s.sx = w * (0.8 + _gj(o, 7) * 0.5); s.sz = w; s.sy = tallB;
