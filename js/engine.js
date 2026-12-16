@@ -1178,14 +1178,6 @@ function spawnTrail(pos, color, op, sz) {
   m.position.copy(pos); m.scale.setScalar(rand(6, 10) * k); scene.add(m);
   particles.push({ mesh: m, vel: null, life: 0.85 * k, max: 0.85 * k, type: 'trail', grow: 9 * k });
 }
-// condensation (wingtip vortices, contrails): small soft white puffs, normally blended so they read as
-// vapour against a bright sky instead of glowing balls; spawned densely so the chain reads as a streak
-function spawnVapor(pos, op, sz) {
-  if (particles.length > 560) return;
-  const m = particleSprite(cloudPuffTex(), false, true, 0xf4f8fc, op, rand(0, TWO_PI));
-  m.position.copy(pos); m.scale.setScalar(rand(2.2, 3.2) * sz); scene.add(m);
-  particles.push({ mesh: m, vel: null, life: 0.7 * sz, max: 0.7 * sz, type: 'vapor', grow: 4 * sz, op });
-}
 function spawnShockwave(pos, k, op) {
   const ring = new THREE.Mesh(ASSET.ringGeo, new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: op || 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
   ring.position.copy(pos); ring.lookAt(camera.position); scene.add(ring);
