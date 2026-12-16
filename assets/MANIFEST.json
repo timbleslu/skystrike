@@ -1,6 +1,12 @@
 {
   "files": {
     "models/rocks/rocks.glb": 320716,
+    "models/town/airbase.glb": 60288,
+    "models/town/alpine.glb": 61096,
+    "models/town/arctic.glb": 59724,
+    "models/town/desert.glb": 62608,
+    "models/town/temperate.glb": 60316,
+    "models/town/tropical.glb": 62664,
     "models/veg/broadleaf_a.glb": 411532,
     "models/veg/broadleaf_b.glb": 411384,
     "models/veg/bush_a.glb": 263628,
@@ -48,6 +54,230 @@
     "views": 8
   },
   "models": {
+    "airbase_control_tower": {
+      "file": "models/town/airbase.glb",
+      "nodes": [
+        "airbase_control_tower"
+      ],
+      "size_m": [
+        11.655,
+        11.655,
+        28.3
+      ],
+      "tris": [
+        252
+      ]
+    },
+    "airbase_fuel_tank": {
+      "file": "models/town/airbase.glb",
+      "nodes": [
+        "airbase_fuel_tank"
+      ],
+      "size_m": [
+        16.28,
+        16.28,
+        10.8
+      ],
+      "tris": [
+        492
+      ]
+    },
+    "airbase_radar_dome": {
+      "file": "models/town/airbase.glb",
+      "nodes": [
+        "airbase_radar_dome"
+      ],
+      "size_m": [
+        11.939,
+        11.939,
+        15.999
+      ],
+      "tris": [
+        500
+      ]
+    },
+    "airbase_shelter": {
+      "file": "models/town/airbase.glb",
+      "nodes": [
+        "airbase_shelter"
+      ],
+      "size_m": [
+        36.2,
+        30.0,
+        11.0
+      ],
+      "tris": [
+        100
+      ]
+    },
+    "alpine_block": {
+      "file": "models/town/alpine.glb",
+      "nodes": [
+        "alpine_block"
+      ],
+      "size_m": [
+        19.52,
+        15.28,
+        19.46
+      ],
+      "tris": [
+        162
+      ]
+    },
+    "alpine_hangar": {
+      "file": "models/town/alpine.glb",
+      "nodes": [
+        "alpine_hangar"
+      ],
+      "size_m": [
+        35.12,
+        27.28,
+        11.3
+      ],
+      "tris": [
+        198
+      ]
+    },
+    "alpine_long_house": {
+      "file": "models/town/alpine.glb",
+      "nodes": [
+        "alpine_long_house"
+      ],
+      "size_m": [
+        20.12,
+        10.28,
+        9.71
+      ],
+      "tris": [
+        90
+      ]
+    },
+    "alpine_small_house": {
+      "file": "models/town/alpine.glb",
+      "nodes": [
+        "alpine_small_house"
+      ],
+      "size_m": [
+        11.12,
+        9.28,
+        9.08
+      ],
+      "tris": [
+        90
+      ]
+    },
+    "alpine_tower": {
+      "file": "models/town/alpine.glb",
+      "nodes": [
+        "alpine_tower"
+      ],
+      "size_m": [
+        7.0,
+        7.0,
+        26.0
+      ],
+      "tris": [
+        64
+      ]
+    },
+    "alpine_warehouse": {
+      "file": "models/town/alpine.glb",
+      "nodes": [
+        "alpine_warehouse"
+      ],
+      "size_m": [
+        28.12,
+        17.28,
+        7.8
+      ],
+      "tris": [
+        198
+      ]
+    },
+    "arctic_block": {
+      "file": "models/town/arctic.glb",
+      "nodes": [
+        "arctic_block"
+      ],
+      "size_m": [
+        19.12,
+        15.28,
+        19.17
+      ],
+      "tris": [
+        210
+      ]
+    },
+    "arctic_hangar": {
+      "file": "models/town/arctic.glb",
+      "nodes": [
+        "arctic_hangar"
+      ],
+      "size_m": [
+        35.12,
+        27.28,
+        12.55
+      ],
+      "tris": [
+        270
+      ]
+    },
+    "arctic_long_house": {
+      "file": "models/town/arctic.glb",
+      "nodes": [
+        "arctic_long_house"
+      ],
+      "size_m": [
+        20.12,
+        10.28,
+        9.97
+      ],
+      "tris": [
+        162
+      ]
+    },
+    "arctic_small_house": {
+      "file": "models/town/arctic.glb",
+      "nodes": [
+        "arctic_small_house"
+      ],
+      "size_m": [
+        11.12,
+        9.28,
+        9.45
+      ],
+      "tris": [
+        162
+      ]
+    },
+    "arctic_tower": {
+      "file": "models/town/arctic.glb",
+      "nodes": [
+        "arctic_tower"
+      ],
+      "size_m": [
+        7.727,
+        7.727,
+        17.8
+      ],
+      "tris": [
+        228
+      ]
+    },
+    "arctic_warehouse": {
+      "file": "models/town/arctic.glb",
+      "nodes": [
+        "arctic_warehouse"
+      ],
+      "size_m": [
+        28.12,
+        17.28,
+        9.05
+      ],
+      "tris": [
+        270
+      ]
+    },
     "broadleaf_a": {
       "biomes": [
         "temperate",
@@ -146,6 +376,90 @@
         504,
         84,
         4
+      ]
+    },
+    "desert_block": {
+      "file": "models/town/desert.glb",
+      "nodes": [
+        "desert_block"
+      ],
+      "size_m": [
+        18.3,
+        14.3,
+        12.07
+      ],
+      "tris": [
+        180
+      ]
+    },
+    "desert_hangar": {
+      "file": "models/town/desert.glb",
+      "nodes": [
+        "desert_hangar"
+      ],
+      "size_m": [
+        34.3,
+        26.3,
+        9.17
+      ],
+      "tris": [
+        132
+      ]
+    },
+    "desert_long_house": {
+      "file": "models/town/desert.glb",
+      "nodes": [
+        "desert_long_house"
+      ],
+      "size_m": [
+        19.3,
+        9.3,
+        5.47
+      ],
+      "tris": [
+        132
+      ]
+    },
+    "desert_small_house": {
+      "file": "models/town/desert.glb",
+      "nodes": [
+        "desert_small_house"
+      ],
+      "size_m": [
+        10.3,
+        8.3,
+        5.47
+      ],
+      "tris": [
+        132
+      ]
+    },
+    "desert_tower": {
+      "file": "models/town/desert.glb",
+      "nodes": [
+        "desert_tower"
+      ],
+      "size_m": [
+        5.796,
+        5.796,
+        20.0
+      ],
+      "tris": [
+        176
+      ]
+    },
+    "desert_warehouse": {
+      "file": "models/town/desert.glb",
+      "nodes": [
+        "desert_warehouse"
+      ],
+      "size_m": [
+        27.3,
+        16.3,
+        7.17
+      ],
+      "tris": [
+        132
       ]
     },
     "palm_a": {
@@ -255,6 +569,174 @@
         140,
         36,
         4
+      ]
+    },
+    "temperate_block": {
+      "file": "models/town/temperate.glb",
+      "nodes": [
+        "temperate_block"
+      ],
+      "size_m": [
+        19.12,
+        15.28,
+        14.98
+      ],
+      "tris": [
+        138
+      ]
+    },
+    "temperate_hangar": {
+      "file": "models/town/temperate.glb",
+      "nodes": [
+        "temperate_hangar"
+      ],
+      "size_m": [
+        35.12,
+        27.28,
+        11.3
+      ],
+      "tris": [
+        198
+      ]
+    },
+    "temperate_long_house": {
+      "file": "models/town/temperate.glb",
+      "nodes": [
+        "temperate_long_house"
+      ],
+      "size_m": [
+        20.12,
+        10.28,
+        6.83
+      ],
+      "tris": [
+        90
+      ]
+    },
+    "temperate_small_house": {
+      "file": "models/town/temperate.glb",
+      "nodes": [
+        "temperate_small_house"
+      ],
+      "size_m": [
+        11.12,
+        9.28,
+        6.52
+      ],
+      "tris": [
+        90
+      ]
+    },
+    "temperate_tower": {
+      "file": "models/town/temperate.glb",
+      "nodes": [
+        "temperate_tower"
+      ],
+      "size_m": [
+        7.0,
+        7.0,
+        26.0
+      ],
+      "tris": [
+        64
+      ]
+    },
+    "temperate_warehouse": {
+      "file": "models/town/temperate.glb",
+      "nodes": [
+        "temperate_warehouse"
+      ],
+      "size_m": [
+        28.12,
+        17.28,
+        7.8
+      ],
+      "tris": [
+        198
+      ]
+    },
+    "tropical_block": {
+      "file": "models/town/tropical.glb",
+      "nodes": [
+        "tropical_block"
+      ],
+      "size_m": [
+        20.9,
+        17.06,
+        11.673
+      ],
+      "tris": [
+        162
+      ]
+    },
+    "tropical_hangar": {
+      "file": "models/town/tropical.glb",
+      "nodes": [
+        "tropical_hangar"
+      ],
+      "size_m": [
+        36.9,
+        29.06,
+        10.39
+      ],
+      "tris": [
+        234
+      ]
+    },
+    "tropical_long_house": {
+      "file": "models/town/tropical.glb",
+      "nodes": [
+        "tropical_long_house"
+      ],
+      "size_m": [
+        21.9,
+        12.06,
+        4.981
+      ],
+      "tris": [
+        114
+      ]
+    },
+    "tropical_small_house": {
+      "file": "models/town/tropical.glb",
+      "nodes": [
+        "tropical_small_house"
+      ],
+      "size_m": [
+        12.9,
+        11.06,
+        4.791
+      ],
+      "tris": [
+        114
+      ]
+    },
+    "tropical_tower": {
+      "file": "models/town/tropical.glb",
+      "nodes": [
+        "tropical_tower"
+      ],
+      "size_m": [
+        7.727,
+        7.727,
+        17.8
+      ],
+      "tris": [
+        228
+      ]
+    },
+    "tropical_warehouse": {
+      "file": "models/town/tropical.glb",
+      "nodes": [
+        "tropical_warehouse"
+      ],
+      "size_m": [
+        29.9,
+        19.06,
+        7.15
+      ],
+      "tris": [
+        234
       ]
     }
   },
