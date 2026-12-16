@@ -1,0 +1,189 @@
+{
+  "files": {
+    "models/veg/broadleaf_a.glb": 411532,
+    "models/veg/broadleaf_b.glb": 411384,
+    "models/veg/bush_a.glb": 263628,
+    "models/veg/conifer_a.glb": 409468,
+    "models/veg/conifer_b.glb": 409320,
+    "models/veg/impostors.webp": 298134,
+    "models/veg/impostors_2.webp": 159168,
+    "models/veg/palm_a.glb": 267220,
+    "models/veg/shrub_desert_a.glb": 263468,
+    "models/veg/veg_atlas.webp": 65118,
+    "models/veg/veg_atlas_n.webp": 31516
+  },
+  "fx": {},
+  "impostors": {
+    "cell": 256,
+    "columns_deg": [
+      0,
+      45,
+      90,
+      135,
+      180,
+      225,
+      270,
+      315
+    ],
+    "file": "models/veg/impostors.webp",
+    "pages": {
+      "broadleaf_a": "models/veg/impostors.webp",
+      "broadleaf_b": "models/veg/impostors.webp",
+      "bush_a": "models/veg/impostors_2.webp",
+      "conifer_a": "models/veg/impostors.webp",
+      "conifer_b": "models/veg/impostors.webp",
+      "palm_a": "models/veg/impostors_2.webp",
+      "shrub_desert_a": "models/veg/impostors_2.webp"
+    },
+    "rows": {
+      "broadleaf_a": 2,
+      "broadleaf_b": 3,
+      "bush_a": 2,
+      "conifer_a": 0,
+      "conifer_b": 1,
+      "palm_a": 0,
+      "shrub_desert_a": 1
+    },
+    "views": 8
+  },
+  "models": {
+    "broadleaf_a": {
+      "biomes": [
+        "temperate",
+        "tropical"
+      ],
+      "file": "models/veg/broadleaf_a.glb",
+      "height_m": 17,
+      "impostor_width_m": 20.075,
+      "lods": [
+        "broadleaf_a_lod0",
+        "broadleaf_a_lod1",
+        "broadleaf_a_lod2"
+      ],
+      "tris": [
+        620,
+        140,
+        4
+      ]
+    },
+    "broadleaf_b": {
+      "biomes": [
+        "temperate",
+        "tropical"
+      ],
+      "file": "models/veg/broadleaf_b.glb",
+      "height_m": 13,
+      "impostor_width_m": 18.25,
+      "lods": [
+        "broadleaf_b_lod0",
+        "broadleaf_b_lod1",
+        "broadleaf_b_lod2"
+      ],
+      "tris": [
+        620,
+        140,
+        4
+      ]
+    },
+    "bush_a": {
+      "biomes": [
+        "temperate",
+        "alpine",
+        "desert",
+        "tropical",
+        "coast"
+      ],
+      "file": "models/veg/bush_a.glb",
+      "height_m": 1.6,
+      "impostor_width_m": 2.915,
+      "lods": [
+        "bush_a_lod0",
+        "bush_a_lod1",
+        "bush_a_lod2"
+      ],
+      "tris": [
+        130,
+        36,
+        4
+      ]
+    },
+    "conifer_a": {
+      "biomes": [
+        "temperate",
+        "alpine",
+        "arctic"
+      ],
+      "file": "models/veg/conifer_a.glb",
+      "height_m": 22,
+      "impostor_width_m": 22.88,
+      "lods": [
+        "conifer_a_lod0",
+        "conifer_a_lod1",
+        "conifer_a_lod2"
+      ],
+      "tris": [
+        504,
+        84,
+        4
+      ]
+    },
+    "conifer_b": {
+      "biomes": [
+        "temperate",
+        "alpine",
+        "arctic"
+      ],
+      "file": "models/veg/conifer_b.glb",
+      "height_m": 16,
+      "impostor_width_m": 16.64,
+      "lods": [
+        "conifer_b_lod0",
+        "conifer_b_lod1",
+        "conifer_b_lod2"
+      ],
+      "tris": [
+        504,
+        84,
+        4
+      ]
+    },
+    "palm_a": {
+      "biomes": [
+        "tropical",
+        "coast"
+      ],
+      "file": "models/veg/palm_a.glb",
+      "height_m": 12,
+      "impostor_width_m": 18.226,
+      "lods": [
+        "palm_a_lod0",
+        "palm_a_lod1",
+        "palm_a_lod2"
+      ],
+      "tris": [
+        364,
+        76,
+        4
+      ]
+    },
+    "shrub_desert_a": {
+      "biomes": [
+        "desert"
+      ],
+      "file": "models/veg/shrub_desert_a.glb",
+      "height_m": 2.4,
+      "impostor_width_m": 4.183,
+      "lods": [
+        "shrub_desert_a_lod0",
+        "shrub_desert_a_lod1",
+        "shrub_desert_a_lod2"
+      ],
+      "tris": [
+        140,
+        36,
+        4
+      ]
+    }
+  },
+  "version": 1
+}
