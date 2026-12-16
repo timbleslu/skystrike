@@ -269,11 +269,28 @@ function buildPostFX() {
     '}'].join('\n'), { src: { value: null }, dir: { value: new THREE.Vector2() } });
   P.composite = makePostPass([
     'uniform sampler2D scene; uniform sampler2D b0; uniform sampler2D b1; uniform sampler2D b2; uniform sampler2D b3; uniform sampler2D b4;',
-    'uniform float strength; varying vec2 vUv;',
+    'uniform float strength; uniform vec2 sunUv; uniform float flareK; uniform float aspect; varying vec2 vUv;',
     'void main(){',
     '  vec3 bloom = texture2D(b0, vUv).rgb * 0.30 + texture2D(b1, vUv).rgb * 0.26 + texture2D(b2, vUv).rgb * 0.20',
     '             + texture2D(b3, vUv).rgb * 0.14 + texture2D(b4, vUv).rgb * 0.10;',
     '  vec3 c = texture2D(scene, vUv).rgb + bloom * strength;',
+    // sun lens flare: ghosts mirrored through the centre + a soft halo ring; visibility is read from the
+    // blurred bright pass AT the sun, so terrain, clouds and the airframe occlude it for free
+    '  if (flareK > 0.001) {',
+    '    float vis = smoothstep(0.15, 1.2, dot(texture2D(b3, sunUv).rgb, vec3(0.333))) * flareK;',
+    '    vec2 asp = vec2(aspect, 1.0), axis = sunUv - 0.5;',
+    '    vec3 fl = vec3(0.0);',
+    '    for (int i = 0; i < 5; i++) {',
+    '      float k = i == 0 ? -0.35 : i == 1 ? -0.7 : i == 2 ? -1.1 : i == 3 ? 0.45 : -1.6;',
+    '      float r = i == 0 ? 0.05 : i == 1 ? 0.09 : i == 2 ? 0.035 : i == 3 ? 0.025 : 0.16;',
+    '      vec3 tint = i == 0 ? vec3(0.5, 0.8, 1.0) : i == 1 ? vec3(0.4, 1.0, 0.6) : i == 2 ? vec3(1.0, 0.6, 0.4) : i == 3 ? vec3(1.0, 0.85, 0.6) : vec3(0.5, 0.6, 1.0);',
+    '      float d = length((vUv - (0.5 + axis * k)) * asp);',
+    '      fl += tint * (smoothstep(r, r * 0.6, d) * 0.6 + smoothstep(r * 1.05, r, d) * smoothstep(r * 0.8, r, d) * 0.5);',
+    '    }',
+    '    float ds = length((vUv - sunUv) * asp);',
+    '    fl += vec3(1.0, 0.9, 0.75) * (smoothstep(0.34, 0.3, ds) * smoothstep(0.26, 0.3, ds) * 0.35 + exp(-ds * 9.0) * 0.5);',
+    '    c += fl * vis * 0.3;',
+    '  }',
     // grade: a little extra saturation and a soft lens vignette (high tier only, before tonemapping)
     '  float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));',
     '  c = max(mix(vec3(lum), c, 1.08), 0.0);',
@@ -283,6 +300,7 @@ function buildPostFX() {
     '  #include <colorspace_fragment>',
     '}'].join('\n'), {
       scene: { value: P.rt.texture }, strength: { value: BLOOM.strength },
+      sunUv: { value: new THREE.Vector2() }, flareK: { value: 0 }, aspect: { value: 1 },
       b0: { value: P.mips[0].texture }, b1: { value: P.mips[1].texture }, b2: { value: P.mips[2].texture }, b3: { value: P.mips[3].texture }, b4: { value: P.mips[4].texture },
     });
   P.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), P.bright);
@@ -315,6 +333,17 @@ function bloomSupported() {
   return _bloomOk;
 }
 // THE per-frame world render. Every scene draw goes through here so the bloom path can't be bypassed.
+const _flV = new THREE.Vector3();
+/* sun screen position for the composite's lens flare; fades out toward the frame edge and at night */
+function aimFlare(u) {
+  _flV.copy(sun.position).sub(sun.target.position).normalize();
+  const up = _flV.y;
+  _flV.multiplyScalar(20000).add(camera.position).project(camera);
+  const inFront = _flV.z < 1 && Math.abs(_flV.x) < 1.3 && Math.abs(_flV.y) < 1.3;
+  u.sunUv.value.set(_flV.x * 0.5 + 0.5, _flV.y * 0.5 + 0.5);
+  u.aspect.value = camera.aspect;
+  u.flareK.value = inFront && up > -0.02 && sun.intensity > 0.05 ? (1 - Math.min(1, Math.max(Math.abs(_flV.x), Math.abs(_flV.y)) / 1.3)) : 0;
+}
 function renderFrame() {
   if (gfxTier !== 'high' || !bloomSupported()) { renderer.render(scene, camera); return; }
   if (!postFX) buildPostFX();
@@ -323,6 +352,7 @@ function renderFrame() {
   renderer.render(scene, camera);
   const src = (P.rt.depthTexture && cloudVolSupported()) ? renderCloudVol(P) : P.rt.texture;
   P.composite.uniforms.scene.value = src;
+  aimFlare(P.composite.uniforms);
   P.bright.uniforms.src.value = src;
   postPass(P.bright, P.mips[0]);
   for (let i = 0; i < BLOOM.levels; i++) {

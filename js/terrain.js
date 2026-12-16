@@ -195,13 +195,18 @@ const TERRAIN_FRAG_COLOR = [
   // satellite-true greens: pull the vertex band toward a muted olive, vary hue in km-scale patches
   'float patchN = tfbm(vWPos.xz * 0.00045 + 7.1);',
   'vec3 vb = diffuseColor.rgb;',
-  'vb = mix(vec3(dot(vb, vec3(0.299, 0.587, 0.114))), vb, 0.55) * 0.62;',
+  'vb = mix(vec3(dot(vb, vec3(0.299, 0.587, 0.114))), vb, 0.45) * 0.6;',
   'vb *= mix(vec3(1.06, 1.0, 0.82), vec3(0.88, 1.0, 1.04), patchN);',
+  // 100–600 m land-use patchwork: dry meadows, lush hollows, bare dirt (breaks the "felt" look from altitude)
+  'float midN = tfbm(vWPos.xz * 0.0042 + 3.3), fieldN = tfbm(vWPos.xz * 0.011 + 9.7);',
+  'vb *= 0.78 + midN * 0.5;',
+  'vb = mix(vb, vec3(dot(vb, vec3(0.33))) * vec3(1.25, 1.08, 0.72), smoothstep(0.55, 0.75, fieldN) * 0.55);',
+  'vb = mix(vb, vb * vec3(0.95, 0.82, 0.62) + vec3(0.03, 0.02, 0.0), smoothstep(0.68, 0.82, midN) * 0.5);',
   'diffuseColor.rgb = vb;',
-  'vec3 baseCol = diffuseColor.rgb * (0.6 + det.r * 0.85);',
+  'vec3 baseCol = diffuseColor.rgb * (0.2 + det.r * 1.35);',
   'vec3 rockC = rockCol * (0.45 + rockL * 1.05);',
-  'vec3 sandC = sandCol * (0.7 + det.b * 0.6);',
-  'vec3 snowC = snowCol * (0.82 + det.a * 0.28);',
+  'vec3 sandC = sandCol * (0.45 + det.b * 0.95);',
+  'vec3 snowC = snowCol * 0.8 * (0.45 + det.a * 0.72);',
   // gullies hold water: lusher, darker; spurs dry out and pale
   'baseCol *= mix(vec3(1.0), curv > 0.0 ? vec3(0.78, 0.9, 0.74) : vec3(1.12, 1.08, 0.96), abs(curv) * 0.8);',
   // forest canopy: dark, crown-mottled
@@ -211,7 +216,7 @@ const TERRAIN_FRAG_COLOR = [
   'float crowns = 0.5;',
   '#endif',
   'float wForest = smoothstep(0.15, 0.6, vTerr.y + (macro - 0.5) * 0.3) * (1.0 - wRock) * (1.0 - wSand);',
-  'baseCol = mix(baseCol, canopyCol * (0.55 + crowns * 0.75), wForest * 0.85);',
+  'baseCol = mix(baseCol, canopyCol * 0.62 * (0.5 + crowns * 0.8), wForest * 0.9);',
   'diffuseColor.rgb = baseCol;',
   'diffuseColor.rgb = mix(diffuseColor.rgb, rockC, wRock);',
   'diffuseColor.rgb = mix(diffuseColor.rgb, sandC, wSand);',
@@ -277,6 +282,7 @@ function setTerrainTexDefine(mat) {
   if (on && !terrainU.tDetail.value) {
     const T = terrainTextures();
     terrainU.tDetail.value = T.detail; terrainU.tNorm1.value = T.norm1; terrainU.tNorm2.value = T.norm2; terrainU.tErode.value = T.erode;
+    loadTerrainPhotos(P => { terrainU.tDetail.value = P.detail; terrainU.tNorm1.value = P.norm1; terrainU.tNorm2.value = P.norm2; });
   }
   const had = !!(mat.defines && mat.defines.TERRAIN_TEX);
   mat.defines = on ? { TERRAIN_TEX: '' } : {};

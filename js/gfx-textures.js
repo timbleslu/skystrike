@@ -99,6 +99,23 @@ let _bakeCam = null;
    norm1 : RG grass normal.xy, BA sand normal.xy (0.5-biased)
    norm2 : RG rock normal.xy,  BA snow normal.xy */
 let TERRAIN_TEX = null;
+/* CC0 photo detail (Poly Haven, packed by scripts/tex/pack_terrain.py into the same channel
+   layout as the procedural bake). Loads async; the bake stands in until it arrives, and stays
+   if the fetch fails (file:// or offline). cb(set) receives { detail, norm1, norm2 }. */
+let _photoTex = null;
+function loadTerrainPhotos(cb) {
+  if (_photoTex) { if (_photoTex.detail) cb(_photoTex); return; }
+  _photoTex = {};
+  const L = new THREE.TextureLoader(), names = ['detail', 'norm1', 'norm2'];
+  let left = names.length;
+  names.forEach(n => L.load('assets/tex/terrain_' + n + '.webp', tex => {
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    tex.userData.shared = true;
+    _photoTex['_' + n] = tex;
+    if (--left === 0) { names.forEach(k => { _photoTex[k] = _photoTex['_' + k]; }); cb(_photoTex); }
+  }, undefined, () => { left = -1; }));
+}
 function terrainTextures() {
   if (TERRAIN_TEX) return TERRAIN_TEX;
   const S = 1024;

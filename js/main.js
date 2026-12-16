@@ -914,13 +914,14 @@ function animate() {
     else handleWaves(dt);
     maybeSpawnCrate(dt);
     updateCamera(dt);
+    updateRibbons(dt * ts);
     updatePlayerShadow();
     audio.setEngineJet(player.jet && player.jet.id, player.throttle, clamp(player.speed / player.stats.maxSpeed, 0, 1));
     const hudView = hudViewState();
     drawHUD(hudView); drawRadar(); updateDom(dt, hudView);
     drawWeatherOverlay(h2d, dt);
   } else if (state === 'dead') {
-    updateParticles(dt);
+    updateParticles(dt); updateRibbons(dt);
     camera.updateMatrixWorld();
   }
   renderFrame();

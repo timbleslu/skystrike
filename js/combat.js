@@ -1007,14 +1007,14 @@ function updatePlayer(dt) {
 
   player.stealth = player.stealthField > 0 || inCloud(pos);
 
-  // wingtip vortices while pulling hard
-  if ((player.highG || Math.abs(player.pitchRate) > tb * 0.8) && player.speed > 240) {
-    player.vaporT = (player.vaporT || 0) - dt;
-    if (player.vaporT <= 0) {
-      player.vaporT = 0.018;
-      const span = (player.group.userData.cfg && player.group.userData.cfg.wingspan) || 9;
-      for (let s = 1; s >= -1; s -= 2) spawnVapor(t4.copy(pos).addScaledVector(rgt, span * s), 0.34, 0.8);
-    }
+  // wingtip vortices while pulling hard: continuous ribbons (trails.js), strength eases in/out
+  const rb = playerRibbons();
+  {
+    const pull = (player.highG || Math.abs(player.pitchRate) > tb * 0.8) && player.speed > 240;
+    rb.tipK += ((pull ? 1 : 0) - rb.tipK) * Math.min(1, dt * 6);
+    const span = (player.group.userData.cfg && player.group.userData.cfg.wingspan) || 9;
+    ribbonEmit(rb.tipL, t4.copy(pos).addScaledVector(rgt, -span), rb.tipK);
+    ribbonEmit(rb.tipR, t4.copy(pos).addScaledVector(rgt, span), rb.tipK);
   }
 
   const engs = player.group.userData.engines;
@@ -1025,22 +1025,21 @@ function updatePlayer(dt) {
       const en = engs[i];
       // the glow is only the hot nozzle mouth; the faded flame cone carries the plume
       en.glow.scale.set(1, 1, (0.6 + glowS * 0.15) * (0.9 + Math.random() * 0.2));
-      en.glow.material.opacity = 0.22 + player.throttle * 0.28;
+      en.glow.material.opacity = 0.1 + player.throttle * 0.16;
       en.flame.scale.set(1, 1, baseFl * (0.82 + Math.random() * 0.36));
       en.flame.material.opacity = 0.32 + player.throttle * 0.45;
       en.flame.material.color.setHex(player.overdrive > 0 ? 0xff7a2a : player.jet.accent);
     }
   }
 
-  // contrails + wingtip vapor, kept sparse so level flight stays uncluttered
-  player._trailT -= dt;
-  if (player._trailT <= 0) {
-    if (player.overdrive > 0 || (player.throttle > 0.95 && player.speed > st.maxSpeed * 0.92)) {
-      const bk = fwdOf(player.group, t4).multiplyScalar(-1);
-      const op = player.overdrive > 0 ? 0.32 : 0.18;
-      for (let s = 1; s >= -1; s -= 2) spawnVapor(t5.copy(pos).addScaledVector(rgt, 3 * s).addScaledVector(bk, 10), op * 1.2, 1.1);
-    }
-    player._trailT = 0.014;
+  // contrails: at full burner, and always in the cold air up high (persistent contrail layer)
+  {
+    const hot = player.overdrive > 0 ? 1 : (player.throttle > 0.95 && player.speed > st.maxSpeed * 0.92) ? 0.55 : 0;
+    const high = clamp((pos.y - 3000) / 900, 0, 1) * 0.8;
+    rb.conK += (Math.max(hot, high) - rb.conK) * Math.min(1, dt * 3);
+    const bk = fwdOf(player.group, t4).multiplyScalar(-1);
+    ribbonEmit(rb.conL, t5.copy(pos).addScaledVector(rgt, -3).addScaledVector(bk, 10), rb.conK);
+    ribbonEmit(rb.conR, t5.copy(pos).addScaledVector(rgt, 3).addScaledVector(bk, 10), rb.conK);
   }
 
   // gun overheat: gunHeat/gunLocked aren't in createPlayer, hence the ?? defaults

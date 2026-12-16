@@ -23,7 +23,7 @@ import { extname, join } from 'path';
 
 const MIME = {
   '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-  '.png': 'image/png', '.woff2': 'font/woff2', '.json': 'application/json',
+  '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.json': 'application/json',
   '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream',
   '.wasm': 'application/wasm', '.svg': 'image/svg+xml',
 };
