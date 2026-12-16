@@ -962,7 +962,18 @@ function buildBoss() {
   return g;
 }
 
+/* Blender unit when loaded: the turret node traverses (not the whole vehicle), dish spins */
+function unitGLB(name, pitch) {
+  const g = unitModel(name);
+  if (!g) return null;
+  g.userData.unitGLB = true;
+  g.userData.turret = g.getObjectByName('turret') || null;
+  g.userData.dish = g.getObjectByName('dish') || null;
+  const b = g.getObjectByName('barrels'); if (b && pitch) b.rotation.x += pitch;
+  return g;
+}
 function buildGround() {
+  const u = unitGLB('sam_launcher'); if (u) return u;
   const g = new THREE.Group();
   const base = new THREE.Mesh(new THREE.CylinderGeometry(7, 10, 6, 8), new THREE.MeshStandardMaterial({ color: 0x4a4030, flatShading: true, roughness: 1 }));
   base.position.y = 3; g.add(base);
@@ -973,6 +984,7 @@ function buildGround() {
   return g;
 }
 function buildAAA() {
+  const u = unitGLB('aaa_gun', 0.5); if (u) return u;
   const g = new THREE.Group();
   const base = new THREE.Mesh(new THREE.CylinderGeometry(8, 11, 5, 8), new THREE.MeshStandardMaterial({ color: 0x3c4434, flatShading: true, roughness: 1 }));
   base.position.y = 2.5; g.add(base);
@@ -983,6 +995,7 @@ function buildAAA() {
   return g;
 }
 function buildRadar() {
+  const u = unitGLB('radar_site'); if (u) return u;
   const g = new THREE.Group();
   const base = new THREE.Mesh(new THREE.BoxGeometry(10, 8, 10), new THREE.MeshStandardMaterial({ color: 0x4a5258, flatShading: true, roughness: 1 }));
   base.position.y = 4; g.add(base);
@@ -993,6 +1006,7 @@ function buildRadar() {
   return g;
 }
 function buildTruck() {
+  const u = unitGLB('truck'); if (u) return u;
   const g = new THREE.Group();
   const bed = new THREE.Mesh(new THREE.BoxGeometry(5, 3.5, 11), new THREE.MeshStandardMaterial({ color: 0x5a4a30, flatShading: true, roughness: 1 }));
   bed.position.y = 2.6; g.add(bed);
@@ -1634,8 +1648,11 @@ function updateBomber(e, dt) {
 }
 function radarUp() { for (let i = 0; i < enemies.length; i++) { const e = enemies[i]; if (e.alive && e.type === 'ground' && e.gkind === 'radar') return true; } return false; }
 function updateGround(e, dt) {
-  if (e.group.userData.turret) {   // yaw-only traverse to face the player
-    const pp = player.group.position, gp = e.group.position; e.group.rotation.set(0, Math.atan2(pp.x - gp.x, pp.z - gp.z), 0);
+  const tur = e.group.userData.turret;
+  if (tur) {   // yaw-only traverse to face the player (Blender units turn the turret; box units the whole group)
+    const pp = player.group.position, gp = e.group.position, a = Math.atan2(pp.x - gp.x, pp.z - gp.z);
+    if (e.group.userData.unitGLB) tur.rotation.y = a + Math.PI - e.group.rotation.y;   // model forward is -Z
+    else e.group.rotation.set(0, a, 0);
   }
   const d = e.group.position.distanceTo(player.group.position);
   if (e.gkind === 'radar') {
@@ -1674,7 +1691,13 @@ function flakBurst(e) {
   // proximity burst near the player's predicted position
   const aim = t1.copy(player.group.position).addScaledVector(player.vel, rand(0.4, 0.9));
   aim.x += rand(-90, 90); aim.y += rand(-70, 70); aim.z += rand(-90, 90);
-  explode(aim, false);
+  if (flipReady('flak')) {   // dark airburst, not a full fireball
+    audio.explode(false);
+    spawnFlip('flak', aim, rand(90, 120), 0.6, null, null, 40);
+    const f = particleSprite(glowTex(), true, false, 0xffc070, 0.8);
+    f.position.copy(aim); f.scale.setScalar(40); scene.add(f);
+    particles.push({ mesh: f, life: 0.12, max: 0.12, type: 'flash', grow: 160 });
+  } else explode(aim, false);
   const d2 = aim.distanceToSquared(player.group.position);
   if (d2 < 120 * 120) damagePlayer(rand(5, 9) * (1 - Math.sqrt(d2) / 120), aim);
 }

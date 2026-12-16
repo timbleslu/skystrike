@@ -354,7 +354,17 @@ function updateLoot(dt) {
 }
 
 /* ---------------- particles ---------------- */
-const _xpV = new THREE.Vector3();   // explode()-only scratch: callers may pass the shared t1 as `pos` (flakBurst)
+const _xpV = new THREE.Vector3(), _xpW = new THREE.Vector3();   // explode()-only scratch: callers may pass the shared t1 as `pos` (flakBurst)
+/* one Blender flipbook sprite as a particle (fx-flip.js); bottom-pivot books sit on `pos` */
+function spawnFlip(name, pos, size, life, tint, vel, grow) {
+  const F = FLIPBOOKS[name];
+  const s = flipSprite(name, 1, F.bottom ? 0 : rand(0, TWO_PI));
+  if (tint != null) s.material.color.setHex(tint);
+  s.position.copy(pos); if (F.bottom) s.position.y += size * 0.5;
+  s.scale.setScalar(size); scene.add(s);
+  particles.push({ mesh: s, vel: vel || null, life, max: life, type: 'flip', flip: name, frames: F.frames, grow: grow || 0, rot: F.bottom ? 0 : rand(-0.3, 0.3) });
+  return s;
+}
 function explode(pos, big) {
   audio.explode(big);
   // white-hot core flash
@@ -403,10 +413,16 @@ function explode(pos, big) {
     particles.push({ mesh: m, vel, life: rand(1.5, 3.5), max: 3.5, type: 'debris', emberT: 0 });
   }
 
-  if (rich) for (let i = 0; i < (big ? 9 : 5); i++) spawnSmoke(pos, 0x20242a, big ? 2.6 : 1.5);
-  // ground strikes throw up a ring of dust hugging the deck
+  if (rich && flipReady('smoke')) {   // rendered smoke billows up out of the fireball
+    for (let i = 0; i < (big ? 2 : 1); i++)
+      spawnFlip('smoke', _xpV.copy(pos).add(_xpW.set(rand(-8, 8), rand(0, 10), rand(-8, 8))), (big ? 230 : 130) * rand(0.9, 1.1), rand(2.4, 3.0), 0x7c7f84, new THREE.Vector3(rand(-6, 6), rand(10, 20), rand(-6, 6)), big ? 30 : 16);
+  } else if (rich) for (let i = 0; i < (big ? 9 : 5); i++) spawnSmoke(pos, 0x20242a, big ? 2.6 : 1.5);
+  // ground strikes throw up a ring of dust hugging the deck; at sea, a water column
   const gh = Math.max(terrainH(pos.x, pos.z), -10);
-  if (rich && pos.y - gh < 30) {
+  const atSea = terrainH(pos.x, pos.z) < SEA_LEVEL_Y && pos.y - SEA_LEVEL_Y < 40;
+  if (rich && atSea && flipReady('splash')) {
+    spawnFlip('splash', _xpV.set(pos.x, SEA_LEVEL_Y, pos.z), big ? 240 : 140, 1.1, null, null, 0);
+  } else if (rich && pos.y - gh < 30) {
     for (let i = 0; i < (big ? 8 : 5); i++) {
       const a = rand(0, TWO_PI), r = rand(10, big ? 60 : 34);
       const d = particleSprite(cloudPuffTex(), false, true, 0x8a7a62, 0.55, rand(0, TWO_PI));
@@ -436,7 +452,7 @@ function updateParticles(dt) {
       setFlipFrame(p.mesh, p.flip, Math.min(p.frames - 1, ((1 - t) * p.frames) | 0));
       p.mesh.scale.addScalar(p.grow * dt);
       p.mesh.material.rotation += p.rot * dt;
-      p.vel.multiplyScalar(1 - 1.5 * dt);
+      if (p.vel) p.vel.multiplyScalar(1 - 1.5 * dt);
     }
     else if (p.type === 'fire') {
       p.mesh.scale.addScalar(p.grow * dt);

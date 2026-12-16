@@ -278,6 +278,8 @@ function allyBeacon(g, scale, x, y, z, opacity) {
 function allyGroundY(x, z) { return Math.max(terrainH(x, z), surfaceH(x, z), SEA_LEVEL_Y); }
 const ALLY_AIR_AGL = 520;
 function buildShip() {
+  const u = unitModel('ship_frigate', 1.2);
+  if (u) { allyBeacon(u, 22, 0, 52, 4, 0.9); return u; }
   const g = new THREE.Group();
   const hullM = new THREE.MeshStandardMaterial({ color: 0x5d6770, flatShading: true, roughness: 0.8 });
   const hull = new THREE.Mesh(new THREE.BoxGeometry(22, 12, 120), hullM); hull.position.y = 4; g.add(hull);
@@ -303,6 +305,13 @@ function friendlyMarker() {
   return m;
 }
 function buildOutpost() {
+  const u = unitModel('outpost', 2.6);
+  if (u) {   // keep a spinning radar on the compound (the outpost model has none)
+    const radar = buildRadar(); radar.position.set(-30, 0, -14); u.add(radar);
+    u.userData.dish = radar.userData.dish;
+    allyBeacon(u, 26, -28, 40, -10, 0.9);
+    return u;
+  }
   const g = new THREE.Group();
   const conc = new THREE.MeshStandardMaterial({ color: 0x6b7068, flatShading: true, roughness: 1 });
   const pad = new THREE.Mesh(new THREE.BoxGeometry(120, 2, 90), conc); pad.position.y = 1; g.add(pad);
@@ -320,6 +329,9 @@ function buildOutpost() {
   return g;
 }
 function buildFriendlyTruck() {
+  // own silhouettes (cab-over truck / armoured carrier), never the enemy truck's shared materials
+  const u = unitModel(Math.random() < 0.5 ? 'truck_friendly' : 'transport', 2.2);
+  if (u) { allyBeacon(u, 22, 0, 16, 0, 0.85); return u; }
   const g = buildTruck();
   g.children.forEach(c => { if (c.material && c.material.color) { c.material.color.setHex(0x4f6a3a); c.material.emissive = new THREE.Color(0x0c2a10); c.material.emissiveIntensity = 0.6; } });
   allyBeacon(g, 14, 0, 10, 0, 0.85);

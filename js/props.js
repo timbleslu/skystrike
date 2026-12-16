@@ -69,3 +69,35 @@ function propBuckets(list, keys, salt) {
   for (const o of list) { const k = keys[Math.floor(_gj(o, salt) * keys.length) % keys.length]; (m.get(k) || m.set(k, []).get(k)).push(o); }
   return [...m.entries()];
 }
+
+/* Ground/mission unit models (assets/models/units). Loaded at boot; the build* functions in
+   entities.js / missions.js use unitModel() and keep their box-model fallback while loading. */
+const UNIT_MODELS = {};
+const UNIT_NAMES = ['sam_launcher', 'aaa_gun', 'radar_site', 'truck', 'truck_friendly', 'transport', 'ship_frigate', 'ship_cargo', 'outpost'];
+function loadUnitModels() {
+  if (UNIT_MODELS._started) return;
+  UNIT_MODELS._started = true;
+  // missiles in flight: the Blender AAM (painted bands/markings) replaces the lathe missile once loaded
+  _loadMeshes('assets/models/ordnance.glb', nm => nm === 'aam_long', out => {
+    if (!out || !out.aam_long) return;
+    const enemyMat = out.aam_long.mat.clone(); enemyMat.color.setHex(0x8a8070); enemyMat.userData.shared = true;
+    UNIT_MODELS.aam = { geo: out.aam_long.geo, mat: out.aam_long.mat, enemyMat };
+  });
+  UNIT_NAMES.forEach(n => propLoader().load('assets/models/units/' + n + '.glb', gltf => {
+    const root = gltf.scene.getObjectByName(n + '_lod0');
+    if (!root) return;
+    root.traverse(o => { if (o.isMesh) { o.geometry.userData.shared = true; o.material.userData.shared = true; } });
+    root.position.set(0, 0, 0);
+    UNIT_MODELS[n] = root;
+  }, undefined, () => {}));
+}
+/* a fresh instance (shared geometry/materials) at arena scale, or null until loaded */
+function unitModel(n, scale) {
+  const src = UNIT_MODELS[n];
+  if (!src) return null;
+  const g = new THREE.Group(), m = src.clone(true);
+  m.scale.multiplyScalar(scale || PROP_WORLD_SCALE);
+  g.add(m);
+  markShadowCasters(g);
+  return g;
+}
