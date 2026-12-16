@@ -6,6 +6,19 @@
     "fx/heat_noise.webp": 7178,
     "fx/smoke_8x8.webp": 477678,
     "fx/splash_4x4.webp": 194312,
+    "jets/bomber.glb": 266188,
+    "jets/eft.glb": 279856,
+    "jets/f22.glb": 298272,
+    "jets/f35.glb": 269804,
+    "jets/f47.glb": 282936,
+    "jets/fa18.glb": 291516,
+    "jets/j20.glb": 301472,
+    "jets/j36.glb": 312624,
+    "jets/j50.glb": 290660,
+    "jets/rafale.glb": 270696,
+    "jets/std.glb": 260376,
+    "jets/su57.glb": 290208,
+    "jets/tejas.glb": 261908,
     "models/ordnance.glb": 23412,
     "models/rocks/rocks.glb": 320716,
     "models/town/airbase.glb": 60288,
@@ -430,6 +443,16 @@
         196
       ]
     },
+    "bomber": {
+      "added_bytes": -12872,
+      "file": "jets/bomber.glb",
+      "nodes": [
+        "B-omber"
+      ],
+      "tris": [
+        15776
+      ]
+    },
     "broadleaf_a": {
       "biomes": [
         "temperate",
@@ -625,6 +648,56 @@
         220
       ]
     },
+    "eft": {
+      "added_bytes": -28888,
+      "file": "jets/eft.glb",
+      "nodes": [
+        "E-ft"
+      ],
+      "tris": [
+        17080
+      ]
+    },
+    "f22": {
+      "added_bytes": -35772,
+      "file": "jets/f22.glb",
+      "nodes": [
+        "F-22"
+      ],
+      "tris": [
+        19028
+      ]
+    },
+    "f35": {
+      "added_bytes": -28188,
+      "file": "jets/f35.glb",
+      "nodes": [
+        "F-35"
+      ],
+      "tris": [
+        17052
+      ]
+    },
+    "f47": {
+      "added_bytes": -30180,
+      "file": "jets/f47.glb",
+      "nodes": [
+        "F-47"
+      ],
+      "tris": [
+        18684
+      ]
+    },
+    "fa18": {
+      "added_bytes": -32456,
+      "file": "jets/fa18.glb",
+      "nodes": [
+        "F-a18"
+      ],
+      "tris": [
+        19028
+      ]
+    },
     "flare_pod": {
       "empties": [],
       "file": "models/ordnance.glb",
@@ -634,6 +707,36 @@
       ],
       "tris": [
         124
+      ]
+    },
+    "j20": {
+      "added_bytes": -28420,
+      "file": "jets/j20.glb",
+      "nodes": [
+        "J-20"
+      ],
+      "tris": [
+        23448
+      ]
+    },
+    "j36": {
+      "added_bytes": -32908,
+      "file": "jets/j36.glb",
+      "nodes": [
+        "J-36"
+      ],
+      "tris": [
+        20436
+      ]
+    },
+    "j50": {
+      "added_bytes": -32392,
+      "file": "jets/j50.glb",
+      "nodes": [
+        "J-50"
+      ],
+      "tris": [
+        17880
       ]
     },
     "outpost": {
@@ -692,6 +795,16 @@
       "tris": [
         592,
         130
+      ]
+    },
+    "rafale": {
+      "added_bytes": -29820,
+      "file": "jets/rafale.glb",
+      "nodes": [
+        "R-afale"
+      ],
+      "tris": [
+        16288
       ]
     },
     "rock_0": {
@@ -848,6 +961,36 @@
         140,
         36,
         4
+      ]
+    },
+    "std": {
+      "added_bytes": -25268,
+      "file": "jets/std.glb",
+      "nodes": [
+        "S-td"
+      ],
+      "tris": [
+        15104
+      ]
+    },
+    "su57": {
+      "added_bytes": -32580,
+      "file": "jets/su57.glb",
+      "nodes": [
+        "S-u57"
+      ],
+      "tris": [
+        19664
+      ]
+    },
+    "tejas": {
+      "added_bytes": -27880,
+      "file": "jets/tejas.glb",
+      "nodes": [
+        "T-ejas"
+      ],
+      "tris": [
+        16140
       ]
     },
     "temperate_block": {
