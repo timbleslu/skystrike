@@ -8,7 +8,6 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import math
 import numpy as np
-import bpy
 import assetkit as k
 
 k.start("town")
@@ -76,15 +75,89 @@ def atlas(biome, seed):
             a[(x * 9 % 1 < 0.12) | (y * 4 % 1 < 0.04)] = 124
         if t == 11:
             a[(y < 0.15) | (y > 0.85)] = 141
-        tiles.append(
-            (a + stain + rng.normal(0, 1.9, a.shape))[:, :, None] * [0.995, 1, 1.01]
-        )
-    return k.material(
-        biome,
-        k.webp(
-            biome, np.vstack([np.hstack(tiles[i : i + 4]) for i in range(0, 16, 4)])
-        ),
-    )
+        # Window reveals, reflected sky, sill shadows, masonry and worn roof edges.
+        grit = k.noise(256, 256, 102, 102, rng)
+        mineral = k.noise(256, 256, 42, 47, rng)
+        weather = k.noise(256, 256, 9, 100, rng) * y**2
+        relief = np.zeros_like(y)
+        glass = np.zeros_like(y, dtype=bool)
+        steel = t in (5, 6, 7, 10, 11) or t == 3 and biome in ("arctic", "airbase")
+        if t in (0, 1, 2, 8, 9):
+            glass = mask & (a < 94)
+            if t == 1:
+                glass |= (abs(x - 0.5) < 0.08) & (y > 0.26) & (y < 0.52)
+            frame = (abs(u - 0.5) < 0.315) & (y > 0.205) & (y < 0.738)
+            sill = (abs(u - 0.5) < 0.34) & (y > 0.70) & (y < 0.76)
+            a[frame & ~mask] -= 19
+            a[(abs(u - 0.5) < 0.34) & (y > 0.76) & (y < 0.8)] -= 22
+            relief += frame * 0.85 - mask * 1.55 + sill * 1.2
+            if biome in ("alpine", "tropical", "arctic"):
+                groove = y * 21 % 1 < 0.115
+                a[groove & ~frame] -= 26
+                relief[~frame] += (y[~frame] * 21 % 1) * 0.66
+            if biome == "alpine":
+                timber = (abs(u - 0.5) > 0.45) | (y < 0.11)
+                a[timber] = 112 + 8 * mineral[timber]
+                relief[timber] += 1.1
+            if biome == "tropical":
+                shutter = (
+                    (abs(u - 0.5) > 0.32)
+                    & (abs(u - 0.5) < 0.45)
+                    & (y > 0.2)
+                    & (y < 0.73)
+                )
+                a[shutter] = 117 + 18 * np.sin(y[shutter] * 150)
+                relief[shutter] += 0.86
+        if t == 3 and not steel:
+            pitch = 18 if biome != "alpine" else 12
+            shingle = y * pitch % 1
+            col = (x * 18 + 0.5 * np.floor(y * pitch)) % 1
+            a = 182 + 13 * shingle + 10 * np.cos(math.tau * col)
+            seam = (shingle < 0.095) | (col < 0.065)
+            a[seam] -= 48
+            relief += shingle * 1.23 + 0.63 * np.cos(math.tau * col) - 0.54 * seam
+        if t == 5:
+            glass = a < 155
+        if t == 7:
+            glass = (
+                (abs(x - 0.5) < 0.345) & (y > 0.38) & (y < 0.48) & (x * 14 % 1 > 0.15)
+            )
+            a[glass] = 52
+            a[(abs(x - 0.5) < 0.37) & (y > 0.79) & (y < 0.82)] -= 33
+        if t == 4 and biome != "desert":
+            joints = (y * 20 % 1 < 0.08) | (
+                (x * 12 + 0.5 * np.floor(y * 20)) % 1 < 0.05
+            )
+            a[joints] -= 15
+            relief[joints] -= 0.32
+        if t == 12:
+            # Glazed rooftop strips with perimeter flashing.
+            glass = (
+                (x > 0.055)
+                & (x < 0.945)
+                & (y > 0.13)
+                & (y < 0.87)
+                & (x * 9 % 1 > 0.085)
+            )
+            a[glass] = 89
+        grain = 0.076 if steel else 0.145
+        relief += grain * (grit + 0.8 * mineral) + 0.012 * (a - 177)
+        rough = (143 if steel else 203) + 13 * mineral + 11 * grit + 11 * weather
+        metal = np.full_like(y, 94 if steel else 0)
+        ao = 246 + np.minimum(0, relief * 25) + 3 * mineral
+        color = (a + stain + 4.7 * grit + 4.5 * mineral + weather * 7)[:, :, None] * [
+            0.995,
+            1,
+            1.01,
+        ]
+        if glass.any():
+            sky = 42 + 63 * y + 18 * np.sin(8 * x + 3 * y) + 12 * np.sin(x * 38 + y * 7)
+            color[glass] = sky[glass, None] * [0.68, 0.88, 1.05]
+            rough[glass] = 42
+            metal[glass] = 85
+            relief[glass] = -1.4
+        tiles.append(k.surface_tile(color, relief, rough, metal, ao))
+    return k.surface_atlas(biome, tiles)
 
 
 def roof(m, w, d, z, h, eave):
@@ -134,7 +207,7 @@ def house(b, typ, w, d, floors):
             w,
             d,
             level,
-            lambda i: (
+            lambda i, f=f: (
                 (7 if i % 2 else 10)
                 if industrial
                 else (2 if not i % 2 and d >= 14 else 1 if i == 3 and f == 0 else 0)
@@ -170,6 +243,40 @@ def house(b, typ, w, d, floors):
                     m.box(
                         s * w / 2, d * (j - 2) * 0.24, z - level, 0.45, 0.43, level, 11
                     )
+    if industrial:
+        if b != "desert":
+            for sign in (-1, 1):
+                # Follow the roof slope exactly and offset above the tiles.
+                m.face(
+                    [
+                        (sign * w * u, v * d, z + h * (1 - 2 * u) + 0.065)
+                        for u, v in (
+                            (0.32, -0.42),
+                            (0.32, 0.42),
+                            (0.19, 0.42),
+                            (0.19, -0.42),
+                        )
+                    ],
+                    12,
+                )
+        m.box(0, d / 2 + 0.25, z - 0.63, w * 0.84, 0.65, 0.22, 6)
+        if b != "arctic":
+            m.box(-w * 0.41, d / 2 + 0.45, z - level, 1.25, 0.84, 2.12, 6)
+            m.box(w * 0.41, d / 2 + 0.45, z - level, 1.25, 0.84, 2.12, 6)
+    else:
+        floor = 1.57 if b == "arctic" else 0.32
+        m.box(0, d / 2 + 0.5, floor + level * 0.79, 2.54, 1.15, 0.15, 6)
+        for sign in (-1, 1):
+            m.box(sign * 1.05, d / 2 + 0.89, floor, 0.12, 0.12, level * 0.79, 11)
+        if b == "arctic":
+            for j in range(4):
+                m.box(
+                    0, d / 2 + 0.35 + j * 0.46, 0, 2.56, 0.51, floor * (4 - j) / 4, 11
+                )
+        elif b != "tropical":
+            m.box(0, d / 2 + 0.49, 0, 2.52, 1.09, 0.34, 11)
+        if b not in ("tropical", "desert", "arctic"):
+            m.box(w * 0.23, -d * 0.24, z + h + 0.42, 1.12, 0.98, 0.18, 6)
     return m
 
 
@@ -225,6 +332,21 @@ def airbase():
         (23.3, 0.17, 5, 6, 0.1),
     ]:
         m.rod((0, 0, z), (0, 0, z + h), r, t, 10, e)
+    for a in np.linspace(0, math.tau, 10, endpoint=False):
+        x, y = 5.52 * math.cos(a), 5.52 * math.sin(a)
+        m.rod((x, y, 19.6), (x, y, 20.53), 0.066, 6, 4)
+        m.rod(
+            (x, y, 20.5),
+            (
+                5.52 * math.cos(a + 0.2 * math.pi),
+                5.52 * math.sin(a + 0.2 * math.pi),
+                20.5,
+            ),
+            0.049,
+            6,
+            4,
+        )
+    m.box(0, 0, 23.3, 4, 3, 1.05, 10)
     yield "control_tower", m
     m = k.Mesh()
     m.rod((0, 0, 0), (0, 0, 10), 8, 11, 32, cap=4)
@@ -273,7 +395,7 @@ for seed, b in enumerate(
     obs = [mesh.build(b + "_" + typ, mat) for typ, mesh in kit.items()]
     file = "models/town/" + b + ".glb"
     counts = k.export(
-        file, obs, {ob.name: 600 if b == "airbase" else 300 for ob in obs}, 200000
+        file, obs, {ob.name: 600 if b == "airbase" else 300 for ob in obs}, 820000
     )
     for ob in obs:
         k.preview(ob.name, [ob])

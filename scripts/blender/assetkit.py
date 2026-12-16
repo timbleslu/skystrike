@@ -365,3 +365,30 @@ def preview(name, objects):
         out / (name + ".png"),
     )
     bpy.data.objects.remove(cube, do_unlink=True)
+
+
+def surface_atlas(name, tiles):
+    """Pack matching color, tangent-space relief and ORM tiles without edge bleed."""
+
+    def pack_channel(index):
+        rows = [
+            np.hstack([t[index] for t in tiles[i : i + 4]]) for i in range(0, 16, 4)
+        ]
+        return np.vstack(rows)
+
+    assert len(tiles) == 16
+    return material(
+        name,
+        webp(name, pack_channel(0)),
+        n=webp(name + "_n", pack_channel(1)),
+        orm=webp(name + "_orm", pack_channel(2)),
+    )
+
+
+def surface_tile(color, height, rough, metal, ao):
+    # Texture borders are inset by rect(), so take derivatives inside each tile.
+    return (
+        color,
+        normal(height),
+        np.stack(np.broadcast_arrays(ao, rough, metal), axis=2),
+    )

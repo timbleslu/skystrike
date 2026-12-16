@@ -66,13 +66,70 @@ def paint():
             r = np.hypot(x - 0.5, y - 0.5)
             a[r < 0.36] += 48
             a[r < 0.19] += 32
-        tiles.append(a[:, :, None] + rgb)
-    return k.material(
-        "field",
-        k.webp(
-            "field", np.vstack([np.hstack(tiles[i : i + 4]) for i in range(0, 16, 4)])
-        ),
-    )
+        # Recesses, rain marks, material response and exposed metal on worn seams.
+        fine = k.noise(256, 256, 130, 130, rng)
+        pit = k.noise(256, 256, 53, 51, rng)
+        streak = k.noise(256, 256, 7, 102, rng)
+        edge = np.minimum.reduce([x, y, 1 - x, 1 - y])
+        relief = 0.10 * fine + 0.12 * pit + 0.017 * a
+        color = (a + 4 * fine + 3 * pit + 6 * streak * y**2)[:, :, None] + rgb
+        rough = 155 + 12 * fine + 16 * pit + 12 * streak
+        metal = np.full_like(x, 62)
+        if i in (0, 1, 4, 5, 6, 9):
+            gap = (abs(x - 0.5) < 0.008) | (abs(y - 0.77) < 0.009) | (edge < 0.032)
+            bolt = (x * 9 % 1 - 0.5) ** 2 + (y * 4 % 1 - 0.5) ** 2 < 0.007
+            scrape = (edge < 0.046) & (pit + 0.32 * fine > 0.48)
+            color[gap] *= 0.58
+            color[bolt] += 35
+            color[scrape] = [181, 175, 163]
+            relief += 1.08 * bolt - 0.88 * gap
+            metal[scrape | bolt] = 197
+            rough[scrape | bolt] = 94
+            if i == 5:
+                color[y > 0.86] *= [0.76, 0.63, 0.6]
+                color[(y > 0.79) & (y < 0.84)] *= 0.41
+        if i == 3:
+            glass = (x * 3 % 1 > 0.071) & (y > 0.102) & (y < 0.856) & (x < 0.97)
+            reflection = 35 + 73 * (1 - y) + 16 * np.sin(9 * x + 11 * y) + 6 * pit
+            reflection += 38 * ((x + 0.24 * y) % 1 < 0.105)
+            color[glass] = reflection[glass, None] * [0.55, 0.83, 1.12]
+            relief[glass] = -1
+            rough[glass] = 39
+            metal[glass] = 105
+        if i in (10, 11, 12):
+            relief += 1.24 * np.sin(x * math.tau * 17)
+            patch = (x > 0.065) & (x < 0.26) & (y > 0.12) & (y < 0.23)
+            color[patch] = [214, 212, 191]
+            color[patch & (x * 53 % 1 < 0.46) & (y < 0.18)] *= 0.37
+            color[(y > 0.895) | (y < 0.1)] *= 0.68
+        if i in (2, 15):
+            metal[:] = 3
+            rough += 49
+            if i == 2:
+                teeth = (x + 0.39 * abs(y - 0.5)) % 1 < 0.48
+                relief += 1.28 * teeth
+                color[~teeth] *= 0.59
+            else:
+                rim = (r > 0.27) & (r < 0.33)
+                color[rim] = [138, 140, 130]
+                metal[rim] = 125
+                relief += np.sin(83 * r) * 0.44
+        if i == 8:
+            relief += 1.45 * np.cos(13 * math.tau * y)
+            metal[:] = 122
+        if i in (13, 7):
+            rough += 48
+            metal[:] = 0
+            folds = np.cos(x * 32 + np.sin(y * 7) + pit * 0.19)
+            relief += 1.05 * folds
+            color += folds[:, :, None] * 12
+        if i == 14:
+            rough[:] = 55
+            color[edge < 0.11] *= 0.4
+            relief += 0.25 * np.sin(125 * x)
+        ao = 245 + np.minimum(0, relief * 32) + fine * 3
+        tiles.append(k.surface_tile(color, relief, rough, metal, ao))
+    return k.surface_atlas("field", tiles)
 
 
 mat = paint()
@@ -84,7 +141,7 @@ def land(name, low, parts, markers):
     aaa = name == "aaa_gun"
     escort = name == "transport"
     friend = name == "truck_friendly"
-    length, w, h = spec[name]
+    length, w, _ = spec[name]
     tile = 4 if friend else 0
     m.box(0, 0, 0.62, w * 0.86, length, 0.51, 1)
     for side in (-1, 1):
@@ -100,6 +157,17 @@ def land(name, low, parts, markers):
             m.box(side * w * 0.445, 0, 1.22, w * 0.11, length * 0.97, 0.12, tile)
             m.box(side * w * 0.44, 0, 0.76, 0.22, 1.1, 0.41, 8)
             m.box(side * w * 0.31, length * 0.5, 0.91, 0.36, 0.06, 0.21, 14)
+    if not low:
+        for s in (-1, 1):
+            # Wheel arches and bumper guards break up the slab sides.
+            for axle in (
+                [-0.36, -0.15, 0.16, 0.36] if escort or sam else [-0.36, -0.12, 0.31]
+            ):
+                m.box(s * (w / 2 - 0.24), axle * length, 1.23, 0.55, 1.44, 0.12, 1)
+                m.box(
+                    s * (w / 2 - 0.24), axle * length - 0.69, 0.47, 0.46, 0.08, 0.78, 2
+                )
+            m.box(s * w * 0.365, length / 2, 0.64, 0.15, 0.17, 0.59, 1)
     if aaa or sam:
         m.box(0, 0, 1.12, w * 0.89, length * 0.93, 0.76, tile, top=0.83)
         m.rod((0, 0, 1.88), (0, 0, 2.11), 1.16, 1, 8)
@@ -157,7 +225,15 @@ def land(name, low, parts, markers):
         if not friend:
             m.box(0, -4 + d / 2, 2.33, 2.42, d, 0.67, 13, 13, 0.75)
         if not low:
+            m.box(0, y + 0.68, 2.93, 2.33, 0.65, 0.085, 1)
+            m.box(0, 4, 0.71, 2.44, 0.17, 0.2, 1)
             for s in (-1, 1):
+                m.box(s * 0.98, 4, 1.43, 0.35, 0.09, 0.26, 14)
+                m.box(s * 0.93, -4.02, 0.99, 0.3, 0.08, 0.24, 10)
+                m.box(s * 1.18, y - 0.04, 1.12, 0.09, 1.42, 0.79, tile)
+                m.box(s * 1.215, y - 0.45, 1.76, 0.07, 0.31, 0.065, 1)
+                m.box(s * 1.13, y, 0.75, 0.33, 1.03, 0.1, 8)
+                m.rod((s * 0.91, y - 0.94, 1.05), (s * 0.91, y - 0.94, 3.04), 0.105, 1)
                 m.box(s * 1.22, y + 0.6, 2.29, 0.09, 0.36, 0.33, 1)
                 for j in range(6):
                     m.box(
@@ -229,6 +305,22 @@ def ship(name, m, low, markers):
     m.box(0, y, deck + 10, w * 1.61, 11, 2.6, 3, 9, 1.07)
     m.box(0, y, deck + 12.6, w * 1.79, 12, 0.8, 4)
     m.rod((0, y, deck + 13), (0, y, 30 if cargo else 35), 0.78, 1, 8, 0.3)
+    if not low:
+        for sign in (-1, 1):
+            for j in range(9):
+                m.box(
+                    sign * w * 0.98, d * (j * 0.161 - 0.79), deck, 0.16, 0.18, 1.52, 6
+                )
+            m.box(sign * w * 0.98, -d * 0.15, deck + 1.48, 0.13, d * 1.31, 0.12, 4)
+            m.box(sign * w * 0.78, y, deck + 8.9, 1.75, 14, 0.61, 4)
+            m.box(sign * w * 0.67, y - 3, deck + 5, 2.82, 7, 2.1, 10, 10, 0.68)
+            m.box(sign * w * 0.58, y, deck + 13.4, 1.35, 1.7, 1.36, 9)
+            for j in range(5):
+                m.box(
+                    sign * w * 0.705, y - 5 + j * 2.47, deck + 6.6, 0.43, 1.76, 0.99, 3
+                )
+        m.rod((0, d * 0.84, deck), (0, d * 0.84, deck + 6), 0.22, 1, 6)
+        m.box(0, d * 0.84, deck + 4, 3.1, 0.22, 0.17, 9)
     if cargo:
         for j in range(7):
             for q in range(4):
@@ -242,6 +334,17 @@ def ship(name, m, low, markers):
                     10 + (j * 7 + q) % 3,
                 )
         if not low:
+            for j in range(7):
+                for q in range(4):
+                    m.box(
+                        (q - 1.5) * 4.45,
+                        j * 13.25 - 37,
+                        deck + 2.42,
+                        4.29,
+                        12.98,
+                        0.13,
+                        1,
+                    )
             for j in (-22, 17, 43):
                 for s in (-1, 1):
                     m.box(s * 9.55, j, deck, 0.89, 1.2, 13, 12)
@@ -282,6 +385,14 @@ def outpost(m, low):
                 m.box(j * 2.6 - 18, -19.35, 1.61, 2.49, 1.41, 0.54, 7, 7, 0.83)
             for j in range(6):
                 m.box((4.6 + j * 2.6) * s, 19.35, 1.61, 2.49, 1.41, 0.54, 7, 7, 0.83)
+    if not low:
+        for s in (-1, 1):
+            for j in range(4):
+                m.box(s * (5 + j * 2.6), -6, 5.21, 0.18, 13, 0.11, 1)
+            for j in (-1, 1):
+                m.box(9 * s + 2.9 * j, 0.61, 1.47, 1.85, 0.12, 1.19, 3)
+            m.box(9 * s, 1.24, 3.31, 4, 1.63, 0.19, 9)
+            m.box(9 * s, -6, 5.55, 1.7, 2.1, 0.45, 8)
     m.box(0, -19.35, 0, 40, 1.3, 1.62, 7)
     m.box(10, 9, 0, 9, 6, 2.7, 0, 0, 0.72)
     m.rod((-9, 8, 0), (-9, 8, 12), 0.72, 1, 6, 0.11)
@@ -342,7 +453,7 @@ for name, size in spec.items():
                 limits[ob.name] = sum(len(f.vertices) - 2 for f in ob.data.polygons)
         assert sum(limits.get(ob.name, 0) for ob in level) <= budget, (name, limits)
     file = "models/units/" + name + ".glb"
-    counts = k.export(file, objects, limits, 300000)
+    counts = k.export(file, objects, limits, 750000)
     k.info["models"][name] = dict(
         file=file,
         lods=[level[0].name for level in lods],
