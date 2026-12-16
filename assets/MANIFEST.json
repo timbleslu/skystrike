@@ -1,0 +1,1220 @@
+{
+  "files": {
+    "fx/explosion_8x8.webp": 663036,
+    "fx/fire_4x4.webp": 220646,
+    "fx/flak_4x4.webp": 134818,
+    "fx/heat_noise.webp": 7178,
+    "fx/smoke_8x8.webp": 477678,
+    "fx/splash_4x4.webp": 194312,
+    "jets/bomber.glb": 266188,
+    "jets/eft.glb": 279856,
+    "jets/f22.glb": 298272,
+    "jets/f35.glb": 269804,
+    "jets/f47.glb": 282936,
+    "jets/fa18.glb": 291516,
+    "jets/j20.glb": 301472,
+    "jets/j36.glb": 312624,
+    "jets/j50.glb": 290660,
+    "jets/rafale.glb": 270696,
+    "jets/std.glb": 260376,
+    "jets/su57.glb": 290208,
+    "jets/tejas.glb": 261908,
+    "models/ordnance.glb": 23412,
+    "models/rocks/rocks.glb": 320716,
+    "models/town/airbase.glb": 60288,
+    "models/town/alpine.glb": 61096,
+    "models/town/arctic.glb": 59724,
+    "models/town/desert.glb": 62608,
+    "models/town/temperate.glb": 60316,
+    "models/town/tropical.glb": 62664,
+    "models/units/aaa_gun.glb": 43124,
+    "models/units/outpost.glb": 37228,
+    "models/units/radar_site.glb": 38560,
+    "models/units/sam_launcher.glb": 46612,
+    "models/units/ship_cargo.glb": 34812,
+    "models/units/ship_frigate.glb": 36156,
+    "models/units/transport.glb": 38444,
+    "models/units/truck.glb": 36704,
+    "models/units/truck_friendly.glb": 36148,
+    "models/veg/broadleaf_a.glb": 411532,
+    "models/veg/broadleaf_b.glb": 411384,
+    "models/veg/bush_a.glb": 263628,
+    "models/veg/conifer_a.glb": 409468,
+    "models/veg/conifer_b.glb": 409320,
+    "models/veg/impostors.webp": 298134,
+    "models/veg/impostors_2.webp": 159168,
+    "models/veg/palm_a.glb": 267220,
+    "models/veg/shrub_desert_a.glb": 263468,
+    "models/veg/veg_atlas.webp": 65118,
+    "models/veg/veg_atlas_n.webp": 31516
+  },
+  "fx": {
+    "explosion": {
+      "cols": 8,
+      "file": "fx/explosion_8x8.webp",
+      "fps": 30,
+      "frames": 64,
+      "loop": false,
+      "pivot": "center",
+      "premultiplied": true,
+      "rows": 8
+    },
+    "fire": {
+      "cols": 4,
+      "file": "fx/fire_4x4.webp",
+      "fps": 30,
+      "frames": 16,
+      "loop": true,
+      "pivot": "bottom",
+      "premultiplied": false,
+      "rows": 4
+    },
+    "flak": {
+      "cols": 4,
+      "file": "fx/flak_4x4.webp",
+      "fps": 30,
+      "frames": 16,
+      "loop": false,
+      "pivot": "center",
+      "premultiplied": false,
+      "rows": 4
+    },
+    "heat_noise": {
+      "cols": 1,
+      "file": "fx/heat_noise.webp",
+      "fps": 0,
+      "frames": 1,
+      "loop": false,
+      "pivot": "center",
+      "premultiplied": false,
+      "rows": 1
+    },
+    "smoke": {
+      "cols": 8,
+      "file": "fx/smoke_8x8.webp",
+      "fps": 30,
+      "frames": 64,
+      "loop": false,
+      "pivot": "center",
+      "premultiplied": false,
+      "rows": 8
+    },
+    "splash": {
+      "cols": 4,
+      "file": "fx/splash_4x4.webp",
+      "fps": 30,
+      "frames": 16,
+      "loop": false,
+      "pivot": "bottom",
+      "premultiplied": false,
+      "rows": 4
+    }
+  },
+  "impostors": {
+    "cell": 256,
+    "columns_deg": [
+      0,
+      45,
+      90,
+      135,
+      180,
+      225,
+      270,
+      315
+    ],
+    "file": "models/veg/impostors.webp",
+    "pages": {
+      "broadleaf_a": "models/veg/impostors.webp",
+      "broadleaf_b": "models/veg/impostors.webp",
+      "bush_a": "models/veg/impostors_2.webp",
+      "conifer_a": "models/veg/impostors.webp",
+      "conifer_b": "models/veg/impostors.webp",
+      "palm_a": "models/veg/impostors_2.webp",
+      "shrub_desert_a": "models/veg/impostors_2.webp"
+    },
+    "rows": {
+      "broadleaf_a": 2,
+      "broadleaf_b": 3,
+      "bush_a": 2,
+      "conifer_a": 0,
+      "conifer_b": 1,
+      "palm_a": 0,
+      "shrub_desert_a": 1
+    },
+    "views": 8
+  },
+  "models": {
+    "aaa_gun": {
+      "empties": [
+        "muzzle"
+      ],
+      "file": "models/units/aaa_gun.glb",
+      "lods": [
+        "aaa_gun_lod0",
+        "aaa_gun_lod1"
+      ],
+      "nodes": [
+        "turret",
+        "barrels",
+        "turret_lod1",
+        "barrels_lod1"
+      ],
+      "size_m": [
+        7,
+        3.5,
+        3.5
+      ],
+      "tris": [
+        900,
+        260
+      ]
+    },
+    "aam_long": {
+      "empties": [
+        "exhaust"
+      ],
+      "file": "models/ordnance.glb",
+      "length_m": 4,
+      "nodes": [
+        "aam_long"
+      ],
+      "tris": [
+        236
+      ]
+    },
+    "aam_short": {
+      "empties": [
+        "exhaust"
+      ],
+      "file": "models/ordnance.glb",
+      "length_m": 3,
+      "nodes": [
+        "aam_short"
+      ],
+      "tris": [
+        236
+      ]
+    },
+    "agm": {
+      "empties": [
+        "exhaust"
+      ],
+      "file": "models/ordnance.glb",
+      "length_m": 3.6,
+      "nodes": [
+        "agm"
+      ],
+      "tris": [
+        236
+      ]
+    },
+    "airbase_control_tower": {
+      "file": "models/town/airbase.glb",
+      "nodes": [
+        "airbase_control_tower"
+      ],
+      "size_m": [
+        11.655,
+        11.655,
+        28.3
+      ],
+      "tris": [
+        252
+      ]
+    },
+    "airbase_fuel_tank": {
+      "file": "models/town/airbase.glb",
+      "nodes": [
+        "airbase_fuel_tank"
+      ],
+      "size_m": [
+        16.28,
+        16.28,
+        10.8
+      ],
+      "tris": [
+        492
+      ]
+    },
+    "airbase_radar_dome": {
+      "file": "models/town/airbase.glb",
+      "nodes": [
+        "airbase_radar_dome"
+      ],
+      "size_m": [
+        11.939,
+        11.939,
+        15.999
+      ],
+      "tris": [
+        500
+      ]
+    },
+    "airbase_shelter": {
+      "file": "models/town/airbase.glb",
+      "nodes": [
+        "airbase_shelter"
+      ],
+      "size_m": [
+        36.2,
+        30.0,
+        11.0
+      ],
+      "tris": [
+        100
+      ]
+    },
+    "alpine_block": {
+      "file": "models/town/alpine.glb",
+      "nodes": [
+        "alpine_block"
+      ],
+      "size_m": [
+        19.52,
+        15.28,
+        19.46
+      ],
+      "tris": [
+        162
+      ]
+    },
+    "alpine_hangar": {
+      "file": "models/town/alpine.glb",
+      "nodes": [
+        "alpine_hangar"
+      ],
+      "size_m": [
+        35.12,
+        27.28,
+        11.3
+      ],
+      "tris": [
+        198
+      ]
+    },
+    "alpine_long_house": {
+      "file": "models/town/alpine.glb",
+      "nodes": [
+        "alpine_long_house"
+      ],
+      "size_m": [
+        20.12,
+        10.28,
+        9.71
+      ],
+      "tris": [
+        90
+      ]
+    },
+    "alpine_small_house": {
+      "file": "models/town/alpine.glb",
+      "nodes": [
+        "alpine_small_house"
+      ],
+      "size_m": [
+        11.12,
+        9.28,
+        9.08
+      ],
+      "tris": [
+        90
+      ]
+    },
+    "alpine_tower": {
+      "file": "models/town/alpine.glb",
+      "nodes": [
+        "alpine_tower"
+      ],
+      "size_m": [
+        7.0,
+        7.0,
+        26.0
+      ],
+      "tris": [
+        64
+      ]
+    },
+    "alpine_warehouse": {
+      "file": "models/town/alpine.glb",
+      "nodes": [
+        "alpine_warehouse"
+      ],
+      "size_m": [
+        28.12,
+        17.28,
+        7.8
+      ],
+      "tris": [
+        198
+      ]
+    },
+    "arctic_block": {
+      "file": "models/town/arctic.glb",
+      "nodes": [
+        "arctic_block"
+      ],
+      "size_m": [
+        19.12,
+        15.28,
+        19.17
+      ],
+      "tris": [
+        210
+      ]
+    },
+    "arctic_hangar": {
+      "file": "models/town/arctic.glb",
+      "nodes": [
+        "arctic_hangar"
+      ],
+      "size_m": [
+        35.12,
+        27.28,
+        12.55
+      ],
+      "tris": [
+        270
+      ]
+    },
+    "arctic_long_house": {
+      "file": "models/town/arctic.glb",
+      "nodes": [
+        "arctic_long_house"
+      ],
+      "size_m": [
+        20.12,
+        10.28,
+        9.97
+      ],
+      "tris": [
+        162
+      ]
+    },
+    "arctic_small_house": {
+      "file": "models/town/arctic.glb",
+      "nodes": [
+        "arctic_small_house"
+      ],
+      "size_m": [
+        11.12,
+        9.28,
+        9.45
+      ],
+      "tris": [
+        162
+      ]
+    },
+    "arctic_tower": {
+      "file": "models/town/arctic.glb",
+      "nodes": [
+        "arctic_tower"
+      ],
+      "size_m": [
+        7.727,
+        7.727,
+        17.8
+      ],
+      "tris": [
+        228
+      ]
+    },
+    "arctic_warehouse": {
+      "file": "models/town/arctic.glb",
+      "nodes": [
+        "arctic_warehouse"
+      ],
+      "size_m": [
+        28.12,
+        17.28,
+        9.05
+      ],
+      "tris": [
+        270
+      ]
+    },
+    "bomb": {
+      "empties": [],
+      "file": "models/ordnance.glb",
+      "length_m": 2.6,
+      "nodes": [
+        "bomb"
+      ],
+      "tris": [
+        196
+      ]
+    },
+    "bomber": {
+      "added_bytes": -12872,
+      "file": "jets/bomber.glb",
+      "nodes": [
+        "B-omber"
+      ],
+      "tris": [
+        15776
+      ]
+    },
+    "broadleaf_a": {
+      "biomes": [
+        "temperate",
+        "tropical"
+      ],
+      "file": "models/veg/broadleaf_a.glb",
+      "height_m": 17,
+      "impostor_width_m": 20.075,
+      "lods": [
+        "broadleaf_a_lod0",
+        "broadleaf_a_lod1",
+        "broadleaf_a_lod2"
+      ],
+      "tris": [
+        620,
+        140,
+        4
+      ]
+    },
+    "broadleaf_b": {
+      "biomes": [
+        "temperate",
+        "tropical"
+      ],
+      "file": "models/veg/broadleaf_b.glb",
+      "height_m": 13,
+      "impostor_width_m": 18.25,
+      "lods": [
+        "broadleaf_b_lod0",
+        "broadleaf_b_lod1",
+        "broadleaf_b_lod2"
+      ],
+      "tris": [
+        620,
+        140,
+        4
+      ]
+    },
+    "bush_a": {
+      "biomes": [
+        "temperate",
+        "alpine",
+        "desert",
+        "tropical",
+        "coast"
+      ],
+      "file": "models/veg/bush_a.glb",
+      "height_m": 1.6,
+      "impostor_width_m": 2.915,
+      "lods": [
+        "bush_a_lod0",
+        "bush_a_lod1",
+        "bush_a_lod2"
+      ],
+      "tris": [
+        130,
+        36,
+        4
+      ]
+    },
+    "conifer_a": {
+      "biomes": [
+        "temperate",
+        "alpine",
+        "arctic"
+      ],
+      "file": "models/veg/conifer_a.glb",
+      "height_m": 22,
+      "impostor_width_m": 22.88,
+      "lods": [
+        "conifer_a_lod0",
+        "conifer_a_lod1",
+        "conifer_a_lod2"
+      ],
+      "tris": [
+        504,
+        84,
+        4
+      ]
+    },
+    "conifer_b": {
+      "biomes": [
+        "temperate",
+        "alpine",
+        "arctic"
+      ],
+      "file": "models/veg/conifer_b.glb",
+      "height_m": 16,
+      "impostor_width_m": 16.64,
+      "lods": [
+        "conifer_b_lod0",
+        "conifer_b_lod1",
+        "conifer_b_lod2"
+      ],
+      "tris": [
+        504,
+        84,
+        4
+      ]
+    },
+    "desert_block": {
+      "file": "models/town/desert.glb",
+      "nodes": [
+        "desert_block"
+      ],
+      "size_m": [
+        18.3,
+        14.3,
+        12.07
+      ],
+      "tris": [
+        180
+      ]
+    },
+    "desert_hangar": {
+      "file": "models/town/desert.glb",
+      "nodes": [
+        "desert_hangar"
+      ],
+      "size_m": [
+        34.3,
+        26.3,
+        9.17
+      ],
+      "tris": [
+        132
+      ]
+    },
+    "desert_long_house": {
+      "file": "models/town/desert.glb",
+      "nodes": [
+        "desert_long_house"
+      ],
+      "size_m": [
+        19.3,
+        9.3,
+        5.47
+      ],
+      "tris": [
+        132
+      ]
+    },
+    "desert_small_house": {
+      "file": "models/town/desert.glb",
+      "nodes": [
+        "desert_small_house"
+      ],
+      "size_m": [
+        10.3,
+        8.3,
+        5.47
+      ],
+      "tris": [
+        132
+      ]
+    },
+    "desert_tower": {
+      "file": "models/town/desert.glb",
+      "nodes": [
+        "desert_tower"
+      ],
+      "size_m": [
+        5.796,
+        5.796,
+        20.0
+      ],
+      "tris": [
+        176
+      ]
+    },
+    "desert_warehouse": {
+      "file": "models/town/desert.glb",
+      "nodes": [
+        "desert_warehouse"
+      ],
+      "size_m": [
+        27.3,
+        16.3,
+        7.17
+      ],
+      "tris": [
+        132
+      ]
+    },
+    "drop_tank": {
+      "empties": [],
+      "file": "models/ordnance.glb",
+      "length_m": 4.9,
+      "nodes": [
+        "drop_tank"
+      ],
+      "tris": [
+        220
+      ]
+    },
+    "eft": {
+      "added_bytes": -28888,
+      "file": "jets/eft.glb",
+      "nodes": [
+        "E-ft"
+      ],
+      "tris": [
+        17080
+      ]
+    },
+    "f22": {
+      "added_bytes": -35772,
+      "file": "jets/f22.glb",
+      "nodes": [
+        "F-22"
+      ],
+      "tris": [
+        19028
+      ]
+    },
+    "f35": {
+      "added_bytes": -28188,
+      "file": "jets/f35.glb",
+      "nodes": [
+        "F-35"
+      ],
+      "tris": [
+        17052
+      ]
+    },
+    "f47": {
+      "added_bytes": -30180,
+      "file": "jets/f47.glb",
+      "nodes": [
+        "F-47"
+      ],
+      "tris": [
+        18684
+      ]
+    },
+    "fa18": {
+      "added_bytes": -32456,
+      "file": "jets/fa18.glb",
+      "nodes": [
+        "F-a18"
+      ],
+      "tris": [
+        19028
+      ]
+    },
+    "flare_pod": {
+      "empties": [],
+      "file": "models/ordnance.glb",
+      "length_m": 1.85,
+      "nodes": [
+        "flare_pod"
+      ],
+      "tris": [
+        124
+      ]
+    },
+    "j20": {
+      "added_bytes": -28420,
+      "file": "jets/j20.glb",
+      "nodes": [
+        "J-20"
+      ],
+      "tris": [
+        23448
+      ]
+    },
+    "j36": {
+      "added_bytes": -32908,
+      "file": "jets/j36.glb",
+      "nodes": [
+        "J-36"
+      ],
+      "tris": [
+        20436
+      ]
+    },
+    "j50": {
+      "added_bytes": -32392,
+      "file": "jets/j50.glb",
+      "nodes": [
+        "J-50"
+      ],
+      "tris": [
+        17880
+      ]
+    },
+    "outpost": {
+      "empties": [],
+      "file": "models/units/outpost.glb",
+      "lods": [
+        "outpost_lod0",
+        "outpost_lod1"
+      ],
+      "nodes": [],
+      "size_m": [
+        40,
+        40,
+        12
+      ],
+      "tris": [
+        1148,
+        188
+      ]
+    },
+    "palm_a": {
+      "biomes": [
+        "tropical",
+        "coast"
+      ],
+      "file": "models/veg/palm_a.glb",
+      "height_m": 12,
+      "impostor_width_m": 18.226,
+      "lods": [
+        "palm_a_lod0",
+        "palm_a_lod1",
+        "palm_a_lod2"
+      ],
+      "tris": [
+        364,
+        76,
+        4
+      ]
+    },
+    "radar_site": {
+      "empties": [],
+      "file": "models/units/radar_site.glb",
+      "lods": [
+        "radar_site_lod0",
+        "radar_site_lod1"
+      ],
+      "nodes": [
+        "dish",
+        "dish_lod1"
+      ],
+      "size_m": [
+        8,
+        8,
+        10
+      ],
+      "tris": [
+        592,
+        130
+      ]
+    },
+    "rafale": {
+      "added_bytes": -29820,
+      "file": "jets/rafale.glb",
+      "nodes": [
+        "R-afale"
+      ],
+      "tris": [
+        16288
+      ]
+    },
+    "rock_0": {
+      "extent_m": 2,
+      "file": "models/rocks/rocks.glb",
+      "lods": [
+        "rock_0_lod0",
+        "rock_0_lod1"
+      ],
+      "tris": [
+        396,
+        76
+      ]
+    },
+    "rock_1": {
+      "extent_m": 4,
+      "file": "models/rocks/rocks.glb",
+      "lods": [
+        "rock_1_lod0",
+        "rock_1_lod1"
+      ],
+      "tris": [
+        396,
+        76
+      ]
+    },
+    "rock_2": {
+      "extent_m": 7,
+      "file": "models/rocks/rocks.glb",
+      "lods": [
+        "rock_2_lod0",
+        "rock_2_lod1"
+      ],
+      "tris": [
+        396,
+        76
+      ]
+    },
+    "rock_3": {
+      "extent_m": 11,
+      "file": "models/rocks/rocks.glb",
+      "lods": [
+        "rock_3_lod0",
+        "rock_3_lod1"
+      ],
+      "tris": [
+        396,
+        76
+      ]
+    },
+    "rock_4": {
+      "extent_m": 17,
+      "file": "models/rocks/rocks.glb",
+      "lods": [
+        "rock_4_lod0",
+        "rock_4_lod1"
+      ],
+      "tris": [
+        396,
+        76
+      ]
+    },
+    "rock_5": {
+      "extent_m": 25,
+      "file": "models/rocks/rocks.glb",
+      "lods": [
+        "rock_5_lod0",
+        "rock_5_lod1"
+      ],
+      "tris": [
+        396,
+        76
+      ]
+    },
+    "sam_launcher": {
+      "empties": [
+        "tube_0",
+        "tube_1",
+        "tube_2",
+        "tube_3"
+      ],
+      "file": "models/units/sam_launcher.glb",
+      "lods": [
+        "sam_launcher_lod0",
+        "sam_launcher_lod1"
+      ],
+      "nodes": [
+        "turret",
+        "turret_lod1"
+      ],
+      "size_m": [
+        10,
+        4,
+        4
+      ],
+      "tris": [
+        1456,
+        304
+      ]
+    },
+    "ship_cargo": {
+      "empties": [],
+      "file": "models/units/ship_cargo.glb",
+      "lods": [
+        "ship_cargo_lod0",
+        "ship_cargo_lod1"
+      ],
+      "nodes": [],
+      "size_m": [
+        150,
+        22,
+        30
+      ],
+      "tris": [
+        606,
+        450
+      ]
+    },
+    "ship_frigate": {
+      "empties": [
+        "sam_0",
+        "sam_1",
+        "ciws_0"
+      ],
+      "file": "models/units/ship_frigate.glb",
+      "lods": [
+        "ship_frigate_lod0",
+        "ship_frigate_lod1"
+      ],
+      "nodes": [],
+      "size_m": [
+        120,
+        15,
+        35
+      ],
+      "tris": [
+        738,
+        250
+      ]
+    },
+    "shrub_desert_a": {
+      "biomes": [
+        "desert"
+      ],
+      "file": "models/veg/shrub_desert_a.glb",
+      "height_m": 2.4,
+      "impostor_width_m": 4.183,
+      "lods": [
+        "shrub_desert_a_lod0",
+        "shrub_desert_a_lod1",
+        "shrub_desert_a_lod2"
+      ],
+      "tris": [
+        140,
+        36,
+        4
+      ]
+    },
+    "std": {
+      "added_bytes": -25268,
+      "file": "jets/std.glb",
+      "nodes": [
+        "S-td"
+      ],
+      "tris": [
+        15104
+      ]
+    },
+    "su57": {
+      "added_bytes": -32580,
+      "file": "jets/su57.glb",
+      "nodes": [
+        "S-u57"
+      ],
+      "tris": [
+        19664
+      ]
+    },
+    "tejas": {
+      "added_bytes": -27880,
+      "file": "jets/tejas.glb",
+      "nodes": [
+        "T-ejas"
+      ],
+      "tris": [
+        16140
+      ]
+    },
+    "temperate_block": {
+      "file": "models/town/temperate.glb",
+      "nodes": [
+        "temperate_block"
+      ],
+      "size_m": [
+        19.12,
+        15.28,
+        14.98
+      ],
+      "tris": [
+        138
+      ]
+    },
+    "temperate_hangar": {
+      "file": "models/town/temperate.glb",
+      "nodes": [
+        "temperate_hangar"
+      ],
+      "size_m": [
+        35.12,
+        27.28,
+        11.3
+      ],
+      "tris": [
+        198
+      ]
+    },
+    "temperate_long_house": {
+      "file": "models/town/temperate.glb",
+      "nodes": [
+        "temperate_long_house"
+      ],
+      "size_m": [
+        20.12,
+        10.28,
+        6.83
+      ],
+      "tris": [
+        90
+      ]
+    },
+    "temperate_small_house": {
+      "file": "models/town/temperate.glb",
+      "nodes": [
+        "temperate_small_house"
+      ],
+      "size_m": [
+        11.12,
+        9.28,
+        6.52
+      ],
+      "tris": [
+        90
+      ]
+    },
+    "temperate_tower": {
+      "file": "models/town/temperate.glb",
+      "nodes": [
+        "temperate_tower"
+      ],
+      "size_m": [
+        7.0,
+        7.0,
+        26.0
+      ],
+      "tris": [
+        64
+      ]
+    },
+    "temperate_warehouse": {
+      "file": "models/town/temperate.glb",
+      "nodes": [
+        "temperate_warehouse"
+      ],
+      "size_m": [
+        28.12,
+        17.28,
+        7.8
+      ],
+      "tris": [
+        198
+      ]
+    },
+    "transport": {
+      "empties": [],
+      "file": "models/units/transport.glb",
+      "lods": [
+        "transport_lod0",
+        "transport_lod1"
+      ],
+      "nodes": [],
+      "size_m": [
+        12,
+        3,
+        3.5
+      ],
+      "tris": [
+        1124,
+        244
+      ]
+    },
+    "tropical_block": {
+      "file": "models/town/tropical.glb",
+      "nodes": [
+        "tropical_block"
+      ],
+      "size_m": [
+        20.9,
+        17.06,
+        11.673
+      ],
+      "tris": [
+        162
+      ]
+    },
+    "tropical_hangar": {
+      "file": "models/town/tropical.glb",
+      "nodes": [
+        "tropical_hangar"
+      ],
+      "size_m": [
+        36.9,
+        29.06,
+        10.39
+      ],
+      "tris": [
+        234
+      ]
+    },
+    "tropical_long_house": {
+      "file": "models/town/tropical.glb",
+      "nodes": [
+        "tropical_long_house"
+      ],
+      "size_m": [
+        21.9,
+        12.06,
+        4.981
+      ],
+      "tris": [
+        114
+      ]
+    },
+    "tropical_small_house": {
+      "file": "models/town/tropical.glb",
+      "nodes": [
+        "tropical_small_house"
+      ],
+      "size_m": [
+        12.9,
+        11.06,
+        4.791
+      ],
+      "tris": [
+        114
+      ]
+    },
+    "tropical_tower": {
+      "file": "models/town/tropical.glb",
+      "nodes": [
+        "tropical_tower"
+      ],
+      "size_m": [
+        7.727,
+        7.727,
+        17.8
+      ],
+      "tris": [
+        228
+      ]
+    },
+    "tropical_warehouse": {
+      "file": "models/town/tropical.glb",
+      "nodes": [
+        "tropical_warehouse"
+      ],
+      "size_m": [
+        29.9,
+        19.06,
+        7.15
+      ],
+      "tris": [
+        234
+      ]
+    },
+    "truck": {
+      "empties": [],
+      "file": "models/units/truck.glb",
+      "lods": [
+        "truck_lod0",
+        "truck_lod1"
+      ],
+      "nodes": [],
+      "size_m": [
+        8,
+        2.5,
+        3
+      ],
+      "tris": [
+        864,
+        216
+      ]
+    },
+    "truck_friendly": {
+      "empties": [],
+      "file": "models/units/truck_friendly.glb",
+      "lods": [
+        "truck_friendly_lod0",
+        "truck_friendly_lod1"
+      ],
+      "nodes": [],
+      "size_m": [
+        8,
+        2.5,
+        3
+      ],
+      "tris": [
+        840,
+        192
+      ]
+    }
+  },
+  "version": 1
+}
