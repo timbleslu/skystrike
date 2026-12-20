@@ -28,7 +28,7 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` steps in `page.evaluate` rather than waiting in real time (see `verify-campaign.mjs` `__step`). New browser scripts MUST boot via `scripts/lib/boot.mjs` (`launchGame`/`bootToHangar`), never copied glue. `node --check` + `npm test` do NOT load most browser files — a refactor isn't verified until the browser gates pass.
 
 ## Load order (index.html — defines what exists when)
-`vendor/three → GLTFLoader → storage → core → prefs → roster → content-packs → globals → i18n → lang/messages → engine → gfx-textures → atmosphere → terrain → sea → clouds-vol → trails → fx-flip → props → airframes → entities → rival → meta → opmap → missions → combat → hud → nav → ui-hud → ui-tech → ui-hangar → ui-flow → ui-settings → controls → main`
+`vendor/three → GLTFLoader → storage → core → prefs → roster → content-packs → globals → i18n → lang/messages → engine → gfx-textures → atmosphere → terrain → sea → clouds-vol → trails → fx-flip → props → airframes → entities → rival → meta → opmap → missions → combat → hud → nav → ui-hud → ui-tech → ui-hangar → ui-flow → ui-settings → controls → range → main`
 
 **Require-safe (Node-testable, CommonJS footer, NO THREE/DOM/store at load):** `core.js` (all pure game logic), `prefs.js`, `roster.js`, `content-packs.js`, `airframes.js`, `meta.js`, `rival.js`, `opmap.js`, `missions.js` (pure half), `nav.js`. Tests `require()` the real code — never mirror it. New pure logic → `core.js` + a test. Localization tables load in Node via `tests/lib/i18n.js`.
 
@@ -45,6 +45,7 @@ Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` 
 | `airframes.js` · `roster.js` | Jet geometry spec `SHAPES` · jet roster `JETS` |
 | `entities.js` | Shared movement (`moveEnemy`, `flyFighter`), enemy creation + per-type AI (`updateEnemy/Bomber/Drone/Ground/Raider`), jet mesh building (cached opaque hull batches on non-hero jets), glTF hero models (`JET_MODELS`) |
 | `combat.js` | Player flight/weapons, missiles, damage, target selection (`selectLock`), `killEnemy`, specials, boss phase FX, AWACS calls |
+| `range.js` | Training range passes, moving targets, HUD, scoring and per-jet records. Uses simulation time and bypasses progression. |
 | `main.js` | Game loop `animate`, wave scheduling `nextWave`/`handleWaves`, spawners, wingmen/CCA, `spawnCampaignBoss` |
 | `meta.js` | Persistent progression (SP, jets, skins, perks, achievements, stars, campaign saves) |
 | `opmap.js` | `OPERATIONS` campaign data (one war, 4 acts, 18 missions incl. 2 branch alternates) + `levelPlan` |

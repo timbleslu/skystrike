@@ -1261,4 +1261,16 @@ I18N.KO = {
   message("weather.inDeck", "IN THE DECK", "云层内", "운층 안");
   message("weather.aboveDeck", "ABOVE THE DECK", "云层之上", "운층 위");
   message("stars.cond.silent", "REACH THE DEPOT UNDETECTED", "潜入仓库时不被发现", "발각되지 않고 보급고에 도착");
+  message("range.name", "TRAINING RANGE", "训练靶场", "훈련 사격장");
+  message("range.desc", "60 seconds · 12 passes. Hit moving drones for 100 points each. Clear all three for a 100-point bonus. Ammo refills every pass.", "60 秒，共 12 轮。每击落一架移动靶机得 100 分，每轮全歼三架额外得 100 分。每轮自动补充弹药。", "60초 동안 12라운드 진행. 이동 표적 한 대당 100점, 세 대 모두 격추 시 100점 추가. 매 라운드 탄약이 보충됩니다.");
+  message("range.pass", "PASS", "轮次", "라운드");
+  message("range.targets", "TARGETS", "靶机", "표적");
+  message("range.sweeps", "PERFECT PASSES", "完美轮次", "완벽한 라운드");
+  message("range.stage1", "PURSUIT", "追击", "추격");
+  message("range.stage2", "CROSSING", "交叉飞行", "교차 비행");
+  message("range.stage3", "EVASION", "规避机动", "회피 기동");
+  message("range.record", "NEW RANGE RECORD", "靶场新纪录", "사격장 신기록");
+  message("range.complete", "RANGE COMPLETE", "训练完成", "훈련 완료");
+  message("range.bonus", "SWEEP +100", "全歼 +100", "전원 격추 +100");
+  message("range.accuracy", "GUN ACCURACY", "机炮命中率", "기관포 명중률");
 }

@@ -33,6 +33,7 @@ const TODS = [
 let weather = { type: 'clear', radarMul: 1.0, lockRangeMul: 1.0, lockSpeedMul: 1.0, fogMul: 1.0 };
 let weatherSeed = 1;
 const FOG_BASE = 0.000058;   // neutral FogExp2 density; weather.fogMul scales from this (matches scene init)
+let rangeRun = null;
 let bossRush = false;
 let bossRushIndex = 0;       // bosses DEFEATED so far this run (0..BOSS_RUSH_TOTAL)
 let bossRushT0 = 0;          // performance.now() at run start, for the timed leaderboard

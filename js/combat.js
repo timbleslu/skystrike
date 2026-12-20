@@ -611,6 +611,7 @@ function killEnemy(e, byPlayer = true, byCCA) {
   const big = e.type === 'boss' || e.type === 'bomber';
   e.alive = false; explode(e.group.position, big);
   if (byPlayer) { haptic(big ? [30, 30, 30] : 20); shakeCam(big ? 0.42 : 0.25); audio.killSfx(); killFlash = big ? 0.5 : 0.28; }
+  if (e.track) return scoreRangeTarget(e);
   const pts = e.type === 'boss' ? 6000 : e.type === 'bomber' ? 3000 : e.elite ? 2500 : e.type === 'ground' ? 450 : e.type === 'drone' ? 250 : 1000;
   player.streak = streakStep(player.streak, 'kill', performance.now() / 1000);
   const kr = awardKill(
@@ -710,7 +711,7 @@ function aliveByDistance(pos) {
 /* ---------------- AWACS support calls ---------------- */
 // Free but cooldown-gated and capped per sector; the decision is the pure awacsResolve (core.js).
 function awacsAction(key) {
-  if (!player) return false;
+  if (!player || rangeRun) return false;
   if (campaignMode && sortie.noSupport) { showBanner(t('banner.noSupport')); audio.warn(); return false; }
   const now = performance.now() / 1000;
   const res = awacsResolve({ uses: awacsUses, last: awacsLast }, AWACS_COOLDOWNS, AWACS_USES_MAX, key, now);

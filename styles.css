@@ -1805,3 +1805,17 @@ html[data-weather="storm"] #vignette{box-shadow:inset 0 0 240px 60px var(--storm
   .cw-bigstars{font-size:30px}
   .cw-statrow div{padding:6px;gap:4px}
 }
+
+/* Training range */
+#modeRange{border-color:rgba(var(--ok-rgb),.55)}
+#modeRange::before{background:var(--ok)}
+#rangeName{color:var(--ok)}
+.gowrap.range-result :is(.gograde,.gostars,.gospbox){display:none}
+@media (orientation:landscape) and (max-height:460px){
+  #modeChoice .mode-grid{gap:8px;margin-bottom:8px}
+  #modeChoice .mode-card{padding:10px 14px}
+  #modeChoice .mode-card-name{font-size:15px;letter-spacing:2px}
+  #modeChoice .mode-card-sub{margin-top:4px;line-height:1.3}
+  #modeChoice .cmp-core{min-height:0;overflow-y:auto}
+  #modeBack{flex-shrink:0}
+}

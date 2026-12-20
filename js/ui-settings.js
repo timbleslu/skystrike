@@ -37,6 +37,7 @@ const LANG_TEXT = [
   ['obViewK', 'onboard.viewKeys'], ['obTouch', 'onboard.touch'], ['obMore', 'onboard.more'], ['tutSkip', 'tut.skip'],
   ['obContinue', 'onboard.continue'], ['hangarSub', 'hangar.sub'], ['hangarBestLbl', 'hangar.best'],
   ['lblDiff', 'hangar.difficulty'], ['lblEnv', 'hangar.environment'], ['rbTitle', 'hangar.rivalBoard'],
+  ['rangeName', 'range.name'], ['rangeDesc', 'range.desc'],
   ['modeTitle', 'mode.title'], ['modeEndlessName', 'mode.endless'], ['modeEndlessDesc', 'mode.endlessDesc'],
   ['modeOperationName', 'mode.operation'], ['modeOperationDesc', 'mode.operationDesc'],
   ['endlessTitle', 'mode.endless'], ['manualBtn', 'hangar.manualBtn'], ['hangarSpLbl', 'meta.sp'],
@@ -267,6 +268,7 @@ function clearArena() {
   closeUpgrade();
 }
 function returnToHangar() {
+  if (rangeRun) leaveRange();
   audio.stopEngine();
   clearArena();
   campaignMode = false; sortie = null; campaignPlayerOpId = null; campaignOpId = null; campaignLevelIdx = -1; opSector = null;

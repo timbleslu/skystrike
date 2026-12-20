@@ -1027,6 +1027,7 @@ const _jinkIn = { lockedByPlayer: false, jinkCd: 0 };
 const _aimIn = { ang: 0, dist: 0, gunCone: 0, gunRange: 0, engaged: true, canSee: false };
 const _evadeState = { lastEvade: undefined, flares: 0 }, _evadeThreat = { lockProgress: 0, missileDist: Infinity };
 function updateEnemy(e, dt) {
+  if (e.track) return moveRangeTarget(e, dt);
   if (e.type === 'ground') { updateGround(e, dt); return; }
   if (e.type === 'drone') { updateDrone(e, dt); return; }
   if (e.type === 'bomber') { updateBomber(e, dt); return; }

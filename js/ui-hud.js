@@ -327,7 +327,7 @@ function updateWingmanSidebar() {
 }
 function updateAwacsHud() {
   const box = g('awacsHud'); if (!box) return;
-  const show = state === 'playing' && !paused;
+  const show = state === 'playing' && !paused && !rangeRun;
   putStyle(box, 'display', show ? 'flex' : 'none');
   if (!show) return;
   const now = performance.now() / 1000;
@@ -367,9 +367,11 @@ function updateDom(dt, hudView) {
     putVar(r, '--alt-deg', m.altDeg.toFixed(1) + 'deg');
     putVar(r, '--alt-deg-k', m.altDegK.toFixed(1) + 'deg');
   }
-  putText(el.score, player.score.toLocaleString());
-  if (el.tp) { putText(el.tp, Math.floor(player.tp).toLocaleString()); putStyle(el.tp, 'color', player.tp >= 120 ? '#ffe14d' : ''); }
-  if (campaignMode && missionSeq) { putText(el.wave, (missionSeq.idx + 1) + '/' + missionSeq.phases.length); putText(el.lblWave, t('hud.phase')); }
+  const score = rangeRun ? rangeScore(run.kills, rangeRun.sweeps) : player.score;
+  putText(el.score, score.toLocaleString());
+  if (el.tp) { putText(el.tp, rangeRun ? run.kills : Math.floor(player.tp).toLocaleString()); putStyle(el.tp, 'color', !rangeRun && player.tp >= 120 ? '#ffe14d' : ''); }
+  if (rangeRun) { putText(el.wave, rangeRun.pass + '/' + RANGE_PASSES); putText(el.lblWave, t('range.pass')); }
+  else if (campaignMode && missionSeq) { putText(el.wave, (missionSeq.idx + 1) + '/' + missionSeq.phases.length); putText(el.lblWave, t('hud.phase')); }
   else { putText(el.wave, wave); putText(el.lblWave, t('hud.wave')); }
   const comboTxt = player.combo > 1 ? 'x' + player.combo : '';
   if (comboTxt !== el.combo.textContent) {
@@ -419,7 +421,7 @@ function updateDom(dt, hudView) {
   tog(el.wPull, player.gpws);
   tog(el.wMissile, player.incoming);
   let drone = false; for (let i = 0; i < enemies.length; i++) if (enemies[i].alive && enemies[i].type === 'drone') { drone = true; break; }
-  tog(el.wDrone, drone);
+  tog(el.wDrone, drone && !rangeRun);
   const lockedNow = !!(player.lockedTarget && player.lockedTarget.alive && player.lockProgress >= 1);
   const acquiringNow = !lockedNow && player.lockTarget && player.lockTarget.alive && player.lockProgress > 0.02;
   tog(el.wLock, lockedNow || acquiringNow);

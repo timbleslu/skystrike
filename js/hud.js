@@ -287,7 +287,8 @@ function drawHUD(hudView) {
   }
   for (let i = 0; i < allies.length; i++) if (allies[i].alive) drawAlly(ctx, allies[i], cx, cy, k);
   drawObjectiveCallout(ctx, cx, cy, k);
-  drawStarObjectives(ctx, cx, k);
+  if (rangeRun) drawRangeHud(ctx, cx, k);
+  else drawStarObjectives(ctx, cx, k);
   drawWeatherChip(ctx, k);
 
   if (hudView.gun) drawGunPipper(ctx, hudView.gun, k);
@@ -764,6 +765,10 @@ function drawEnemy(ctx, e, cx, cy, isNear, k) {
   const locked = player.lockedTarget === e;
   const onScreen = hudOnScreen(p);
 
+  if (e.track) {
+    if (onScreen) drawRangeSight(ctx, p, dist, k, locked);
+    return;
+  }
   if (e.type === 'drone') {   // lightweight diamond so swarms stay readable
     if (!onScreen) return;
     const s = clamp(60000 / Math.max(dist, 1), 9, 34), x = p.x, y = p.y;
