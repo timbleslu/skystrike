@@ -1,0 +1,35 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const THREE = require('three');
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, 1, 5000);
+const particles = [], bullets = [];
+const ctx = vm.createContext({ THREE, scene, camera, clouds: [], particles, bullets, BPOOL: [],
+  terrainHeight: require('../js/core.js').terrainHeight, rand: (a,b) => (a+b)/2, TWO_PI: 2*Math.PI });
+for (const f of ['engine','combat']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f+'.js'), 'utf8'), ctx);
+vm.runInContext(`
+  cumulusTex = glowTex = cloudPuffTex = () => null;
+  ASSET.bulletGeo = new THREE.BoxGeometry();
+  ASSET.bulletMat = new THREE.MeshBasicMaterial();
+  ASSET.ebulletMat = new THREE.MeshBasicMaterial();
+`,ctx);
+const sync = ctx.buildEffectRenderer();
+const pos = new THREE.Vector3(0,0,-100), dir = new THREE.Vector3(0,0,-1);
+const visible = () => { sync(); return scene.children.filter(m=>m.visible).map(m=>m.count); };
+for (let i=0;i<400;i++) ctx.spawnTrail(pos,0xff8844,0.4);
+for (let i=0;i<120;i++) ctx.spawnMissileTrail(pos);
+ctx.spawnMissileTrail(pos);
+for (let i=0;i<650;i++) ctx.spawnBullet(i%2===0,4,2,pos,dir,1,dir,100);
+assert.deepEqual(visible(),[400,121,325,325]);
+assert.equal(scene.children.length,5);
+camera.rotation.y = Math.PI;
+assert.deepEqual(visible(),[]);
+camera.rotation.y = 0;
+for (const p of particles) ctx.releaseParticle(p.mesh);
+particles.length = bullets.length = 0;
+assert.deepEqual(visible(),[]);
+ctx.spawnTrail(pos,0xff8844,0.2);
+assert.deepEqual(visible(),[1]);
+const trail = scene.children.find(m=>m.visible);
+assert.ok(Math.abs(trail.geometry.attributes.color.getW(0)-0.2)<0.0001);
+assert.equal(trail.instanceMatrix.updateRanges[0].count,16);
+console.log('ok - effect batch capacity, culling, teardown, reuse and upload size');

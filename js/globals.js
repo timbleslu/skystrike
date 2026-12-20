@@ -95,7 +95,8 @@ let campaignMode = false;    // a bounded campaign level's combat is live
 let campaignOpId = null;
 let campaignLevelIdx = -1;
 let campaignWavesLeft = 0;
-let campaignSnapshot = null; // pre-level checkpoint for death rollback
+// Replaced on launch, including checkpoint retries. Operation-wide counters stay on run.
+let sortie = null;
 let campaignPlayerOpId = null; // operation the live player belongs to (null = no op player built)
 let campaignBossPhases = null; // authored boss phase descriptors handed to spawnBoss → e._phaseCfg
 let gunLead = true;
@@ -394,10 +395,6 @@ let controlScheme = 'auto';
 let devUnlockAll = false;
 let devUnlockLevels = false;
 let devUnlocked = false;
-// run accumulates across an op's levels, so stars are scored on the delta from this per-level snapshot
-let campaignLevelRunBase = null;
-let campaignLevelT0 = 0;
-
 // VISUAL-ONLY render tier: gates shadow quality and a .visible cull of distant enemy meshes (never despawned).
 let gfxQuality = 'auto';
 let unitSystem = 'imperial';   // 'imperial' (mph + ft) | 'metric' (kph + m)

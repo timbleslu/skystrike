@@ -17,20 +17,8 @@ if (typeof require === 'function' && typeof campaignClearTarget === 'undefined')
 
 const MISSION_TYPES = ['sweep', 'intercept', 'escort', 'defend', 'strike', 'recon', 'stealth', 'penetrate', 'boss'];
 
-function missionForSector(type) {
-  if (type === 'FURBALL' || type === 'SWEEP') return 'sweep';
-  if (type === 'INTERCEPT') return 'intercept';
-  if (type === 'STRIKE') return 'strike';
-  if (type === 'ESCORT') return 'escort';
-  if (type === 'DEFEND') return 'defend';
-  if (type === 'RECON') return 'recon';
-  if (type === 'STEALTH') return 'stealth';
-  if (type === 'PENETRATE') return 'penetrate';
-  if (type === 'ELITE') return 'none';
-  if (type === 'DEPOT') return 'none';
-  if (type === 'FINAL' || type === 'BOSS') return 'boss';
-  return 'sweep';
-}
+const phaseVerb = typeof module !== 'undefined' && module.exports ? require('./opmap.js').sectorMission : sectorMission;
+function missionForSector(type) { return phaseVerb(type, 'sweep'); }
 
 const MISSIONS = {
   sweep: {
@@ -129,7 +117,7 @@ const MISSIONS = {
   // a fail (ADR-0006 spirit). Win = every waypoint reached.
   penetrate: {
     setup: function (wave, rng) {
-      return { target: 3, timer: 0, params: { waypoints: [], count: 3, hitRadius: 420, ceiling: 320, spot: 0, spotted: false } };
+      return { target: 3, timer: 0, params: { waypoints: [], count: 3, hitRadius: 420, ceiling: 320, spot: 0, spotted: false, _beepT: 0 } };
     },
     winFail: function (m) { return reconWon(m) ? 'won' : 'active'; },
   },
@@ -259,11 +247,6 @@ let missionSeq = null;
 let phaseClock = 0;
 let phaseEvents = null;
 let missionNotes = {};
-// Campaign set-piece state (campaign redesign 2026-12): support cut (no AWACS calls / crates), the phase to
-// resume from on a checkpoint retry, the furthest phase reached this sortie, and the live barrage.
-let campaignNoSupport = false;
-let campaignStartPhase = 0;
-let campaignPhaseReached = 0;
 let phaseBarrage = null;
 const barrageShells = [];
 
@@ -492,8 +475,7 @@ function objectiveText(m) {
   if (m.type === 'recon')     return t('mission.recon') + ' ' + m.progress + '/' + m.target;
   if (m.type === 'boss')      return t('mission.boss');
   if (m.type === 'penetrate') {
-    const tag = m.params.spotted ? t('mission.penetrate.spotted') : m.params._high ? t('mission.penetrate.high') : t('mission.penetrate.low');
-    return t('mission.penetrate') + ' ' + m.progress + '/' + m.target + ' — ' + tag + (m.params.spotted ? '' : ' ' + Math.round(m.params.spot * 100) + '%');
+    return tf('mission.penetrate.limit', { limit: m.params.ceiling });
   }
   if (m.type === 'stealth') {
     if (stealthBlown) return t('mission.stealth') + ' — ' + t('mission.stealth.escape');
@@ -516,8 +498,8 @@ function sayLines(lines) {
 
 function startSectorMission(plan, wave) {
   missionSeq = missionSequence(plan.objectives);
-  if (missionSeq && campaignStartPhase > 0) missionSeq.idx = Math.min(campaignStartPhase, missionSeq.phases.length - 1);
-  campaignStartPhase = 0;
+  if (missionSeq && sortie.startPhase > 0) missionSeq.idx = Math.min(sortie.startPhase, missionSeq.phases.length - 1);
+  sortie.startPhase = 0;
   if (missionSeq) { startMissionPhase(missionSeq, wave, true); return; }
   const type = plan.mission;
   if (type === 'none' || type === 'boss' || !MISSIONS[type]) { mission = null; return; }
@@ -535,9 +517,15 @@ function startMissionPhase(seq, wave, isFirst) {
   mission = plan.mission;
   phaseClock = 0; missionNotes = {};
   phaseEvents = plan.events ? plan.events.map(ev => Object.assign({ _fired: false }, ev)) : null;
-  campaignPhaseReached = Math.max(campaignPhaseReached, seq.idx);
+  // Snapshot before spawning this phase so retries never double-count its enemies.
+  if (plan.checkpoint && !isFirst) {
+    sortie.checkpoint = {
+      phase: seq.idx, counters: snapshotRunCounters(run), elapsed: sortie.elapsed,
+      noSupport: sortie.noSupport, squadronNext: sortie.squadronNext, clean: noDamageWave,
+    };
+    showBanner(t('banner.checkpoint'));
+  }
   phaseBarrage = plan.barrage ? { every: plan.barrage.every || 14, radius: plan.barrage.radius || 260, dmg: plan.barrage.dmg || 22, delay: plan.barrage.delay || 3, t: (plan.barrage.every || 14) * 0.5 } : null;
-  if (plan.checkpoint && !isFirst) showBanner(t('banner.checkpoint'));
   applySpawnRequests(plan.spawnRequests, mission, wave);
   const b = plan.banners;
   announceObjective(b);
@@ -665,7 +653,7 @@ function tickBarrage(dt) {
     sh.mesh.rotation.y += dt * 1.5;
     if (sh.t > 0) continue;
     explode(sh.mesh.position, true);
-    if (player.group.position.distanceTo(sh.mesh.position) < sh.radius) { run.barrageHits = (run.barrageHits || 0) + 1; damagePlayer(sh.dmg, 'barrage'); }
+    if (player.group.position.distanceTo(sh.mesh.position) < sh.radius) { run.barrageHits = (run.barrageHits || 0) + 1; damagePlayer(sh.dmg, sh.mesh.position); }
     scene.remove(sh.mesh); sh.mesh.geometry.dispose(); sh.mesh.material.dispose();
     barrageShells.splice(i, 1);
   }
@@ -800,6 +788,7 @@ function stealthProximity() {
 function blowStealthCover() {
   if (stealthBlown) return;
   stealthBlown = true;
+  run.coverBlown = (run.coverBlown || 0) + 1;
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
     if (!e.stealthThreat) continue;
@@ -834,8 +823,8 @@ function tickPhaseEvents() {
     }
     if (ev.weather) applyWeather(ev.weather, true);
     if (ev.banner) showBanner(t(ev.banner));
-    if (ev.support === false) { campaignNoSupport = true; showBanner(t('banner.supportLost')); audio.warn(); }
-    else if (ev.support === true) campaignNoSupport = false;
+    if (ev.support === false) { sortie.noSupport = true; showBanner(t('banner.supportLost')); audio.warn(); }
+    else if (ev.support === true) sortie.noSupport = false;
     if (ev.turncoats) { for (let k = 0; k < ev.turncoats; k++) pendingSpawns.push(spawnTurncoat); if (mission && mission.type === 'sweep') mission.target += ev.turncoats; }
     sayLines(ev.say);
   }
@@ -847,6 +836,7 @@ function updateMission(dt) {
   if (!mission || mission.status !== 'active') return;
   if (campaignEnd) return;
   phaseClock += dt;
+  if (campaignMode) sortie.elapsed += dt;
   tickPhaseEvents();
   if (phaseBarrage || barrageShells.length) tickBarrage(dt);
   if (mission.type === 'escort') {
@@ -882,10 +872,14 @@ function updateMission(dt) {
     mission.progress = r.hitCount;
   } else if (mission.type === 'penetrate') {
     const mp = mission.params;
+    mp.agl = playerAGL();
     if (!mp.spotted) {
-      mp.spot = clamp(mp.spot + ceilingDelta(playerAGL(), mp.ceiling, dt), 0, 1);
-      mp._high = playerAGL() > mp.ceiling;
-      if (mp._high) { mp._beepT = (mp._beepT || 0) - dt; if (mp._beepT <= 0) { audio.warn(); mp._beepT = 1.1 - mp.spot * 0.7; } }
+      mp.spot = clamp(mp.spot + ceilingDelta(mp.agl, mp.ceiling, dt), 0, 1);
+      if (mp.agl <= mp.ceiling) mp._beepT = 0;
+      else if ((mp._beepT -= dt) <= 0 && mp.spot < 1) {
+        audio.warn();
+        mp._beepT = 1.1 - mp.spot * 0.7;
+      }
       if (mp.spot >= 1) penetrateSpotted(mission);
     }
     const rp = reconProgress(mp.waypoints, player.group.position, mp.hitRadius);

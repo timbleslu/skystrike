@@ -4,6 +4,7 @@
    and the weekly runtime drawing from the pack-extended pools. Mirrors verify-formation.mjs.
    Saves pack-check-diamond.png. Usage: node scripts/verify-packs.mjs */
 import { launchGame, bootToHangar } from './lib/boot.mjs';
+import { checkFormation } from './lib/formation.mjs';
 import { join } from 'path';
 const { page, port, root, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
 const errs = [];
@@ -27,52 +28,7 @@ const merge = await page.evaluate(() => {
   };
 });
 
-const setup = await page.evaluate(() => {
-  opMode = false;
-  startGame(0);
-  updatePlayer = function () {};
-  if (player) { player.hp = 1e9; player.invuln = 999; if (player.vel) player.vel.set(0, 0, 0); }
-  pendingSpawns.length = 0; enemies.length = 0;
-  const leader = spawnFighterFormation(4, 'diamond');
-  const followers = enemies.filter(e => e.formation);
-  return { total: enemies.length, followers: followers.length, type: followers[0] && followers[0].formation.type, leaderHasFormation: !!(leader && leader.formation) };
-});
-
-await page.waitForTimeout(3500);
-
-const R = await page.evaluate(() => {
-  const out = [];
-  const ok = (name, cond) => out.push({ name, pass: !!cond });
-  const followers = enemies.filter(e => e.alive && e.formation);
-  const leader = enemies.find(e => e.alive && e.type === 'fighter' && !e.formation);
-  ok('leader alive + flying NORMAL AI (no e.formation)', !!leader && !leader.formation);
-  ok('all 3 diamond followers still HOLDING (e.formation set)', followers.length === 3);
-  const lf = fwdQ(leader.logicQuat, new THREE.Vector3());
-  const right = new THREE.Vector3().copy(lf).cross(UPV); if (right.lengthSq() > 1e-6) right.normalize();
-  let maxErr = 0;
-  for (const f of followers) {
-    const off = f.formation.offset;
-    const slot = new THREE.Vector3().copy(leader.group.position).addScaledVector(right, off.x).addScaledVector(lf, -off.z);
-    const err = slot.distanceTo(f.group.position);
-    if (err > maxErr) maxErr = err;
-  }
-  ok('every follower within tolerance of its TEMPLATE slot: maxErr=' + Math.round(maxErr) + ' < 600', maxErr < 600);
-  const jets = [leader].concat(followers);
-  let diam = 0;
-  for (let i = 0; i < jets.length; i++) for (let j = i + 1; j < jets.length; j++) {
-    const d = jets[i].group.position.distanceTo(jets[j].group.position);
-    if (d > diam) diam = d;
-  }
-  ok('diamond is a tight cluster (diameter ' + Math.round(diam) + ') < 2200', diam < 2200);
-  const c = new THREE.Vector3();
-  for (const e of jets) c.add(e.group.position);
-  c.multiplyScalar(1 / jets.length);
-  const dir = new THREE.Vector3().copy(c).sub(player.group.position); if (dir.lengthSq() > 1e-6) dir.normalize();
-  dirToQuat(dir, player.group.quaternion);
-  if (player.logicQuat) dirToQuat(dir, player.logicQuat);
-  ['langSelect', 'onboard', 'manual', 'touchControls', 'hangar', 'gameover'].forEach(id => { const e = document.getElementById(id); if (e) e.style.display = 'none'; });
-  return out;
-});
+const { setup, R } = await checkFormation(page, 4, 'diamond');
 
 await page.waitForTimeout(500);
 await page.screenshot({ path: join(root, 'pack-check-diamond.png') });

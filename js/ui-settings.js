@@ -21,10 +21,6 @@ function loadSettings() {
     if (typeof s.hudScale === 'number') hudScale = clamp(s.hudScale, 0.65, 1.6); else if (touch) hudScale = 0.8;
     if (typeof s.uiScale === 'number') uiScale = clamp(s.uiScale, 0.5, 1.6); else if (touch) uiScale = 0.65;
     if (typeof s.special2Id === 'string' || s.special2Id === null) special2Id = s.special2Id;
-    // F11: re-resolve the gfx tier from the persisted setting + resize the shadow map. The ordering
-    // invariant (refreshGfxTier BEFORE applyGfxQuality) is now encoded once in the SETTINGS 'gfx' row's
-    // apply chain; run it unconditionally here (independent of whether gfxQuality was in the blob).
-    runSettingApply('gfx');
   } catch (e) {}
 }
 function setTxt(id, str) { const e = g(id); if (e) e.textContent = str; }
@@ -132,28 +128,45 @@ function applyLang() {
   if (isShown('meta')) renderMetaScreen();
 }
 
-function bindSeg(containerId, attr, getter, setter, onChange) {
-  const box = g(containerId);
-  if (!box) return;
-  box.querySelectorAll('.segbtn[data-' + attr + ']').forEach(b => {
-    b.addEventListener('click', () => {
-      const v = b.dataset[attr];
-      if (getter() === v) return;
-      setter(v);
-      box.querySelectorAll('.segbtn').forEach(x => x.classList.toggle('on', x.dataset[attr] === v));
-      if (onChange) onChange();
-      saveSettings();
+function bindScale(id, value, min, set, apply) {
+  const select = g(id);
+  if (select) {
+    if (id === 'setUiScale' && 'ontouchstart' in window) {
+      ['0.5', '0.65', '0.8', '1', '1.15'].forEach((v, i) => { if (select.options[i]) select.options[i].value = v; });
+    }
+    select.value = String(value);
+    select.addEventListener('change', () => {
+      set(clamp(parseFloat(select.value) || 1, min, 1.6));
+      apply(); audio.ui(); saveSettings();
     });
-  });
+  }
+  apply();
+}
+const SEGMENTS = [
+  ['controlSchemeTog', 'cs', 'controlScheme', () => controlScheme],
+  ['mobileControlTog', 'mc', 'mobileControl', () => mobileControl],
+  ['aggressionTog', 'ag', 'motionAggression', () => motionAggression],
+  ['btnLayoutTog', 'bl', 'buttonLayout', () => buttonLayout],
+  ['gfxQualityTog', 'gq', 'gfx', () => gfxQuality],
+  ['unitsTog', 'un', 'unitSystem', () => unitSystem],
+];
+function bindSegmentedSettings() {
+  for (const [id, attr, key, read] of SEGMENTS) {
+    const box = g(id); if (!box) continue;
+    box.querySelectorAll('.segbtn[data-' + attr + ']').forEach(b => b.addEventListener('click', () => {
+      const value = b.dataset[attr];
+      if (value === read()) return;
+      applySetting(key, value);
+      if (key === 'mobileControl' && value === 'motion') enableMotionFlow();
+      syncControlSettingsUI(); audio.ui();
+    }));
+  }
 }
 function syncControlSettingsUI() {
-  const mark = (id, attr, val) => { const box = g(id); if (box) box.querySelectorAll('.segbtn').forEach(b => b.classList.toggle('on', b.dataset[attr] === val)); };
-  mark('controlSchemeTog', 'cs', controlScheme);
-  mark('mobileControlTog', 'mc', mobileControl);
-  mark('aggressionTog', 'ag', motionAggression);
-  mark('btnLayoutTog', 'bl', buttonLayout);
-  mark('gfxQualityTog', 'gq', gfxQuality);
-  mark('unitsTog', 'un', unitSystem);
+  for (const [id, attr, , read] of SEGMENTS) {
+    const box = g(id);
+    if (box) box.querySelectorAll('.segbtn').forEach(b => b.classList.toggle('on', b.dataset[attr] === read()));
+  }
   const sh = g('setHaptics'); if (sh) sh.checked = haptics;
   const sbo = g('setBtnOpacity'); if (sbo) sbo.value = Math.round(buttonOpacity * 100);
   const smf = g('setMouseFlight');
@@ -256,7 +269,7 @@ function clearArena() {
 function returnToHangar() {
   audio.stopEngine();
   clearArena();
-  campaignMode = false; campaignPlayerOpId = null; campaignOpId = null; campaignLevelIdx = -1; opSector = null;
+  campaignMode = false; sortie = null; campaignPlayerOpId = null; campaignOpId = null; campaignLevelIdx = -1; opSector = null;
   hideAllScreens();
   makePlatform();
   buildGroundObjects();

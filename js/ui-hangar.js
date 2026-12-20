@@ -69,44 +69,11 @@ function buildHangar() {
   updateAimStrengthVis();
   const sm = g('setMute'); if (sm) { sm.checked = muted; sm.addEventListener('change', () => { muted = sm.checked; audio.setMaster(muted ? 0 : volume); saveSettings(); }); }
   bindRange('setSens', 'controlSensitivity', controlSensitivity, 100);
-  // bindSeg still fires onChange (audio) + its own saveSettings (a harmless redundant write). mobileControl
-  // stays bespoke — the 'motion' branch triggers the permission flow (enableMotionFlow).
-  bindSeg('controlSchemeTog', 'cs', () => controlScheme, (v) => applySetting('controlScheme', v), () => audio.ui());
-  bindSeg('mobileControlTog', 'mc', () => mobileControl, (v) => { mobileControl = v; if (v === 'motion') enableMotionFlow(); }, () => audio.ui());
-  bindSeg('aggressionTog', 'ag', () => motionAggression, (v) => applySetting('motionAggression', v), () => audio.ui());
-  bindSeg('btnLayoutTog', 'bl', () => buttonLayout, (v) => applySetting('buttonLayout', v), () => audio.ui());
-  bindSeg('gfxQualityTog', 'gq', () => gfxQuality, (v) => applySetting('gfx', v), () => audio.ui());
-  bindSeg('unitsTog', 'un', () => unitSystem, (v) => applySetting('unitSystem', v), () => audio.ui());
+  bindSegmentedSettings();
   const sh = g('setHaptics'); if (sh) { sh.checked = haptics; sh.addEventListener('change', () => { haptics = sh.checked; if (haptics) haptic(20); saveSettings(); }); }
   bindRange('setBtnOpacity', 'buttonOpacity', buttonOpacity, 100);
-  const shs = g('setHudScale');
-  if (shs) {
-    shs.value = String(hudScale);
-    shs.addEventListener('change', () => {
-      hudScale = Math.max(0.6, Math.min(1.6, parseFloat(shs.value) || 1));
-      applyHudScale();
-      audio.ui();
-      saveSettings();
-    });
-  }
-  applyHudScale();
-  const sus = g('setUiScale');
-  if (sus) {
-    // On touch (mobile), shift the UI-size options down a level + add a smaller floor — phone menus run dense.
-    // Labels (XS..XL) stay; only the underlying scale VALUES change. Desktop keeps the original set.
-    if ('ontouchstart' in window) {
-      const mobileVals = ['0.5', '0.65', '0.8', '1', '1.15'];
-      for (let i = 0; i < mobileVals.length && i < sus.options.length; i++) sus.options[i].value = mobileVals[i];
-    }
-    sus.value = String(uiScale);
-    sus.addEventListener('change', () => {
-      uiScale = Math.max(0.5, Math.min(1.6, parseFloat(sus.value) || 1));
-      applyUiScale();
-      audio.ui();
-      saveSettings();
-    });
-  }
-  applyUiScale();
+  bindScale('setHudScale', hudScale, 0.6, v => { hudScale = v; }, applyHudScale);
+  bindScale('setUiScale', uiScale, 0.5, v => { uiScale = v; }, applyUiScale);
   const storedSkin = store.get('skystrike_skin') || 'standard';
   const storedPalette = store.get('skystrike_palette') || 'amber';
   applySkin(storedSkin);
@@ -445,7 +412,6 @@ function ensurePreviewRenderer() {
   previewRO = new ResizeObserver(resizePreview);
   previewRO.observe(previewCanvas);
 
-  requestAnimationFrame(previewLoop);
   return previewRenderer;
 }
 function buildStudioEnv() {
@@ -493,9 +459,7 @@ function wireZoomSlider() {
   z.value = hangarPreview.zoom;
   z.addEventListener('input', () => { hangarPreview.zoom = parseFloat(z.value) || 1.0; });
 }
-function previewLoop() {
-  requestAnimationFrame(previewLoop);
-  if (state !== 'hangar') return;
+function drawPreview() {
   if (!previewRenderer || !previewScene || !previewCamera) return;
   const z = 1 / (hangarPreview.zoom || 1);                                   // F2: dolly toward origin along the look dir (zoom in = closer); no FOV change → no distortion
   previewCamera.position.set(0, PREVIEW_CAM_Y * z, PREVIEW_CAM_Z * z);

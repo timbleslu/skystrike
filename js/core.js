@@ -965,12 +965,12 @@ function _cloneOpRec(rec) {
   const c = { unlocked: !!rec.unlocked, furthest: rec.furthest || 0, levels: {} };
   if (rec.levels) for (const id in rec.levels) {
     const r = rec.levels[id];
-    c.levels[id] = { cleared: !!r.cleared, bestScore: r.bestScore || 0, bestStars: r.bestStars || 0 };
+    c.levels[id] = { cleared: !!r.cleared, bestScore: r.bestScore || 0, bestStars: r.bestStars || 0, bestMask: r.bestMask || 0 };
   }
   return c;
 }
 // Returns a NEW map (input never mutated); best score/stars fold monotonically. Unknown op/level → input.
-function markLevelCleared(campaign, ops, opId, levelIndex, score, stars, levelId) {
+function markLevelCleared(campaign, ops, opId, levelIndex, score, stars, levelId, mask = 0) {
   const op = ops.find(o => o.id === opId);
   if (!op) return campaign;
   const lvl = op.levels[levelIndex];
@@ -986,6 +986,7 @@ function markLevelCleared(campaign, ops, opId, levelIndex, score, stars, levelId
     cleared: true,
     bestScore: Math.max(prev.bestScore || 0, score || 0),
     bestStars: Math.max(prev.bestStars || 0, stars || 0),
+    bestMask: stars >= prev.bestStars ? mask : (prev.bestMask || 0),
   };
   cur.furthest = Math.max(cur.furthest || 0, Math.min(levelIndex + 1, op.levels.length - 1));
   next[opId] = cur;

@@ -21,7 +21,7 @@ function _boolRow(id, def, set) {
 
 /* Row: id (applySetting handle), key (skystrike_settings blob property), def (globals.js default),
    accept (load guard), parse (parse+clamp), set (mutate the global), apply (ordered apply-fn names or null).
-   Load applies parse+set only; apply chains run on change (gfx's boot apply is run by loadSettings).
+   Load applies parse+set only; apply chains run on change (gfx's boot apply is run by initThree).
    lang / hudScale / uiScale / special2Id stay hand-rolled in ui-settings.js loadSettings. */
 const SETTINGS = [
   _boolRow('muted',           false, function (v) { muted = v; }),

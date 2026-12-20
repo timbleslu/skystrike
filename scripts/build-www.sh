@@ -1,11 +1,19 @@
 #!/bin/sh
-# Assemble the static web build Capacitor wraps. No bundler: the game is plain scripts.
+# Package only assets used by the browser. Blender source exports stay in the repository.
 set -e
 cd "$(dirname "$0")/.."
 rm -rf www
-mkdir -p www
+mkdir -p www/assets
 cp index.html styles.css www/
 cp -R js vendor www/
-# Runtime asset dirs (e.g. assets/maps/*.svg used by the geographic ops map as a CSS background).
-[ -d assets ] && cp -R assets www/
+cp -R assets/jets assets/maps assets/tex assets/CREDITS.md www/assets/
+mkdir -p www/assets/fx www/assets/models/veg www/assets/models/town
+cp assets/fx/*_?x?.webp www/assets/fx/
+cp -R assets/models/units assets/models/rocks assets/models/ordnance.glb www/assets/models/
+for name in temperate tropical alpine desert arctic; do
+  cp "assets/models/town/$name.glb" www/assets/models/town/
+done
+for name in conifer_a conifer_b broadleaf_a broadleaf_b palm_a shrub_desert_a; do
+  cp "assets/models/veg/$name.glb" www/assets/models/veg/
+done
 echo "www/ ready"

@@ -57,7 +57,7 @@ const OPERATIONS = [
           { type: 'INTERCEPT', timer: 75, checkpoint: true, spawn: { courier: 1 }, say: [['ovl', 'c.dl.3'], ['hq', 'c.dl.4']], events: [{ at: 12, spawn: { squadron: 1 }, say: [['sable', 'c.dl.5']] }] },
           { type: 'SWEEP', spawn: { fighters: 2, aces: 1 }, say: [['pike', 'c.dl.6'], ['enemy', 'c.dl.7']] },
         ] },
-      { id: 'blackPipe', coords: { x: 34, y: 30 }, nameKey: 'op.kessel.l2.name', type: 'STEALTH', loreKey: 'op.kessel.l2.blurb', objectivesKey: 'op.kessel.l2.obj', enemyIntelKey: 'op.kessel.l2.intel', starUnique: { type: 'noDamage' }, waves: 1,
+      { id: 'blackPipe', coords: { x: 34, y: 30 }, nameKey: 'op.kessel.l2.name', type: 'STEALTH', loreKey: 'op.kessel.l2.blurb', objectivesKey: 'op.kessel.l2.obj', enemyIntelKey: 'op.kessel.l2.intel', starUnique: { type: 'silent' }, waves: 1,
         spawn: { fighters: 5, aces: 0, bombers: 0, ground: true, weather: 'clear', tod: 2, hostileAce: false },
         objectives: [
           { type: 'STEALTH', wp: 1, say: [['ovl', 'c.bp.1'], ['pike', 'c.bp.2']] },
@@ -95,7 +95,7 @@ const OPERATIONS = [
   {
     id: 'harrow', biome: 'alpine', nameKey: 'op.harrow.name', theaterKey: 'op.harrow.theater', loreKey: 'op.harrow.lore',
     levels: [
-      { id: 'highRoad', coords: { x: 12, y: 80 }, nameKey: 'op.harrow.l1.name', type: 'ESCORT', loreKey: 'op.harrow.l1.blurb', objectivesKey: 'op.harrow.l1.obj', enemyIntelKey: 'op.harrow.l1.intel', starUnique: { type: 'alliesIntact' }, waves: 1,
+      { id: 'highRoad', coords: { x: 12, y: 80 }, nameKey: 'op.harrow.l1.name', type: 'ESCORT', loreKey: 'op.harrow.l1.blurb', objectivesKey: 'op.harrow.l1.obj', enemyIntelKey: 'op.harrow.l1.intel', starUnique: { type: 'noFlares' }, waves: 1,
         squadron: ['sable.s6'],
         spawn: { fighters: 9, aces: 1, bombers: 0, ground: false, weather: 'clear', tod: 0, hostileAce: false },
         objectives: [
@@ -145,7 +145,7 @@ const OPERATIONS = [
   {
     id: 'northreach', biome: 'arctic', nameKey: 'op.northreach.name', theaterKey: 'op.northreach.theater', loreKey: 'op.northreach.lore',
     levels: [
-      { id: 'thinIce', coords: { x: 14, y: 70 }, nameKey: 'op.northreach.l1.name', type: 'ESCORT', loreKey: 'op.northreach.l1.blurb', objectivesKey: 'op.northreach.l1.obj', enemyIntelKey: 'op.northreach.l1.intel', starUnique: { type: 'alliesIntact' }, waves: 1, noSupport: true,
+      { id: 'thinIce', coords: { x: 14, y: 70 }, nameKey: 'op.northreach.l1.name', type: 'ESCORT', loreKey: 'op.northreach.l1.blurb', objectivesKey: 'op.northreach.l1.obj', enemyIntelKey: 'op.northreach.l1.intel', starUnique: { type: 'stayLow' }, waves: 1, noSupport: true,
         spawn: { fighters: 7, aces: 1, bombers: 0, ground: false, weather: 'clear', tod: 2, hostileAce: false },
         objectives: [
           { type: 'PENETRATE', wp: 2, ceiling: 300, say: [['pike', 'c.ti.0']] },
@@ -153,7 +153,7 @@ const OPERATIONS = [
             events: [{ at: 25, weather: 'fog', spawn: { fighters: 2 }, say: [['ally', 'c.ti.3']] }, { at: 50, spawn: { aces: 1 }, say: [['enemy', 'c.ti.4']] }] },
           { type: 'SWEEP', spawn: { fighters: 3 }, say: [['ally', 'c.ti.5'], ['pike', 'c.ti.6']] },
         ] },
-      { id: 'northLights', coords: { x: 40, y: 40 }, nameKey: 'op.northreach.l2.name', type: 'INTERCEPT', loreKey: 'op.northreach.l2.blurb', objectivesKey: 'op.northreach.l2.obj', enemyIntelKey: 'op.northreach.l2.intel', starUnique: { type: 'accuracy', n: 55 }, waves: 1, noSupport: true,
+      { id: 'northLights', coords: { x: 40, y: 40 }, nameKey: 'op.northreach.l2.name', type: 'INTERCEPT', loreKey: 'op.northreach.l2.blurb', objectivesKey: 'op.northreach.l2.obj', enemyIntelKey: 'op.northreach.l2.intel', starUnique: { type: 'noDamage' }, waves: 1, noSupport: true,
         squadron: ['sable.s7', 'sable.s8'],
         spawn: { fighters: 3, aces: 2, bombers: 6, ground: false, weather: 'clear', tod: 2, hostileAce: false },
         objectives: [
@@ -206,10 +206,10 @@ function levelBlurbKey(lvl) {
 }
 // Sector type → typed-mission verb (missions.js); anything else (FINAL) is 'boss'.
 const SECTOR_MISSION = {
-  FURBALL: 'sweep', INTERCEPT: 'intercept', STRIKE: 'strike', ESCORT: 'escort', DEFEND: 'defend',
+  SWEEP: 'sweep', FINAL: 'boss', BOSS: 'boss', FURBALL: 'sweep', INTERCEPT: 'intercept', STRIKE: 'strike', ESCORT: 'escort', DEFEND: 'defend',
   RECON: 'recon', STEALTH: 'stealth', PENETRATE: 'penetrate', ELITE: 'none', DEPOT: 'none',
 };
-function sectorMission(type) { return SECTOR_MISSION[type] || 'boss'; }
+function sectorMission(type, fallback = 'boss') { return SECTOR_MISSION[type] || fallback; }
 
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = { OPERATIONS, levelPlan, levelBlurbKey, sectorMission };
