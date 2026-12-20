@@ -1,4 +1,4 @@
-/* SKYSTRIKE — localization runtime. String tables are js/lang/{en,zh,ko}.js (edit via `node scripts/i18n.mjs`). */
+/* SKYSTRIKE — localization runtime. String tables are js/lang/messages.js (edit via `node scripts/i18n.mjs`). */
 
 let LANG = 'EN';
 

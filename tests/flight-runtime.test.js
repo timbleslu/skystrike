@@ -71,4 +71,29 @@ missiles.push(incoming({}, 10), incoming(target, 1, true));
 assert.equal(ctx.nearestMissileSq(target), Infinity);
 missiles.push(incoming(target, 810), incoming(target, 550));
 assert.equal(ctx.nearestMissileSq(target), 550 ** 2);
-console.log('ok - procedural airframes, bullet reuse and missile threat filtering');
+
+// Switching and losing a contact must both cancel the completed lock.
+const contact = x => ({ alive: true, group: { position: new THREE.Vector3(x, 0, -100) } });
+const near = contact(0), wide = contact(25), ghost = contact(5);
+ghost._ghostT = 1;
+const pilot = { group: new THREE.Group(), lockedTarget: wide, lockProgress: 1 };
+Object.assign(ctx, { player: pilot, enemies: [wide, ghost, near], autoLock: false,
+  t3: new THREE.Vector3(), t4: new THREE.Vector3(), audio: { ui() {} },
+  fwdOf: (group, out) => out.set(0, 0, -1).applyQuaternion(group.quaternion) });
+ctx.cycleLock();
+assert.equal(pilot.lockTarget, near);
+assert.equal(pilot.lockedTarget, null);
+assert.equal(pilot.lockProgress, 0);
+ctx.cycleLock();
+assert.equal(pilot.lockTarget, wide);
+wide._ghostT = 1;
+pilot.lockedTarget = wide;
+pilot.lockProgress = 1;
+ctx.updateLockOn(1 / 60);
+assert.equal(pilot.lockTarget, null);
+assert.equal(pilot.lockedTarget, null);
+assert.equal(pilot.lockProgress, 0);
+near.alive = false;
+ctx.cycleLock();
+assert.equal(pilot.lockTarget, null);
+console.log('ok - procedural airframes, bullet reuse, missile threats and lock changes');

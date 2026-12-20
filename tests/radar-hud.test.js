@@ -8,7 +8,7 @@ assert.ok(routes.length >= 4);
 const params = { waypoints: [{ hit: true }, { hit: false }] };
 const mission = { type: 'penetrate', status: 'active', params, target: 3, progress: 1 };
 const ctx = vm.createContext({ HUDFONT: 'monospace', MAX_WINGMEN: 4, W: 960, H: 540, mission, nextWaypoint });
-for (const f of ['i18n', 'lang/en', 'lang/ko', 'lang/zh', 'hud']) {
+for (const f of ['i18n', 'lang/messages', 'hud']) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', f + '.js'), 'utf8'), ctx);
 }
 const noop = () => {};

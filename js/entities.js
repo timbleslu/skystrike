@@ -809,6 +809,26 @@ function updateMarker(e) {
   e.marker.material.opacity = e.isInCloud ? 0.22 : (locked ? 1.0 : 0.8);
 }
 
+// All air contacts integrate velocity in world space. Callers choose the heading and bank.
+function moveEnemy(e, heading, dt) {
+  e.vel.copy(heading).multiplyScalar(e.speed);
+  e.group.position.addScaledVector(e.vel, dt);
+  e.isInCloud = inCloud(e.group.position);
+}
+
+// Raiders and dogfighters use the same turn and EMP response. Returned heading lives in t4.
+function flyFighter(e, desired, fwd, turnMul, dt) {
+  dirToQuat(desired, q1);
+  e.logicQuat.rotateTowards(q1, e.turnRate * turnMul * dt * (e.stun > 0 ? 0.35 : 1));
+  const nf = fwdQ(e.logicQuat, t4);
+  const cross = t5.copy(fwd).cross(nf);
+  e.bank = damp(e.bank, clamp(-cross.y * 6, -1, 1), 6, dt);
+  q2.setFromAxisAngle(ZAX, e.bank);
+  e.group.quaternion.copy(e.logicQuat).multiply(q2);
+  moveEnemy(e, nf, dt);
+  return nf;
+}
+
 /* hit feedback: brief scale "pop" while hitFlash counts down */
 function tickHitFlash(e, dt, pop) { if (e.hitFlash > 0) { e.hitFlash -= dt; e.group.scale.setScalar(e.baseScale * (1 + (e.hitFlash > 0 ? pop : 0))); } }
 
@@ -936,17 +956,7 @@ function updateRaider(e, dt) {
   const agl = ep.y - terrainH(ep.x, ep.z);
   if (agl < 160) desired.y = Math.max(desired.y, 0.5);
   desired.normalize();
-  dirToQuat(desired, q1);
-  const fwd = fwdQ(e.logicQuat, t3);
-  e.logicQuat.rotateTowards(q1, e.turnRate * 1.15 * dt * (e.stun > 0 ? 0.35 : 1));
-  const nf = fwdQ(e.logicQuat, t4);
-  const cross = t5.copy(fwd).cross(nf);
-  e.bank = damp(e.bank, clamp(-cross.y * 6, -1, 1), 6, dt);
-  q2.setFromAxisAngle(ZAX, e.bank);
-  e.group.quaternion.copy(e.logicQuat).multiply(q2);
-  e.vel.copy(nf).multiplyScalar(e.speed);
-  ep.addScaledVector(e.vel, dt);
-  e.isInCloud = inCloud(ep);
+  const nf = flyFighter(e, desired, fwdQ(e.logicQuat, t3), 1.15, dt);
   animEngines(e.group, 0.85);
   e.trailT -= dt;
   if (e.trailT <= 0 && !e.isInCloud) { spawnTrail(ep, 0xffb4b4, 0.4); e.trailT = 0.06; }
@@ -1117,17 +1127,7 @@ function updateEnemy(e, dt) {
   desired.normalize();
   if (e.elite && e.sprintTimer > 0) { e.sprintTimer -= dt; e.speed = lerp(e.speed, 340, dt * 2.5); }
 
-  dirToQuat(desired, q1);
-  e.logicQuat.rotateTowards(q1, e.turnRate * turnMul * dt * (e.stun > 0 ? 0.35 : 1));   // EMP stun wallows
-  const nf = fwdQ(e.logicQuat, t4);
-  const cross = t5.copy(fwd).cross(nf);
-  e.bank = damp(e.bank, clamp(-cross.y * 6, -1, 1), 6, dt);
-  q2.setFromAxisAngle(ZAX, e.bank);
-  e.group.quaternion.copy(e.logicQuat).multiply(q2);
-
-  e.vel.copy(nf).multiplyScalar(e.speed);
-  e.group.position.addScaledVector(e.vel, dt);
-  e.isInCloud = inCloud(e.group.position);
+  const nf = flyFighter(e, desired, fwd, turnMul, dt);
   e.trailT -= dt;
   if (e.trailT <= 0 && !e.isInCloud && e.speed > 160) { spawnTrail(e.group.position, e.type === 'boss' ? 0xff9adf : 0xffb4b4, 0.4); e.trailT = 0.06; }
   updateMarker(e);
@@ -1236,9 +1236,7 @@ function updateBomber(e, dt) {
   e.bank = damp(e.bank, clamp(-cross.y / Math.max(dt, 1e-3) * 0.9, -0.5, 0.5), 3, dt);   // ~0.45 rad at the 0.5 rad/s max turn
   q2.setFromAxisAngle(ZAX, e.bank);
   e.group.quaternion.copy(e.logicQuat).multiply(q2);
-  e.vel.copy(nf).multiplyScalar(e.speed);
-  e.group.position.addScaledVector(e.vel, dt);
-  e.isInCloud = inCloud(e.group.position);
+  moveEnemy(e, nf, dt);
   e.trailT -= dt;
   if (e.trailT <= 0 && !e.isInCloud) { spawnTrail(e.group.position, 0xffd0a0, 0.45); e.trailT = 0.05; }
   updateMarker(e);
@@ -1341,9 +1339,7 @@ function updateDrone(e, dt) {
   e.logicQuat.rotateTowards(q1, e.turnRate * dt);
   const nf = fwdQ(e.logicQuat, t4);
   e.group.quaternion.copy(e.logicQuat);
-  e.vel.copy(nf).multiplyScalar(e.speed);
-  e.group.position.addScaledVector(e.vel, dt);
-  e.isInCloud = inCloud(e.group.position);
+  moveEnemy(e, nf, dt);
 
   e.trailT -= dt;
   if (e.trailT <= 0 && !e.isInCloud) { spawnTrail(e.group.position, 0xff5a3a, 0.5); e.trailT = 0.04; }
@@ -1440,9 +1436,7 @@ function applyFormationSteer(e, dt) {
   const cruise = leader.speed || 200;
   const tgt = clamp(cruise + gap * 0.9 - 30, 140, 420);     // close the gap, settle near leader speed
   e.speed = lerp(e.speed, tgt, dt * 3);
-  e.vel.copy(nf).multiplyScalar(e.speed);
-  e.group.position.addScaledVector(e.vel, dt);
-  e.isInCloud = inCloud(e.group.position);
+  moveEnemy(e, nf, dt);
   if (e.group.userData.ring) e.group.userData.ring.rotation.z += dt * 2;
   tickHitFlash(e, dt, 0.14);
   animEngines(e.group, 0.7);
