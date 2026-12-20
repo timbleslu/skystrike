@@ -1,0 +1,33 @@
+// Exercise the packaged loaders without downloading or decoding any models.
+// Keep asset names in the game, so new biomes and unit types get checked too.
+import { readFileSync, statSync } from 'node:fs';
+import vm from 'node:vm';
+import * as THREE from 'three';
+
+const requests = new Set();
+class CaptureLoader {
+  setDecoderPath() {}
+  setDRACOLoader() {}
+  load(url) {
+    requests.add(url);
+    return { userData: {} };
+  }
+}
+const game = vm.createContext({
+  gfxTier: 'high',
+  THREE: { ...THREE, TextureLoader: CaptureLoader, GLTFLoader: CaptureLoader, DRACOLoader: CaptureLoader }
+});
+for (const file of ['gfx-textures', 'fx-flip', 'props', 'entities']) {
+  const filename = 'www/js/' + file + '.js';
+  vm.runInContext(readFileSync(filename, 'utf8'), game, { filename });
+}
+for (const load of ['loadTerrainPhotos', 'loadFlipbooks', 'loadProps', 'loadUnitModels', 'loadJetModels']) {
+  const before = requests.size;
+  game[load]();
+  if (requests.size === before) throw Error(load + ' made no asset requests');
+}
+for (const url of requests) {
+  const file = statSync('www/' + url, { throwIfNoEntry: false });
+  if (!file?.isFile() || !file.size) throw Error('Missing or empty packaged asset: ' + url);
+}
+console.log('Verified ' + requests.size + ' packaged model and texture requests');

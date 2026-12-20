@@ -20,9 +20,10 @@ function markShadowCasters(g) {
 function patchJetSurface(mat) {
   mat.onBeforeCompile = (sh) => {
     atmoUniforms(sh);
+    const batched = mat.defines.JET_BATCH;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vOPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOPos = position;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vOPos;' + (batched ? '\nattribute vec3 partPosition;' : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOPos = ' + (batched ? 'partPosition;' : 'position;'));
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', [
         '#include <common>',
@@ -195,6 +196,57 @@ function loftFuselage(cfg, hero) {
   return geo;
 }
 
+// Bake fixed parts once per airframe and paint. Keep the source coordinates for
+// panel shading and reverse mirrored triangles as Three does for negative scales.
+function mergeJetParts(parts) {
+  const positions = [], normals = [], local = [], indices = [];
+  const v = new THREE.Vector3(), normalMatrix = new THREE.Matrix3();
+  for (const mesh of parts) {
+    const { index, attributes: { position, normal } } = mesh.geometry;
+    const base = positions.length / 3;
+    normalMatrix.getNormalMatrix(mesh.matrixWorld);
+    for (let i = 0; i < position.count; i++) {
+      v.fromBufferAttribute(position, i).toArray(local, local.length);
+      v.applyMatrix4(mesh.matrixWorld).toArray(positions, positions.length);
+      v.fromBufferAttribute(normal, i).applyNormalMatrix(normalMatrix).toArray(normals, normals.length);
+    }
+    const order = mesh.matrixWorld.determinant() < 0 ? [0, 2, 1] : [0, 1, 2];
+    for (let i = 0; i < (index || position).count; i += 3) {
+      for (const j of order) indices.push(base + (index ? index.getX(i + j) : i + j));
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(indices);
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('partPosition', new THREE.Float32BufferAttribute(local, 3));
+  return geo;
+}
+
+function batchJetHull(group, key, body, dark) {
+  for (const mat of [body, dark]) {
+    const parts = [];
+    group.traverse(o => { if (o.material === mat) parts.push(o); });
+    if (parts.length < 2) continue;
+    const geo = cacheGeo(key(mat === body ? 'bodyBatch' : 'trimBatch'), () => {
+      group.updateMatrixWorld();
+      return mergeJetParts(parts);
+    });
+    for (const part of parts) {
+      const parent = part.parent;
+      part.removeFromParent();
+      if (parent !== group && !parent.children.length) parent.removeFromParent();
+    }
+    mat.defines = { ...mat.defines, JET_BATCH: 1 };
+    const mesh = parts[0];
+    mesh.geometry = geo;
+    mesh.position.setScalar(0);
+    mesh.quaternion.identity();
+    mesh.scale.setScalar(1);
+    group.add(mesh);
+  }
+}
+
 // Lightweight geometry for Low, ordinary contacts and the interval before a GLB loads.
 // Preserve each planform, canopy, fins, nozzle arrangement and identification lights.
 function buildJet(color, accent, cfg, hero) {
@@ -337,6 +389,7 @@ function buildJet(color, accent, cfg, hero) {
     inner.position.set(x, 0, z + 0.2);
     g.add(shell, inner);
   }
+  if (!hero) batchJetHull(g, gk, body, dark);
   addBurner(g, { xs, y: 0, z, rad: rR, flat }, accent, !!hero);
   g.userData.heatMat = nozIn;
   g.userData.body = body;

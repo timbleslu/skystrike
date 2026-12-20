@@ -15,6 +15,7 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 | `npm run verify` | ALL headless browser gates `scripts/verify-*.mjs` (~15 min, retries once) — **merge gate** |
 | `node scripts/verify-<name>.mjs` | one gate |
 | `node scripts/verify-campaign.mjs [op:idx] [passive]` | campaign bot — all missions, or one (`sarai:2`) |
+| `node scripts/bench-flight.mjs medium --paired` | Seeded 960×540 render benchmark with hull batching off/on/on/off. Each pair of values is median and p95. |
 | `npm run check` | test + verify |
 | `node scripts/i18n.mjs get\|set\|rm\|apply\|check` | edit/inspect strings without opening `js/lang/*` (see Recipes) |
 | `node scripts/shot.mjs <prefix> [tod]` | hangar/flight/fx screenshots (graphics changes) |
@@ -41,7 +42,7 @@ Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` 
 | `terrain.js` · `sea.js` · `clouds-vol.js` · `trails.js` | Terrain mesh + baked AO/sun-shadow/curvature + layered shader · sea shader (sky reflection, glitter, whitecaps) · high-tier raymarched volumetric clouds (WebGL2) · contrail/wingtip ribbon trails |
 | `fx-flip.js` · `props.js` | Flipbook sprites from `assets/fx` (explosion, smoke, flak, splash; procedural fallback until loaded) · Blender models (`assets/models`, names per `assets/MANIFEST.json`): trees/rocks/buildings swapped into `buildGroundObjects`, ground/mission units via `unitModel()` (box-model fallback while loading), missiles via `UNIT_MODELS.aam`. Blender sources: `scripts/blender/{veg,rocks,town,units,ordnance,fx,jet_detail}.py` |
 | `airframes.js` · `roster.js` | Jet geometry spec `SHAPES` · jet roster `JETS` |
-| `entities.js` | Enemy creation + per-type AI (`updateEnemy/Bomber/Drone/Ground/Raider`), jet mesh building, glTF hero models (`JET_MODELS`) |
+| `entities.js` | Enemy creation + per-type AI (`updateEnemy/Bomber/Drone/Ground/Raider`), jet mesh building (cached opaque hull batches on non-hero jets), glTF hero models (`JET_MODELS`) |
 | `combat.js` | Player flight/weapons, missiles, damage, `killEnemy`, specials, boss phase FX, AWACS calls |
 | `main.js` | Game loop `animate`, wave scheduling `nextWave`/`handleWaves`, spawners, wingmen/CCA, `spawnCampaignBoss` |
 | `meta.js` | Persistent progression (SP, jets, skins, perks, achievements, stars, campaign saves) |
@@ -77,7 +78,7 @@ Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` 
 - Before merging: `npm test` + `npm run verify` green. After UI/CSS changes, look at screenshots (`shot.mjs` / `shot-campaign.mjs`) at desktop + phone.
 
 ## Current state
-v1.9 — feature-complete web game: Endless / Daily / Weekly / Boss Rush modes, a 4-act scripted campaign war (2026-12 redesign), meta-progression, EN/ZH/KO. Web package: `npm run build:www` → `www/`. For an optional local iOS wrapper install `npm install --no-save @capacitor/cli@8 @capacitor/core@8 @capacitor/ios@8`, initialize Capacitor with web directory `www`, then run `npx cap add ios`.
+v1.9 — feature-complete web game: Endless / Daily / Weekly / Boss Rush modes, a 4-act scripted campaign war (2026-12 redesign), meta-progression, EN/ZH/KO. Web package: `npm run build:www` → `www/` (checks model and texture requests via `scripts/check-www.mjs`). For an optional local iOS wrapper install `npm install --no-save @capacitor/cli@8 @capacitor/core@8 @capacitor/ios@8`, initialize Capacitor with web directory `www`, then run `npx cap add ios`.
 **Open:** device smoke tests (touch/motion/fps can't be simulated headless); ZH/KO strings are model-reviewed but not yet native-reviewed.
 
 ## Keep this file current — and small
