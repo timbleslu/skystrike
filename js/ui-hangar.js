@@ -41,6 +41,7 @@ function buildHangar() {
   setDifficulty(difficulty);
   document.querySelectorAll('.tbtn').forEach(b => b.addEventListener('click', () => setTimeOfDay(+b.dataset.t)));
   setTimeOfDay(timeOfDay);
+  g('modeRange').addEventListener('click', startRange);
   g('modeEndless').addEventListener('click', () => { opMode = false; saveSettings(); openEndlessSetup(); });
   g('modeOperation').addEventListener('click', () => { opMode = true; saveSettings(); g('modeChoice').classList.remove('show'); openOperationsSelect(); });
   g('modeBack').addEventListener('click', () => { g('modeChoice').classList.remove('show'); audio.ui(); });

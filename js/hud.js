@@ -14,7 +14,13 @@ function rgba(rgb, a) { return 'rgba(' + rgb + ',' + a + ')'; }
 const _spA = {}, _spB = {}, _spC = {}, _spRing = {}, _spEnemy = {}, _spMsl = {};
 const BRACKET_CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
 // screen-edge arrow direction toward a projected point (flipped when it's behind the camera)
-function hudEdgeAngle(p, cx, cy) { return p.behind ? Math.atan2(-(p.y - cy), -(p.x - cx)) : Math.atan2(p.y - cy, p.x - cx); }
+function orientEdgeMarker(ctx, p, cx, cy, inset) {
+  const dx = p.x - cx, dy = p.y - cy;
+  const angle = p.behind ? Math.atan2(-dy, -dx) : Math.atan2(dy, dx);
+  ctx.translate(cx + Math.cos(angle) * (W / 2 - inset), cy + Math.sin(angle) * (H / 2 - inset));
+  ctx.rotate(angle);
+  return angle;
+}
 function hudFmtDist(d) { return d >= 1000 ? (d / 1000).toFixed(1) + t('hud.km') : Math.round(d) + t('hud.m'); }
 function hudOnScreen(p) { return !p.behind && p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H; }
 function hpRgb(f) { return f > 0.5 ? HUD.ok : f > 0.25 ? HUD.reward : HUD.danger; }
@@ -281,7 +287,8 @@ function drawHUD(hudView) {
   }
   for (let i = 0; i < allies.length; i++) if (allies[i].alive) drawAlly(ctx, allies[i], cx, cy, k);
   drawObjectiveCallout(ctx, cx, cy, k);
-  drawStarObjectives(ctx, cx, k);
+  if (rangeRun) drawRangeHud(ctx, cx, k);
+  else drawStarObjectives(ctx, cx, k);
   drawWeatherChip(ctx, k);
 
   if (hudView.gun) drawGunPipper(ctx, hudView.gun, k);
@@ -417,9 +424,7 @@ function drawWingman(ctx, w, cx, cy, k) {
     ctx.fillText(w.name + tag, x, y + s * 0.55 + 12);
     ctx.restore();
   } else {
-    const ang = hudEdgeAngle(p, cx, cy);
-    const ex = cx + Math.cos(ang) * (W / 2 - 48), ey = cy + Math.sin(ang) * (H / 2 - 48);
-    ctx.save(); ctx.translate(ex, ey); ctx.rotate(ang);
+    ctx.save(); orientEdgeMarker(ctx, p, cx, cy, 48);
     ctx.strokeStyle = rgba(col, 0.85); ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-9, -7); ctx.lineTo(-9, 7); ctx.closePath(); ctx.stroke();
     ctx.restore();
@@ -449,8 +454,7 @@ function drawAlly(ctx, a, cx, cy, k) {
     ctx.fillText(hudFmtDist(dist), x, y + s + 12);
     ctx.restore();
   } else if (!a.delivered) {
-    const ang = hudEdgeAngle(p, cx, cy);
-    ctx.save(); ctx.translate(cx + Math.cos(ang) * (W / 2 - 40), cy + Math.sin(ang) * (H / 2 - 40)); ctx.rotate(ang);
+    ctx.save(); orientEdgeMarker(ctx, p, cx, cy, 40);
     ctx.strokeStyle = rgba(col, 0.9); ctx.lineWidth = 2.5;
     ctx.strokeRect(-7, -7, 14, 14);
     ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(9, -5); ctx.lineTo(9, 5); ctx.closePath(); ctx.stroke();
@@ -524,8 +528,7 @@ function drawMissionWaypoint(ctx, cx, cy, k, reduce, wp) {
     ctx.fillStyle = rgba(col, 0.85); ctx.font = (9 * k) + 'px ' + HUDFONT; ctx.textAlign = 'center';
     ctx.fillText(label + ' ' + dist, x, y - h - 7 * k);
   } else {
-    const ang = hudEdgeAngle(p, cx, cy);
-    ctx.translate(cx + Math.cos(ang) * (W / 2 - 48), cy + Math.sin(ang) * (H / 2 - 48)); ctx.rotate(ang);
+    orientEdgeMarker(ctx, p, cx, cy, 48);
     ctx.beginPath(); ctx.moveTo(24 * k, 0); ctx.lineTo(-16 * k, -13 * k); ctx.lineTo(-16 * k, 13 * k); ctx.closePath(); ctx.stroke();
   }
   ctx.restore();
@@ -762,6 +765,10 @@ function drawEnemy(ctx, e, cx, cy, isNear, k) {
   const locked = player.lockedTarget === e;
   const onScreen = hudOnScreen(p);
 
+  if (e.track) {
+    if (onScreen) drawRangeSight(ctx, p, dist, k, locked);
+    return;
+  }
   if (e.type === 'drone') {   // lightweight diamond so swarms stay readable
     if (!onScreen) return;
     const s = clamp(60000 / Math.max(dist, 1), 9, 34), x = p.x, y = p.y;
@@ -804,15 +811,14 @@ function drawEnemy(ctx, e, cx, cy, isNear, k) {
     else if (e.callsign) { ctx.fillStyle = rgba(HUD.danger, 0.85); ctx.font = '10px ' + HUDFONT; ctx.fillText(e.callsign, x, by - 8); }
     ctx.restore();
   } else {
-    const ang = hudEdgeAngle(p, cx, cy);
-    const rx = W / 2 - 64, ry = H / 2 - 64;
-    ctx.save(); ctx.translate(cx + Math.cos(ang) * rx, cy + Math.sin(ang) * ry); ctx.rotate(ang);
+    ctx.save();
+    const ang = orientEdgeMarker(ctx, p, cx, cy, 64);
     ctx.fillStyle = rgba(col, isNear || raiding ? 1 : 0.9);
-    const bg = raiding ? Math.max(isNear ? 1.4 : 1, 1.25) : isNear ? 1.4 : 1;
+    const bg = isNear ? 1.4 : raiding ? 1.25 : 1;
     ctx.beginPath(); ctx.moveTo(17 * bg, 0); ctx.lineTo(-11 * bg, -9 * bg); ctx.lineTo(-11 * bg, 9 * bg); ctx.closePath(); ctx.fill();
     ctx.restore();
     ctx.fillStyle = rgba(col, 0.85); ctx.font = '10px ' + HUDFONT; ctx.textAlign = 'center';
-    ctx.fillText(hudFmtDist(dist), cx + Math.cos(ang) * (rx - 22), cy + Math.sin(ang) * (ry - 22));
+    ctx.fillText(hudFmtDist(dist), cx + Math.cos(ang) * (W / 2 - 86), cy + Math.sin(ang) * (H / 2 - 86));
   }
 }
 

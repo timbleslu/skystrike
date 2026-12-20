@@ -68,7 +68,7 @@ function onMetaGridClick(e) {
   if (buyPerk(b.dataset.perk)) { updateSpHud(); renderMetaScreen(); audio.ui(); }
   else showBanner(t('meta.needSp'));
 }
-function startGame(i, daily, rush, weekly) {
+function startGame(i, daily, rush, weekly, training = false) {
   if (state !== 'hangar') return;
   if (!daily && !weekly && !jetUnlocked(JETS[i].id)) { showBanner(tf('meta.jetLocked', { c: jetCost(JETS[i].id) })); audio.ui(); return; }
   if (!daily && !rush && !weekly && launchBlocked()) { showBanner(t('meta.buyNeeded')); audio.ui(); return; }   // previewing an UNOWNED skin → must BUY it first (weekly uses the seed jet, not the hangar preview)
@@ -87,7 +87,7 @@ function startGame(i, daily, rush, weekly) {
   if (previewJet) { if (previewScene) previewScene.remove(previewJet); disposeGroup(previewJet); previewJet = null; }
   if (platform) { scene.remove(platform); platform = null; }
 
-  newRunPlayer(i, !bossRush);   // boss-rush is a FIXED loadout — no meta perks
+  newRunPlayer(i, !bossRush && !training);   // boss-rush is a FIXED loadout — no meta perks
   if (weeklyMode && weeklyMods) applyWeeklyMods(player, weeklyMods);
   clearArenaEntities();
   wave = 0; betweenWaves = true; waveTimer = 2.6; crateTimer = 9; strikeWaveActive = false;
@@ -99,6 +99,16 @@ function startGame(i, daily, rush, weekly) {
   noDamageWave = false;
   bossRushIndex = 0; bossRushT0 = performance.now();
   showScreen('playing');
+  if (training) {
+    rangeRun = { pass: 0, elapsed: 0, hits: 0, sweeps: 0 };
+    betweenWaves = false;
+    player.group.position.y = 2000;
+    tutorial.active = false;
+    el.tut?.classList.remove('show');
+    setTxt('lblRd', t('range.targets'));
+    startRangePass();
+    return;
+  }
   if (!bossRush && !isReturningPlayer && !tutorial.done) startTutorial();
   else if (el.tut) el.tut.classList.remove('show');
   if (startWingman) spawnWingman(false, 'STD');
@@ -106,7 +116,9 @@ function startGame(i, daily, rush, weekly) {
 }
 let lastRunRestartable = false;
 function redeployRun() {
+  const retryRange = !!rangeRun;
   returnToHangar();
+  if (retryRange) return startRange();
   if (!lastRunRestartable) return;
   opMode = false;
   startGame(selectedJet);

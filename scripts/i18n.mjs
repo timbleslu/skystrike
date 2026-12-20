@@ -1,10 +1,10 @@
-/* Localization CLI — edit strings without opening the 1000-line js/lang/*.js files.
+/* Localization CLI — edit strings without opening js/lang/messages.js.
      node scripts/i18n.mjs get <key>                          print the key in EN/ZH/KO
      node scripts/i18n.mjs set <key> --en "…" [--zh "…"] [--ko "…"]   add or replace (top-level string keys)
      node scripts/i18n.mjs rm <key> [<key>…]                  delete from all three languages
      node scripts/i18n.mjs apply <file.json> --lang ZH        bulk-replace {key: string} (e.g. a review pass)
      node scripts/i18n.mjs check                              missing/extra keys, {placeholder} mismatches, unused keys
-   New keys are appended at the end of each language table. Nested groups (jet/tech/meta) are edited by hand. */
+   New keys are appended at the end of the shared table. Nested groups (jet/tech/meta) are edited by hand. */
 import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
@@ -13,56 +13,64 @@ const { loadI18N } = require('../tests/lib/i18n.js');
 
 const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const LANGS = ['EN', 'ZH', 'KO'];
-const file = L => path.join(ROOT, 'js', 'lang', L.toLowerCase() + '.js');
-const STR = String.raw`('(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|` + '`(?:[^`\\\\]|\\\\.)*`)';
-const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const lit = s => "'" + s.replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n') + "'";
-const keyRe = k => new RegExp("(['\"])" + esc(k) + "\\1(\\s*:\\s*)" + STR);
+const file = path.join(ROOT, 'js/lang/messages.js');
+const tables = loadI18N();
 
-function setKey(L, key, val) {
-  let s = fs.readFileSync(file(L), 'utf8');
-  const re = keyRe(key);
-  if (re.test(s)) s = s.replace(re, (m, q, sep) => q + key + q + sep + lit(val));
-  else {
-    const end = s.lastIndexOf('\n};');
-    if (end < 0) throw new Error('no closing }; in ' + file(L));
-    s = s.slice(0, end) + '\n  ' + lit(key) + ': ' + lit(val) + ',' + s.slice(end);
+function saveMessages() {
+  const source = fs.readFileSync(file, 'utf8');
+  const start = source.indexOf('  message(');
+  const end = source.lastIndexOf('\n}');
+  if (start < 0 || end < start) throw Error('Cannot locate message rows');
+  const keys = new Set(LANGS.flatMap(L => Object.keys(tables[L])));
+  const rows = [];
+  for (const key of keys) {
+    const values = LANGS.map(L => tables[L][key] ?? null);
+    if (values.some(value => typeof value === 'string')) {
+      rows.push('  message(' + [key, ...values].map(v => JSON.stringify(v)).join(', ') + ');');
+    }
   }
-  fs.writeFileSync(file(L), s);
+  fs.writeFileSync(file, source.slice(0, start) + rows.join('\n') + source.slice(end));
 }
-function rmKey(L, key) {
-  const s = fs.readFileSync(file(L), 'utf8');
-  const re = new RegExp("[ \\t]*(['\"])" + esc(key) + "\\1\\s*:\\s*" + STR + "\\s*,[ \\t]*\\n?");
-  const out = s.replace(re, '').replace(/\n[ \t]*\n(?=[ \t]*\n)/g, '\n');
-  fs.writeFileSync(file(L), out);
-  return out !== s;
+
+function checkKey(key) {
+  if (key in Object.prototype || LANGS.some(L => typeof tables[L][key] === 'object')) {
+    throw Error('Reserved or nested key: ' + key);
+  }
 }
 function flag(name) { const i = process.argv.indexOf('--' + name); return i > 0 ? process.argv[i + 1] : undefined; }
 const tokens = s => (String(s).match(/\{[a-zA-Z]+\}/g) || []).sort().join(',');
 
 const [cmd, ...args] = process.argv.slice(2);
 if (cmd === 'get') {
-  const I = loadI18N();
+  const I = tables;
   for (const L of LANGS) console.log(L + ': ' + JSON.stringify(I[L][args[0]]));
 } else if (cmd === 'set') {
   const key = args[0]; let n = 0;
   if (!key || key.startsWith('--')) throw new Error('usage: set <key> --en "…" [--zh "…"] [--ko "…"]');
-  for (const L of LANGS) { const v = flag(L.toLowerCase()); if (v != null) { setKey(L, key, v); n++; } }
-  if (!loadI18N().EN[key]) console.warn('warning: ' + key + ' has no EN value (t() falls back to EN, then the raw key)');
+  checkKey(key);
+  for (const L of LANGS) { const v = flag(L.toLowerCase()); if (v != null) { tables[L][key] = v; n++; } }
+  saveMessages();
+  if (!tables.EN[key]) console.warn('warning: ' + key + ' has no EN value (t() falls back to EN, then the raw key)');
   console.log('set ' + key + ' in ' + n + ' language(s)');
 } else if (cmd === 'rm') {
-  for (const key of args) console.log(key + ': ' + LANGS.map(L => L + (rmKey(L, key) ? '✓' : '·')).join(' '));
+  for (const key of args) {
+    checkKey(key);
+    console.log(key + ': ' + LANGS.map(L => L + (key in tables[L] ? '✓' : '·')).join(' '));
+    for (const L of LANGS) delete tables[L][key];
+  }
+  saveMessages();
 } else if (cmd === 'apply') {
   const L = (flag('lang') || '').toUpperCase(); if (!LANGS.includes(L)) throw new Error('--lang EN|ZH|KO required');
-  const map = JSON.parse(fs.readFileSync(args[0], 'utf8')), EN = loadI18N().EN; let ok = 0; const skipped = [];
+  const map = JSON.parse(fs.readFileSync(args[0], 'utf8')), EN = tables.EN; let ok = 0; const skipped = [];
   for (const [k, v] of Object.entries(map)) {
     if (typeof v !== 'string' || typeof EN[k] !== 'string') { skipped.push(k + ' (not a top-level string key)'); continue; }
     if (tokens(v) !== tokens(EN[k])) { skipped.push(k + ' (placeholders ' + tokens(v) + ' ≠ EN ' + tokens(EN[k]) + ')'); continue; }
-    setKey(L, k, v); ok++;
+    tables[L][k] = v; ok++;
   }
+  saveMessages();
   console.log('applied ' + ok + ' → ' + L + (skipped.length ? '\nskipped:\n  ' + skipped.join('\n  ') : ''));
 } else if (cmd === 'check') {
-  const I = loadI18N(); let bad = 0;
+  const I = tables; let bad = 0;
   const strKeys = L => Object.keys(I[L]).filter(k => typeof I[L][k] === 'string');
   for (const L of ['ZH', 'KO']) {
     const miss = strKeys('EN').filter(k => I[L][k] == null), extra = strKeys(L).filter(k => I.EN[k] == null);

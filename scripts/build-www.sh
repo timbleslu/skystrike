@@ -16,4 +16,5 @@ done
 for name in conifer_a conifer_b broadleaf_a broadleaf_b palm_a shrub_desert_a; do
   cp "assets/models/veg/$name.glb" www/assets/models/veg/
 done
+node scripts/check-www.mjs
 echo "www/ ready"

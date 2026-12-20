@@ -18,35 +18,17 @@
    returned page before the first goto — preserving each script's exact error-capture timing. */
 import { chromium } from 'playwright';
 import http from 'http';
-import { readFile } from 'fs/promises';
-import { extname, join } from 'path';
+import { fileURLToPath } from 'node:url';
+import { gameHandler } from './serve.mjs';
 
-const MIME = {
-  '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css',
-  '.png': 'image/png', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.json': 'application/json',
-  '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream',
-  '.wasm': 'application/wasm', '.svg': 'image/svg+xml',
-};
-
-const ROOT = new URL('../..', import.meta.url).pathname;
-
-function makeServer(root) {
-  return http.createServer(async (req, res) => {
-    const p = req.url === '/' ? '/index.html' : decodeURIComponent(req.url.split('?')[0]);
-    try {
-      const data = await readFile(join(root, p));
-      res.writeHead(200, { 'content-type': MIME[extname(p)] || 'application/octet-stream' });
-      res.end(data);
-    } catch { res.writeHead(404); res.end(); }
-  });
-}
+const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 
 export async function launchGame(opts = {}) {
   const { viewport = { width: 1280, height: 720 }, initScript } = opts;
-  const server = makeServer(ROOT);
-  await new Promise(r => server.listen(0, r));
+  const server = http.createServer(gameHandler(opts.directory || ROOT, opts.compress));
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
   const port = server.address().port;
-  const browser = await chromium.launch();
+  const browser = await chromium.launch().catch(err => { server.close(); throw err; });
   const page = await browser.newPage({ viewport });
   page.setDefaultNavigationTimeout(180000);
   if (initScript) await page.addInitScript(initScript);

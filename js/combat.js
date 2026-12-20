@@ -611,6 +611,7 @@ function killEnemy(e, byPlayer = true, byCCA) {
   const big = e.type === 'boss' || e.type === 'bomber';
   e.alive = false; explode(e.group.position, big);
   if (byPlayer) { haptic(big ? [30, 30, 30] : 20); shakeCam(big ? 0.42 : 0.25); audio.killSfx(); killFlash = big ? 0.5 : 0.28; }
+  if (e.track) return scoreRangeTarget(e);
   const pts = e.type === 'boss' ? 6000 : e.type === 'bomber' ? 3000 : e.elite ? 2500 : e.type === 'ground' ? 450 : e.type === 'drone' ? 250 : 1000;
   player.streak = streakStep(player.streak, 'kill', performance.now() / 1000);
   const kr = awardKill(
@@ -710,7 +711,7 @@ function aliveByDistance(pos) {
 /* ---------------- AWACS support calls ---------------- */
 // Free but cooldown-gated and capped per sector; the decision is the pure awacsResolve (core.js).
 function awacsAction(key) {
-  if (!player) return false;
+  if (!player || rangeRun) return false;
   if (campaignMode && sortie.noSupport) { showBanner(t('banner.noSupport')); audio.warn(); return false; }
   const now = performance.now() / 1000;
   const res = awacsResolve({ uses: awacsUses, last: awacsLast }, AWACS_COOLDOWNS, AWACS_USES_MAX, key, now);
@@ -745,20 +746,21 @@ function cycleLock() {
     const ang = Math.acos(clamp(fwd.dot(to), -1, 1));
     if (ang < 1.05) cand.push({ e, ang });
   }
-  if (!cand.length) { player.lockTarget = null; player.lockedTarget = null; player.lockProgress = 0; audio.ui(); return; }
   cand.sort((a, b) => a.ang - b.ang);
-  let idx = cand.findIndex(o => o.e === player.lockTarget);
-  idx = (idx + 1) % cand.length;
-  player.lockTarget = cand[idx].e; player.lockProgress = 0; player.lockedTarget = null; audio.ui();
+  const idx = cand.findIndex(o => o.e === player.lockTarget);
+  selectLock(cand.length ? cand[(idx + 1) % cand.length].e : null);
+  audio.ui();
+}
+function selectLock(target) {
+  player.lockTarget = target;
+  player.lockProgress = 0;
+  player.lockedTarget = null;
 }
 function updateLockOn(dt) {
-  if (!player.lockTarget || !player.lockTarget.alive) {
-    if (autoLock) player.lockTarget = nearestEnemyInFront(0.94);
-    player.lockProgress = 0; player.lockedTarget = null;
-  }
+  if (!player.lockTarget?.alive) selectLock(autoLock ? nearestEnemyInFront(0.94) : player.lockTarget);
   const tgt = player.lockTarget;
-  if (!tgt || !tgt.alive) { player.lockProgress = 0; player.lockedTarget = null; return; }
-  if (tgt._ghostT > 0) { player.lockTarget = null; player.lockProgress = 0; player.lockedTarget = null; return; }   // cloaked rival drops lock
+  if (!tgt?.alive) return;
+  if (tgt._ghostT > 0) return selectLock(null);   // cloaked rival drops lock
   const fwd = fwdOf(player.group, t3);
   const to = t4.copy(tgt.group.position).sub(player.group.position);
   const dist = to.length(); to.multiplyScalar(1 / Math.max(dist, 0.001));

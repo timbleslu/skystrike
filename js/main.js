@@ -917,9 +917,14 @@ function animate() {
     for (let i = enemies.length - 1; i >= 0; i--) if (!enemies[i].alive) enemies.splice(i, 1);
     updateMission(dt * ts);
     tickCampaignEnd(dt);
-    if (bossRush) handleBossRush(dt);
-    else handleWaves(dt);
-    maybeSpawnCrate(dt);
+    if (rangeRun) {
+      tickRange(dt);
+      if (state !== 'playing') { renderFrame(); return; }
+    } else {
+      if (bossRush) handleBossRush(dt);
+      else handleWaves(dt);
+      maybeSpawnCrate(dt);
+    }
     updateCamera(dt);
     updateRibbons(dt * ts);
     updatePlayerShadow();

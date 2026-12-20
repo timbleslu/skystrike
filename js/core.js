@@ -224,6 +224,12 @@ function resolveDamage(state, hit) {
   return { amt, crit, hp, hpDelta, died: hp <= 0, executed, playerDmg, rp };
 }
 
+/* ---------------- training range ---------------- */
+const RANGE_PASS_SECONDS = 5, RANGE_PASSES = 12;
+const RANGE_SECONDS = RANGE_PASS_SECONDS * RANGE_PASSES;
+function rangeStage(pass) { return Math.ceil(pass / 4); }
+function rangeScore(targets, sweeps) { return 100 * (targets + sweeps); }
+
 /* ---------------- boss rush ---------------- */
 const BOSS_RUSH_POOL = ['boss', 'boss', 'boss', 'boss', 'boss'];
 const BOSS_RUSH_TOTAL = BOSS_RUSH_POOL.length;
@@ -1547,6 +1553,7 @@ function interceptDoomed(progress, target, aliveTargets, spawnedAll) {
 // Node tests only; in the browser `module` is undefined and every symbol above is a plain global.
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
+    RANGE_PASS_SECONDS, RANGE_PASSES, RANGE_SECONDS, rangeStage, rangeScore,
     reqSatisfied,
     TWO_PI, DEG, clamp, lerp, rand, randInt, damp,
     NIGHT_RADAR_MUL, WEATHER, resolveWeather, rollWeather,

@@ -20,9 +20,10 @@ function markShadowCasters(g) {
 function patchJetSurface(mat) {
   mat.onBeforeCompile = (sh) => {
     atmoUniforms(sh);
+    const batched = mat.defines.JET_BATCH;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vOPos;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOPos = position;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 vOPos;' + (batched ? '\nattribute vec3 partPosition;' : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOPos = ' + (batched ? 'partPosition;' : 'position;'));
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', [
         '#include <common>',
@@ -195,6 +196,57 @@ function loftFuselage(cfg, hero) {
   return geo;
 }
 
+// Bake fixed parts once per airframe and paint. Keep the source coordinates for
+// panel shading and reverse mirrored triangles as Three does for negative scales.
+function mergeJetParts(parts) {
+  const positions = [], normals = [], local = [], indices = [];
+  const v = new THREE.Vector3(), normalMatrix = new THREE.Matrix3();
+  for (const mesh of parts) {
+    const { index, attributes: { position, normal } } = mesh.geometry;
+    const base = positions.length / 3;
+    normalMatrix.getNormalMatrix(mesh.matrixWorld);
+    for (let i = 0; i < position.count; i++) {
+      v.fromBufferAttribute(position, i).toArray(local, local.length);
+      v.applyMatrix4(mesh.matrixWorld).toArray(positions, positions.length);
+      v.fromBufferAttribute(normal, i).applyNormalMatrix(normalMatrix).toArray(normals, normals.length);
+    }
+    const order = mesh.matrixWorld.determinant() < 0 ? [0, 2, 1] : [0, 1, 2];
+    for (let i = 0; i < (index || position).count; i += 3) {
+      for (const j of order) indices.push(base + (index ? index.getX(i + j) : i + j));
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setIndex(indices);
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('partPosition', new THREE.Float32BufferAttribute(local, 3));
+  return geo;
+}
+
+function batchJetHull(group, key, body, dark) {
+  for (const mat of [body, dark]) {
+    const parts = [];
+    group.traverse(o => { if (o.material === mat) parts.push(o); });
+    if (parts.length < 2) continue;
+    const geo = cacheGeo(key(mat === body ? 'bodyBatch' : 'trimBatch'), () => {
+      group.updateMatrixWorld();
+      return mergeJetParts(parts);
+    });
+    for (const part of parts) {
+      const parent = part.parent;
+      part.removeFromParent();
+      if (parent !== group && !parent.children.length) parent.removeFromParent();
+    }
+    mat.defines = { ...mat.defines, JET_BATCH: 1 };
+    const mesh = parts[0];
+    mesh.geometry = geo;
+    mesh.position.setScalar(0);
+    mesh.quaternion.identity();
+    mesh.scale.setScalar(1);
+    group.add(mesh);
+  }
+}
+
 // Lightweight geometry for Low, ordinary contacts and the interval before a GLB loads.
 // Preserve each planform, canopy, fins, nozzle arrangement and identification lights.
 function buildJet(color, accent, cfg, hero) {
@@ -337,6 +389,7 @@ function buildJet(color, accent, cfg, hero) {
     inner.position.set(x, 0, z + 0.2);
     g.add(shell, inner);
   }
+  if (!hero) batchJetHull(g, gk, body, dark);
   addBurner(g, { xs, y: 0, z, rad: rR, flat }, accent, !!hero);
   g.userData.heatMat = nozIn;
   g.userData.body = body;
@@ -756,6 +809,26 @@ function updateMarker(e) {
   e.marker.material.opacity = e.isInCloud ? 0.22 : (locked ? 1.0 : 0.8);
 }
 
+// All air contacts integrate velocity in world space. Callers choose the heading and bank.
+function moveEnemy(e, heading, dt) {
+  e.vel.copy(heading).multiplyScalar(e.speed);
+  e.group.position.addScaledVector(e.vel, dt);
+  e.isInCloud = inCloud(e.group.position);
+}
+
+// Raiders and dogfighters use the same turn and EMP response. Returned heading lives in t4.
+function flyFighter(e, desired, fwd, turnMul, dt) {
+  dirToQuat(desired, q1);
+  e.logicQuat.rotateTowards(q1, e.turnRate * turnMul * dt * (e.stun > 0 ? 0.35 : 1));
+  const nf = fwdQ(e.logicQuat, t4);
+  const cross = t5.copy(fwd).cross(nf);
+  e.bank = damp(e.bank, clamp(-cross.y * 6, -1, 1), 6, dt);
+  q2.setFromAxisAngle(ZAX, e.bank);
+  e.group.quaternion.copy(e.logicQuat).multiply(q2);
+  moveEnemy(e, nf, dt);
+  return nf;
+}
+
 /* hit feedback: brief scale "pop" while hitFlash counts down */
 function tickHitFlash(e, dt, pop) { if (e.hitFlash > 0) { e.hitFlash -= dt; e.group.scale.setScalar(e.baseScale * (1 + (e.hitFlash > 0 ? pop : 0))); } }
 
@@ -883,17 +956,7 @@ function updateRaider(e, dt) {
   const agl = ep.y - terrainH(ep.x, ep.z);
   if (agl < 160) desired.y = Math.max(desired.y, 0.5);
   desired.normalize();
-  dirToQuat(desired, q1);
-  const fwd = fwdQ(e.logicQuat, t3);
-  e.logicQuat.rotateTowards(q1, e.turnRate * 1.15 * dt * (e.stun > 0 ? 0.35 : 1));
-  const nf = fwdQ(e.logicQuat, t4);
-  const cross = t5.copy(fwd).cross(nf);
-  e.bank = damp(e.bank, clamp(-cross.y * 6, -1, 1), 6, dt);
-  q2.setFromAxisAngle(ZAX, e.bank);
-  e.group.quaternion.copy(e.logicQuat).multiply(q2);
-  e.vel.copy(nf).multiplyScalar(e.speed);
-  ep.addScaledVector(e.vel, dt);
-  e.isInCloud = inCloud(ep);
+  const nf = flyFighter(e, desired, fwdQ(e.logicQuat, t3), 1.15, dt);
   animEngines(e.group, 0.85);
   e.trailT -= dt;
   if (e.trailT <= 0 && !e.isInCloud) { spawnTrail(ep, 0xffb4b4, 0.4); e.trailT = 0.06; }
@@ -964,6 +1027,7 @@ const _jinkIn = { lockedByPlayer: false, jinkCd: 0 };
 const _aimIn = { ang: 0, dist: 0, gunCone: 0, gunRange: 0, engaged: true, canSee: false };
 const _evadeState = { lastEvade: undefined, flares: 0 }, _evadeThreat = { lockProgress: 0, missileDist: Infinity };
 function updateEnemy(e, dt) {
+  if (e.track) return moveRangeTarget(e, dt);
   if (e.type === 'ground') { updateGround(e, dt); return; }
   if (e.type === 'drone') { updateDrone(e, dt); return; }
   if (e.type === 'bomber') { updateBomber(e, dt); return; }
@@ -1064,17 +1128,7 @@ function updateEnemy(e, dt) {
   desired.normalize();
   if (e.elite && e.sprintTimer > 0) { e.sprintTimer -= dt; e.speed = lerp(e.speed, 340, dt * 2.5); }
 
-  dirToQuat(desired, q1);
-  e.logicQuat.rotateTowards(q1, e.turnRate * turnMul * dt * (e.stun > 0 ? 0.35 : 1));   // EMP stun wallows
-  const nf = fwdQ(e.logicQuat, t4);
-  const cross = t5.copy(fwd).cross(nf);
-  e.bank = damp(e.bank, clamp(-cross.y * 6, -1, 1), 6, dt);
-  q2.setFromAxisAngle(ZAX, e.bank);
-  e.group.quaternion.copy(e.logicQuat).multiply(q2);
-
-  e.vel.copy(nf).multiplyScalar(e.speed);
-  e.group.position.addScaledVector(e.vel, dt);
-  e.isInCloud = inCloud(e.group.position);
+  const nf = flyFighter(e, desired, fwd, turnMul, dt);
   e.trailT -= dt;
   if (e.trailT <= 0 && !e.isInCloud && e.speed > 160) { spawnTrail(e.group.position, e.type === 'boss' ? 0xff9adf : 0xffb4b4, 0.4); e.trailT = 0.06; }
   updateMarker(e);
@@ -1183,9 +1237,7 @@ function updateBomber(e, dt) {
   e.bank = damp(e.bank, clamp(-cross.y / Math.max(dt, 1e-3) * 0.9, -0.5, 0.5), 3, dt);   // ~0.45 rad at the 0.5 rad/s max turn
   q2.setFromAxisAngle(ZAX, e.bank);
   e.group.quaternion.copy(e.logicQuat).multiply(q2);
-  e.vel.copy(nf).multiplyScalar(e.speed);
-  e.group.position.addScaledVector(e.vel, dt);
-  e.isInCloud = inCloud(e.group.position);
+  moveEnemy(e, nf, dt);
   e.trailT -= dt;
   if (e.trailT <= 0 && !e.isInCloud) { spawnTrail(e.group.position, 0xffd0a0, 0.45); e.trailT = 0.05; }
   updateMarker(e);
@@ -1288,9 +1340,7 @@ function updateDrone(e, dt) {
   e.logicQuat.rotateTowards(q1, e.turnRate * dt);
   const nf = fwdQ(e.logicQuat, t4);
   e.group.quaternion.copy(e.logicQuat);
-  e.vel.copy(nf).multiplyScalar(e.speed);
-  e.group.position.addScaledVector(e.vel, dt);
-  e.isInCloud = inCloud(e.group.position);
+  moveEnemy(e, nf, dt);
 
   e.trailT -= dt;
   if (e.trailT <= 0 && !e.isInCloud) { spawnTrail(e.group.position, 0xff5a3a, 0.5); e.trailT = 0.04; }
@@ -1387,9 +1437,7 @@ function applyFormationSteer(e, dt) {
   const cruise = leader.speed || 200;
   const tgt = clamp(cruise + gap * 0.9 - 30, 140, 420);     // close the gap, settle near leader speed
   e.speed = lerp(e.speed, tgt, dt * 3);
-  e.vel.copy(nf).multiplyScalar(e.speed);
-  e.group.position.addScaledVector(e.vel, dt);
-  e.isInCloud = inCloud(e.group.position);
+  moveEnemy(e, nf, dt);
   if (e.group.userData.ring) e.group.userData.ring.rotation.z += dt * 2;
   tickHitFlash(e, dt, 0.14);
   animEngines(e.group, 0.7);

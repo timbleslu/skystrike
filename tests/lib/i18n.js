@@ -1,8 +1,8 @@
 'use strict';
-// Shared Node loader for the localization tables: evaluates js/i18n.js + js/lang/{en,zh,ko}.js in a VM
+// Shared Node loader for the localization tables: evaluates js/i18n.js + js/lang/messages.js in a VM
 const vm = require('vm'), fs = require('fs'), path = require('path');
 const JS = path.join(__dirname, '..', '..', 'js');
-const LANG_FILES = ['i18n.js', 'lang/en.js', 'lang/zh.js', 'lang/ko.js'];
+const LANG_FILES = ['i18n.js', 'lang/messages.js'];
 function loadI18N() {
   const g = fs.readFileSync(path.join(JS, 'globals.js'), 'utf8').match(/MAX_WINGMEN\s*=\s*(\d+)/);
   const ctx = { MAX_WINGMEN: g ? +g[1] : 3 };
