@@ -70,7 +70,8 @@ const bPlan = levelPlan(bossLvl);
 assert.strictEqual(bPlan.boss, true, 'rook plan flags boss:true (type FINAL)');
 assert.strictEqual(bPlan.mission, 'boss', 'rook plan mission = boss');
 
-const VALID_STAR_TYPES = ['kills', 'clean', 'objective', 'noDamage', 'accuracy', 'flawless', 'gunOnly', 'noFlares', 'fastClear', 'killsN', 'alliesIntact', 'stayLow', 'noBarrage'];
+const { levelConds } = require('../js/meta.js');
+const VALID_STAR_TYPES = ['kills', 'clean', 'objective', 'noDamage', 'accuracy', 'flawless', 'gunOnly', 'noFlares', 'fastClear', 'killsN', 'alliesIntact', 'stayLow', 'silent', 'noBarrage'];
 const KNOWN_BOSS_PATTERNS = ['standoff', 'headOn', 'dive', 'mirror'];
 const KNOWN_BOSS_FLAGS = ['chaff', 'mirror'];
 
@@ -83,6 +84,7 @@ OPERATIONS.forEach(function (op) {
     const where = op.id + '.' + lvl.id;
     assert.ok(Number.isInteger(lvl.waves) && lvl.waves >= 1 && lvl.waves <= LEVEL_WAVE_CAP,
       where + ' waves is an int in 1..' + LEVEL_WAVE_CAP + ' (got ' + lvl.waves + ')');
+    assert.strictEqual(new Set(levelConds(lvl).map(c => c.type)).size, 3, where + ' must have three distinct goals');
     assert.ok(lvl.starUnique && typeof lvl.starUnique === 'object', where + ' has a starUnique descriptor');
     assert.ok(VALID_STAR_TYPES.indexOf(lvl.starUnique.type) !== -1,
       where + ' starUnique.type is a valid starCondMet type (' + lvl.starUnique.type + ')');

@@ -110,15 +110,17 @@ function drawGunPipper(ctx, sol, k) {
 // Secondary-objective (star) checklist, top-centre. In a campaign level it shows the level's three real
 // conditions judged live by starCondLive; elsewhere it mirrors evalStars' conditions. On SHORT screens
 // (landscape phones) it collapses to one pip row. starObjectivesBottom() is the top edge of the pitch-ladder window.
-const STAR_Y = 72, STAR_ROW = 15;
+const STAR_ROW = 15;
+function radarRouteActive() { return mission && mission.status === 'active' && mission.type === 'penetrate'; }
+function starTop(k) { return radarRouteActive() ? 44 + 54 * radarScale(k) + 4 * k : 72; }
 function starObjectivesCompact() { return H < 560; }
-function starObjectivesBottom(k) { return STAR_Y + (starObjectivesCompact() ? 1 : 3) * STAR_ROW * k + 5 * k; }
+function starObjectivesBottom(k) { return starTop(k) + (starObjectivesCompact() ? 1 : 3) * STAR_ROW * k + 5 * k; }
 function campaignStarItems() {
-  const lvl = currentCampaignLevel();
-  if (!campaignMode || !lvl) return null;
-  const lr = levelRunDelta(run, campaignLevelRunBase);
-  const elapsed = campaignLevelT0 ? (performance.now() - campaignLevelT0) / 1000 : 0;
-  return levelConds(lvl).slice(0, 3).map(c => {
+  if (!campaignMode || !sortie) return null;
+  const lr = levelRunDelta(run, sortie.base);
+  const elapsed = sortie.elapsed;
+  lr.expectedKills = lr.spawned;
+  return sortie.conditions.map(c => {
     const live = starCondLive(c, lr, { elapsed });
     let label = tf('stars.cond.' + c.type, { n: c.n || 0 });
     if (c.type === 'fastClear' && live.state === 'track') label += ' (' + fmtClock(live.cur) + ')';
@@ -147,8 +149,8 @@ function drawStarObjectives(ctx, cx, k) {
   for (let i = 0; i < lines.length; i++) maxW = Math.max(maxW, ctx.measureText(lines[i][1]).width);
   const padX = 8 * k, padY = 3 * k;
   ctx.fillStyle = 'rgba(4,8,12,0.46)';   // backing plate so the checklist reads over bright sky
-  ctx.fillRect(cx - maxW / 2 - padX, STAR_Y - padY, maxW + padX * 2, lines.length * STAR_ROW * k + padY * 2 - 2 * k);
-  let y = STAR_Y;
+  let y = starTop(k);
+  ctx.fillRect(cx - maxW / 2 - padX, y - padY, maxW + padX * 2, lines.length * STAR_ROW * k + padY * 2 - 2 * k);
   for (let i = 0; i < lines.length; i++) {
     const label = lines[i][1];
     ctx.fillStyle = starFill(lines[i][0]);
@@ -261,15 +263,19 @@ function drawHUD(hudView) {
   }
 
   if (mission && mission.status === 'active') {   // objective readout (top-centre), tinted by urgency
-    const detHot = mission.type === 'stealth' && mission.params.detect >= 0.6;
-    const timed = (mission.type === 'intercept' && mission.timer <= 10) || detHot;
-    ctx.fillStyle = rgba(timed ? HUD.warn : HUD.primary, 0.95);
-    ctx.font = 'bold ' + (15 * k) + 'px ' + HUDFONT; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-    let line = objectiveText(mission);
-    if (mission.type === 'intercept') line += '   ⏱ ' + fmtClock(Math.max(0, mission.timer));
-    ctx.fillText(line, cx, 44);   // below the top-centre pause button
-    ctx.textBaseline = 'middle';
-    if (mission.type === 'recon' || mission.type === 'stealth' || mission.type === 'escort') drawMissionWaypoint(ctx, cx, cy, k, reduce);
+    if (radarRouteActive()) drawRadarLimit(ctx, cx, k);
+    else {
+      const detHot = mission.type === 'stealth' && mission.params.detect >= 0.6;
+      const timed = (mission.type === 'intercept' && mission.timer <= 10) || detHot;
+      ctx.fillStyle = rgba(timed ? HUD.warn : HUD.primary, 0.95);
+      ctx.font = 'bold ' + (15 * k) + 'px ' + HUDFONT; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      let line = objectiveText(mission);
+      if (mission.type === 'intercept') line += '   ⏱ ' + fmtClock(Math.max(0, mission.timer));
+      ctx.fillText(line, cx, 44);   // below the top-centre pause button
+      ctx.textBaseline = 'middle';
+    }
+    const wp = missionWaypoint(mission);
+    if (wp) drawMissionWaypoint(ctx, cx, cy, k, reduce, wp);
     if (mission.type === 'stealth') { drawStealthThreats(ctx); drawDetectionBar(ctx, cx, k, reduce); drawStealthWarning(ctx, Math.max(mission.params._prox || 0, mission.params._coneLOS || 0)); }
     if (mission.type === 'escort' || mission.type === 'defend') drawAllyStatus(ctx, cx, k);
   }
@@ -488,9 +494,11 @@ function drawAllyStatus(ctx, cx, k) {
 
 // Objective pointer (recon/stealth waypoint, escort destination): a gated box when on screen, an edge
 // arrowhead when off. Grows toward arrival (2.0×), shrinks with distance (0.6× at ~4500u).
-function drawMissionWaypoint(ctx, cx, cy, k, reduce) {
-  const wp = mission.type === 'escort' ? mission.params.dest : nextWaypoint(mission.params.waypoints || []);
-  if (!wp) return;
+function missionWaypoint(m) {
+  if (m.type === 'escort') return m.params.dest;
+  if (m.params.waypoints) return nextWaypoint(m.params.waypoints);
+}
+function drawMissionWaypoint(ctx, cx, cy, k, reduce, wp) {
   const dist = Math.round(Math.hypot(wp.x - player.group.position.x, wp.y - player.group.position.y, wp.z - player.group.position.z));
   const arrive = mission.params.hitRadius || 320;
   const wpScale = lerp(0.6, 2.0, clamp((4500 - dist) / (4500 - arrive), 0, 1));
@@ -522,6 +530,34 @@ function drawMissionWaypoint(ctx, cx, cy, k, reduce) {
   }
   ctx.restore();
   ctx.lineWidth = 2;
+}
+
+// Actual clearance and accumulated detection are separate. A descent clears only the former.
+function radarScale(k) { return Math.min(Math.max(k, 0.85), (W - 16) / 336, H < 560 ? 1 : 1.35); }
+function drawRadarLimit(ctx, cx, k) {
+  const p = mission.params, agl = p.agl ?? playerAGL();
+  const margin = p.ceiling - Math.ceil(agl);
+  const tint = margin < 0 ? HUD.danger : margin <= 50 ? HUD.reward : HUD.ok;
+  const fill = p.spotted ? 1 : p.spot;
+  const pressure = p.spotted || fill >= 0.8 ? HUD.danger : margin < 0 ? HUD.warn : HUD.ink;
+  const status = p.spotted ? t('mission.penetrate.spotted') :
+    tf('mission.penetrate.detect', { pct: Math.floor(fill * 100) }) + (margin < 0 ? ' ↑' : fill > 0 ? ' ↓' : '');
+  const scale = radarScale(k);
+  ctx.save();
+  ctx.translate(cx, 44); ctx.scale(scale, scale);
+  ctx.fillStyle = 'rgba(3,12,18,0.85)'; ctx.fillRect(-168, 0, 336, 49);
+  ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+  ctx.font = 'bold 14px ' + HUDFONT; ctx.fillStyle = rgba(HUD.ink, 1);
+  ctx.fillText(tf('mission.penetrate.alt', { agl: Math.ceil(agl), limit: p.ceiling }), -158, 13, 196);
+  ctx.textAlign = 'right'; ctx.fillStyle = rgba(tint, 1);
+  ctx.fillText(tf(margin < 0 ? 'mission.penetrate.high' : margin === 0 ? 'mission.penetrate.edge' : 'mission.penetrate.low', { n: Math.abs(margin) }), 158, 13, 114);
+  ctx.font = 'bold 12px ' + HUDFONT; ctx.fillStyle = rgba(pressure, 1);
+  ctx.fillText(status, 158, 32, 182);
+  ctx.textAlign = 'left'; ctx.fillStyle = rgba(HUD.primaryBright, 1);
+  ctx.fillText(t('hud.waypoint') + ' ' + mission.progress + '/' + mission.target, -158, 32, 126);
+  ctx.fillStyle = rgba(HUD.dim, 0.45); ctx.fillRect(-158, 42, 316, 4);
+  ctx.fillStyle = rgba(pressure, 1); ctx.fillRect(-158, 42, 316 * fill, 4);
+  ctx.restore();
 }
 
 // Stealth detection bar under the objective line. The fill always renders; only the near-alarm flash is motion-gated.
@@ -853,7 +889,7 @@ function drawRadar() {
   for (let i = 0; i < wingmen.length; i++) if (wingmen[i].alive) plot(wingmen[i].group.position, 45, 255, 176, 4, true);
   for (let i = 0; i < allies.length; i++) { const a = allies[i]; if (a.alive && !a.delivered) plot(a.group.position, 70, 255, 140, a.kind === 'outpost' ? 6 : 4, true); }
   if (mission && mission.status === 'active') {   // current objective point (orange ringed)
-    const wp = mission.type === 'escort' ? mission.params.dest : ((mission.type === 'recon' || mission.type === 'stealth') ? nextWaypoint(mission.params.waypoints || []) : null);
+    const wp = missionWaypoint(mission);
     if (wp) plot(wp, 255, 138, 28, 3, false, true);
   }
   for (let i = 0; i < loots.length; i++) { const isC = loots[i].kind === 'crate'; plot(loots[i].mesh.position, 70, 255, 190, isC ? 4 : 3, isC); }

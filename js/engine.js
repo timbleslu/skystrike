@@ -210,13 +210,14 @@ function initThree() {
   sun.shadow.camera.right = sun.shadow.camera.top = 650;
   sun.shadow.camera.near = 50; sun.shadow.camera.far = 6000;
   sun.shadow.bias = -0.0001; sun.shadow.normalBias = 2.5;
-  refreshGfxTier(); applyGfxQuality();
+  runSettingApply('gfx');
   scene.add(sun.target);
   const rim = new THREE.DirectionalLight(0x77a8ff, 0.55);
   rim.position.set(-0.5, 0.35, -0.9).multiplyScalar(2000); scene.add(rim); rimLight = rim;
 
   clock = new THREE.Clock();
   buildSky(); buildTerrain(); buildClouds(); buildAssets(); buildScenery();
+  syncEffects = buildEffectRenderer();
   applyTimeOfDay(timeOfDay);
 
   makePlatform();
@@ -346,7 +347,114 @@ function aimFlare(u) {
   u.aspect.value = camera.aspect;
   u.flareK.value = inFront && up > -0.02 && sun.intensity > 0.05 ? (1 - Math.min(1, Math.max(Math.abs(_flV.x), Math.abs(_flV.y)) / 1.3)) : 0;
 }
+// Reuse one draw per texture/blend, with independent per-puff RGBA and rotation.
+// Tracers share the same upload path but keep their actual 3D orientation.
+function createBatch(geometry, material, capacity, order = 0) {
+  const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false; // cull each instance before upload
+  mesh.renderOrder = order;
+  mesh.count = 0;
+  scene.add(mesh);
+  return mesh;
+}
+function puffBatch(texture, additive, capacity, order) {
+  const geo = new THREE.PlaneGeometry(1, 1);
+  geo.setAttribute('color', new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage));
+  const mat = new THREE.MeshBasicMaterial({map: texture, transparent: true, vertexColors: true, depthWrite: false,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending});
+  return createBatch(geo, mat, capacity, order);
+}
+function makePuff() {
+  return { position: new THREE.Vector3(), scale: new THREE.Vector3(), material: { color: new THREE.Color(), rotation: 0 }, userData: {} };
+}
+function buildEffectRenderer() {
+  const sky = puffBatch(cumulusTex(), false, 34 * 11, 2);
+  const glow = puffBatch(glowTex(), true, 541);
+  const smoke = puffBatch(cloudPuffTex(), false, 621);
+  ASSET.bulletGeo.computeBoundingSphere();
+  const rounds = [ASSET.bulletMat, ASSET.ebulletMat].map(mat => {
+    mat.forceSinglePass = true; // crossed additive quads
+    return createBatch(ASSET.bulletGeo, mat, 256);
+  });
+  const frustum = new THREE.Frustum(), bounds = new THREE.Sphere();
+  const matrix = new THREE.Matrix4(), rotation = new THREE.Quaternion(), spin = new THREE.Quaternion();
+  const z = new THREE.Vector3(0, 0, 1), visible = [];
+  function collect(p, offset) {
+    bounds.center.copy(p.position);
+    if (offset) bounds.center.add(offset);
+    bounds.radius = 0.708 * Math.max(p.scale.x, p.scale.y);
+    if (!frustum.intersectsSphere(bounds)) return;
+    const v = camera.matrixWorldInverse.elements, c = bounds.center;
+    p.depth = v[2]*c.x + v[6]*c.y + v[10]*c.z;
+    p.offset = offset;
+    visible.push(p);
+  }
+  function uploadPrefix(attr, count) {
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0, count * attr.itemSize);
+    attr.needsUpdate = true;
+  }
+  function upload(batch) {
+    batch.visible = batch.count > 0;
+    if (!batch.visible) return;
+    uploadPrefix(batch.instanceMatrix, batch.count);
+    if (batch.geometry.attributes.color) uploadPrefix(batch.geometry.attributes.color, batch.count);
+  }
+  function drawPuffs(batch) {
+    if (batch !== glow) visible.sort((a,b) => a.depth - b.depth);
+    batch.count = visible.length;
+    for (let i = 0; i < visible.length; i++) {
+      const p = visible[i], m = p.material, c = m.color;
+      bounds.center.copy(p.position);
+      if (p.offset) bounds.center.add(p.offset);
+      rotation.copy(camera.quaternion);
+      if (m.rotation) rotation.multiply(spin.setFromAxisAngle(z, m.rotation));
+      batch.setMatrixAt(i, matrix.compose(bounds.center, rotation, p.scale));
+      batch.geometry.attributes.color.setXYZW(i, c.r, c.g, c.b, m.opacity);
+    }
+    visible.length = 0;
+    upload(batch);
+  }
+  return function syncEffects() {
+    camera.updateMatrixWorld();
+    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    if (!_cloudVolOn) for (const cloud of clouds) for (const p of cloud.children) collect(p, cloud.position);
+    drawPuffs(sky);
+    for (const p of particles) if (p.mesh.userData.pool === 'exhaust') collect(p.mesh);
+    drawPuffs(glow);
+    for (const p of particles) if (p.mesh.userData.pool === 'vapor') collect(p.mesh);
+    drawPuffs(smoke);
+    for (let i = 0; i < rounds.length; i++) {
+      let batch = rounds[i];
+      if (bullets.length > batch.instanceMatrix.count) {
+        scene.remove(batch);
+        batch.dispose();
+        rounds[i] = batch = createBatch(batch.geometry, batch.material, bullets.length * 2);
+      }
+      batch.count = 0;
+      for (const b of bullets) {
+        if (Number(!!b.enemy) !== i) continue;
+        b.mesh.updateMatrix();
+        bounds.copy(batch.geometry.boundingSphere).applyMatrix4(b.mesh.matrix);
+        if (frustum.intersectsSphere(bounds)) batch.setMatrixAt(batch.count++, b.mesh.matrix);
+      }
+      upload(batch);
+    }
+  };
+}
+let syncEffects;
+function getPuff(key, color, opacity, rotation = 0) {
+  const p = PARTICLE_POOL[key]?.pop() || makePuff();
+  p.userData.pool = key;
+  p.material.color.setHex(color);
+  p.material.opacity = opacity;
+  p.material.rotation = rotation;
+  return p;
+}
+
 function renderFrame() {
+  syncEffects();
   if (gfxTier !== 'high' || !bloomSupported()) { renderer.render(scene, camera); return; }
   if (!postFX) buildPostFX();
   const P = postFX;
@@ -373,6 +481,7 @@ const GFX_SHADOW = {
 };
 function applyGfxQuality() {
   if (!sun) return;
+  loadJetModels();
   const s = GFX_SHADOW[gfxTier] || GFX_SHADOW.high;
   sun.shadow.mapSize.set(s.map, s.map);
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }   // force realloc at the new resolution
@@ -445,26 +554,25 @@ function cloudPuffTex() { return CLOUDTEX || (CLOUDTEX = puffCanvas(false)); }
 function cumulusTex() { return CUMULUSTEX || (CUMULUSTEX = puffCanvas(true)); }
 
 function buildClouds() {
-  const tex = cumulusTex();
   for (let i = 0; i < 34; i++) {
-    const g = new THREE.Group();
+    const g = {position: new THREE.Vector3(), children: [], userData: {}};
     const base = rand(300, 640);
     const n = randInt(7, 11);
     for (let p = 0; p < n; p++) {
       // cumulus: wide, heavy lower puffs on a common base, smaller towers stacked above the middle
       const up = Math.pow(Math.random(), 1.6), mid = 1 - up * 0.6;
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: rand(0.8, 0.95), depthWrite: false }));
+      const sp = makePuff();
+      sp.material.opacity = rand(0.8, 0.95);
       sp.position.set(rand(-1, 1) * base * 1.3 * mid, up * base * 0.75, rand(-1, 1) * base * 1.3 * mid);
       const s = rand(1.0, 1.6) * base * (1 - up * 0.35);
       sp.scale.set(s * rand(1.2, 1.5), s * rand(0.75, 0.9), 1);
       sp.position.y += sp.scale.y * 0.35;   // sprite centre sits above the shared base line
-      sp.renderOrder = 2;
       sp.userData.shade = clamp(0.35 + up * 0.65, 0, 1);
-      g.add(sp);
+      g.children.push(sp);
     }
     g.position.set(rand(-10000, 10000), rand(680, 2500), rand(-10000, 10000));
     g.userData.radius = base * 1.55;
-    scene.add(g); clouds.push(g);
+    clouds.push(g);
   }
 }
 function retintClouds(T) {
@@ -482,7 +590,7 @@ function retintClouds(T) {
 let _cloudVolOn = null;
 function updateClouds(dt) {
   const vol = !!(renderer && cloudVolSupported());
-  if (vol !== _cloudVolOn) { _cloudVolOn = vol; for (let i = 0; i < clouds.length; i++) clouds[i].visible = !vol; }
+  _cloudVolOn = vol;
   for (let i = 0; i < clouds.length; i++) {
     const g = clouds[i];
     g.position.x += 14 * dt;
@@ -1089,7 +1197,6 @@ function buildAssets() {
   ASSET.crateEdgeGeo = new THREE.EdgesGeometry(ASSET.crateBoxGeo);
   ASSET.crateRingGeo = new THREE.TorusGeometry(15, 1.1, 8, 24);
   ASSET.crateBeamGeo = new THREE.CylinderGeometry(3, 3, 900, 6, 1, true);
-  loadJetModels();
 }
 
 function buildMissileMesh(enemy) {
@@ -1189,26 +1296,31 @@ function particleSpark(color) {
   return s;
 }
 function releaseParticle(mesh) {
-  scene.remove(mesh);
+  if (mesh.isObject3D) scene.remove(mesh);
   const k = mesh.userData.pool;
   if (k) (PARTICLE_POOL[k] || (PARTICLE_POOL[k] = [])).push(mesh);
 }
 function spawnTrail(pos, color, op, sz) {
   if (particles.length > 540) return;
   const k = sz || 1;
-  const m = particleSprite(glowTex(), true, true, color, op || 0.4);
-  m.position.copy(pos); m.scale.setScalar(rand(6, 10) * k); scene.add(m);
+  const m = getPuff('exhaust', color, op || 0.4);
+  m.position.copy(pos); m.scale.setScalar(rand(6, 10) * k);
   particles.push({ mesh: m, vel: null, life: 0.85 * k, max: 0.85 * k, type: 'trail', grow: 9 * k });
 }
 function spawnShockwave(pos, k, op) {
-  const ring = new THREE.Mesh(ASSET.ringGeo, new THREE.MeshBasicMaterial({ color: 0xffd9a0, transparent: true, opacity: op || 0.85, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  const ring = PARTICLE_POOL.shock?.pop() || new THREE.Mesh(ASSET.ringGeo, new THREE.MeshBasicMaterial({
+    color: 0xffd9a0, transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
+  }));
+  ring.userData.pool = 'shock';
+  ring.scale.setScalar(1);
+  ring.material.opacity = op || 0.85;
   ring.position.copy(pos); ring.lookAt(camera.position); scene.add(ring);
   particles.push({ mesh: ring, vel: null, life: 0.6, max: 0.6, type: 'ring', ringK: k, ringOp: op });
 }
 function spawnMissileTrail(pos, color) {
   if (particles.length > 620) return;
-  const puff = particleSprite(cloudPuffTex(), false, true, color || 0xdfe2e6, 0.26, rand(0, TWO_PI));
-  puff.position.copy(pos); puff.scale.setScalar(rand(4, 7)); scene.add(puff);
+  const puff = getPuff('vapor', color || 0xdfe2e6, 0.26, rand(0, TWO_PI));
+  puff.position.copy(pos); puff.scale.setScalar(rand(4, 7));
   particles.push({ mesh: puff, vel: new THREE.Vector3(rand(-2, 2), rand(-1, 2), rand(-2, 2)), life: rand(0.7, 1.1), max: 1.1, type: 'smoke', grow: 16, rot: rand(-1.2, 1.2) });
 }
 function buildCrate() {

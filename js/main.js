@@ -19,6 +19,7 @@ function nextWave() {
     strikeWaveActive = m.ground;
     bossWaveActive = lastWaveWasBoss = m.boss;
     applyWeather(m.weather); applyTimeOfDay(m.tod);
+    if (sortie.startPhase) noDamageWave = sortie.checkpoint.clean;
     startSectorMission(plan, wave);
     if (!m.objectives) {
       const sectorLine = m.boss ? t('banner.finalTarget') : t(lvl.nameKey); const condLine = weatherLabel();
@@ -185,11 +186,10 @@ function spawnBomber() {
 function spawnInterceptTarget() { spawnBomber()._missionTarget = true; }
 /* Campaign set pieces (campaign redesign 2026-12). Callsigns come from the level row:
    lvl.squadron = ['sable.rook', …] (i18n keys under 'callsign.'), lvl.turncoat = 'hound'. */
-let squadronNext = 0;
 function spawnSquadronAce() {
   const lvl = currentCampaignLevel();
   const names = (lvl && lvl.squadron) || ['sable.lead'];
-  const key = names[squadronNext++ % names.length];
+  const key = names[sortie.squadronNext++ % names.length];
   const e = spawnEliteFighter(aceShapePool());
   e.aceName = jetNameForShape(e.shapeKey);
   e.callsign = t('callsign.' + key); e.squadKey = key;
@@ -460,16 +460,18 @@ function reviveWingman(w) {
   w.flares = 3; w.sprintT = 0; w.priorityCd = 0; w.flareCd = 0; w.forced = null; w.defend = 0;
   showBanner(tf('banner.onStation', { name: w.name })); audio.ui();
 }
-function nearestEnemyForWingman(w) {
-  let best = null, bestScore = Infinity;
+function nearestEnemyForWingman(w, cover = false) {
+  let best = null, bestScore = Infinity, threat = null, nearestThreat = Infinity;
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]; if (!e.alive) continue;
     const d2 = w.group.position.distanceToSquared(e.group.position);
+    // COVER prioritizes the closest active threat, even outside normal acquisition range.
+    if (cover && e.aimingPlayer && d2 < nearestThreat) { threat = e; nearestThreat = d2; }
     if (d2 > 4500 * 4500) continue;
     const s = e.type === 'ground' ? d2 * 2.4 : (e.type === 'drone' ? d2 * 0.8 : d2);
     if (s < bestScore) { bestScore = s; best = e; }
   }
-  return best;
+  return threat || best;
 }
 function wingCommand(kind) {
   if (!firstAliveWingman()) { audio.ui(); showBanner(t('banner.wingNone')); return; }
@@ -512,14 +514,26 @@ function flyWingman(w, desired, turnRate, dt) {
   if (w.hitFlash > 0) { w.hitFlash -= dt; w.group.scale.setScalar(w.baseScale * (1 + (w.hitFlash > 0 ? 0.12 : 0))); }
   else w.group.scale.setScalar(w.baseScale);
 }
-function updateCCA(w, dt) {
+function updateWingTarget(w, dt) {
   w.retargetCd -= dt;
-  if (w.forced && !w.forced.alive) w.forced = null;
-  if (!wingApplyOrder(w)) {
-    if (w.forced) { w.target = w.forced; }
-    else if (!w.target || !w.target.alive || w.retargetCd <= 0) { w.target = nearestEnemyForWingman(w); w.retargetCd = 0.4; }
+  if (!w.cca && w.defend > 0) w.defend -= dt;
+  const order = player.wingOrder || 'FREE';
+  if (order !== 'FREE') {
+    w.forced = null;
+    if (order === 'REGROUP') w.target = null;
+    else if (order === 'ENGAGE' && player.wingTarget && player.wingTarget.alive) w.target = player.wingTarget;
+    else w.target = nearestEnemyForWingman(w, order === 'COVER');
+    return;
   }
-
+  if (w.forced && !w.forced.alive) w.forced = null;
+  if (w.forced) w.target = w.forced;
+  else if (!w.target || !w.target.alive || w.retargetCd <= 0) {
+    w.target = !w.cca && w.defend > 0 ? null : nearestEnemyForWingman(w);
+    w.retargetCd = w.cca ? 0.4 : 0.5;
+  }
+}
+function updateCCA(w, dt) {
+  updateWingTarget(w, dt);
   const terminal = w.expire <= 1.5 || w.hp <= 10;
   let desired = t2, engaging = false;
   if (w.target && w.target.alive) {
@@ -598,14 +612,7 @@ function updateWingmen(dt) {
   }
 }
 function updateWingman(w, dt) {
-  w.retargetCd -= dt;
-  if (w.forced && !w.forced.alive) w.forced = null;
-  if (w.defend > 0) w.defend -= dt;
-  if (!wingApplyOrder(w)) {
-    if (w.forced) { w.target = w.forced; }
-    else if (!w.target || !w.target.alive || w.retargetCd <= 0) { w.target = (w.defend > 0 ? null : nearestEnemyForWingman(w)); w.retargetCd = 0.5; }
-  }
-
+  updateWingTarget(w, dt);
   let desired = t2, engaging = false, aimGood = false, td = Infinity;
   if (w.target && w.target.alive) {
     const tp = w.target.group.position;
@@ -666,11 +673,9 @@ function wingmanFireGun(w) {
     dir = t2.copy(lead || w.target.group.position).sub(w.group.position).normalize();
   } else dir = t2.copy(fwd);
   dir.x += rand(-0.012, 0.012); dir.y += rand(-0.012, 0.012); dir.normalize();
-  const b = getBullet(); b.enemy = false; b.ai = true; b.byCCA = !!w.cca; b.dmg = 5.5 * wingDmgMul; b.life = 1.6;
-  b.mesh.material = ASSET.bulletMat; b.mesh.scale.setScalar(1);
-  b.mesh.position.copy(w.group.position).addScaledVector(fwd, 14);
-  b.vel.copy(dir).multiplyScalar(1500).addScaledVector(w.vel, 0.4);
-  bullets.push(b);
+  const b = spawnBullet(false, 5.5 * wingDmgMul, 1.6, w.group.position, fwd, 14, dir, 1500);
+  b.ai = true; b.byCCA = !!w.cca;
+  b.vel.addScaledVector(w.vel, 0.4);
   if (Math.random() < 0.5) audio.blip(900, 0.035, 'square', 0.04, 560);
 }
 function wingmanFireMissile(w) {
@@ -889,7 +894,9 @@ function animate() {
   audio.tickWeather();
   // the hangar is an opaque full-viewport panel — once its 0.5s fade-in is done nothing behind it is visible,
   // so skip the world sim + draw (the first frames still draw, which also compiles the scene's shaders at boot)
-  const covered = state === 'hangar' && currentScreen === 'hangar' && !g('hangar').classList.contains('hide');
+  const hangarVisible = state === 'hangar' && !g('hangar').classList.contains('hide');
+  if (hangarVisible) drawPreview();
+  const covered = hangarVisible && currentScreen === 'hangar';
   if (!covered) hangarCoverT = 0; else if (!hangarCoverT) hangarCoverT = performance.now();
   if (covered && performance.now() - hangarCoverT > 600) return;
   if (paused) { renderFrame(); return; }
@@ -960,25 +967,6 @@ function wingPlayerLock() {
   if (player.lockTarget && player.lockTarget.alive) return player.lockTarget;
   return null;
 }
-// COVER priority: nearest enemy actively aiming at the player (entities.js maintains e.aimingPlayer each tick).
-function wingCoverTarget(w) {
-  let best = null, bs = Infinity;
-  for (let i = 0; i < enemies.length; i++) {
-    const e = enemies[i];
-    if (!e.alive || !e.group || !e.aimingPlayer) continue;
-    const d2 = w.group.position.distanceToSquared(e.group.position);
-    if (d2 < bs) { bs = d2; best = e; }
-  }
-  return best;
-}
-function wingApplyOrder(w) {
-  const order = player ? (player.wingOrder || 'FREE') : 'FREE';
-  if (order === 'FREE') return false;
-  if (order === 'REGROUP') { w.forced = null; w.target = null; return true; }
-  if (order === 'ENGAGE')  { w.forced = null; w.target = (player.wingTarget && player.wingTarget.alive) ? player.wingTarget : nearestEnemyForWingman(w); return true; }
-  if (order === 'COVER')   { w.forced = null; w.target = wingCoverTarget(w) || nearestEnemyForWingman(w); return true; }
-  return false;
-}
 // Per-frame fallback: while ENGAGE, the latched bogey dying (targetLost) or the player's lock moving off it
 // (lockLost) reverts the order to FREE via the pure state machine. No latched bogey ⇒ general engage, no revert.
 function wingOrderTick() {
@@ -998,10 +986,10 @@ function issueWingOrder(cmd) {
   else if (WINGMAN_ORDERS.indexOf(cmd) >= 0) audio.ui();
 }
 
+loadSettings();   // build terrain, shadows and jet models at the saved quality on the first pass
 initThree();
 cacheEl();
 loadBest();
-loadSettings();
 applyButtonStyle();
 loadRival();
 loadMeta();

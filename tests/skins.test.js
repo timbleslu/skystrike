@@ -6,7 +6,7 @@ global.devUnlockAll = false;
 
 const assert = require('assert');
 const {
-  SKINS, resolveSkin, resolveSkinPaint, jetPaint, selectedSkin, setSkin, skinOwned,
+  SKINS, resolveSkin, jetPaint, selectedSkin, setSkin, skinOwned,
   freshMeta, loadMeta, saveMeta, META_KEY,
 } = require('../js/meta.js');
 
@@ -39,16 +39,16 @@ assert.strictEqual(new Set(defs).size, TEXTURELESS.length, 'all 8 default colour
 console.log('ok - default skins are unique per jet');
 
 const ft1 = { id: 'FT-1', color: 0x111111, accent: 0x222222 };
-const def = resolveSkinPaint(ft1, 'default');
+const def = resolveSkin(ft1, 'default');
 assert.strictEqual(def.color, SKINS['FT-1'][0].color, 'default resolves the plain colour');
 assert.strictEqual(def.zones, null, 'default has null zones (plain fast path)');
-const designed = resolveSkinPaint(ft1, SKINS['FT-1'][1].id);
+const designed = resolveSkin(ft1, SKINS['FT-1'][1].id);
 assert.ok(designed.zones && Object.keys(designed.zones).length, 'designed skin resolves its zones map');
 assert.strictEqual(typeof designed.accent, 'number', 'designed skin resolves an accent');
-const unknown = resolveSkinPaint(ft1, 'no-such-skin');
+const unknown = resolveSkin(ft1, 'no-such-skin');
 assert.strictEqual(unknown.color, ft1.color, 'unknown id falls back to the jet stock colour');
 assert.strictEqual(unknown.zones, null, 'unknown id has null zones');
-console.log('ok - resolveSkinPaint: plain default / zoned designed / stock fallback');
+console.log('ok - resolveSkin: plain default / zoned designed / stock fallback');
 
 setMeta(freshMeta());
 const jetObj = { id: 'FT-1', color: 0x999999, accent: 0x888888 };
@@ -67,11 +67,11 @@ for (const id of TEXTURELESS) {
 }
 console.log('ok - skins 2 & 3 are independent colour-block liveries');
 
-const s3paint = resolveSkinPaint({ id: 'EFT', color: 0x111111, accent: 0x222222 }, SKINS['EFT'][2].id);
-assert.ok(s3paint.zones && Object.keys(s3paint.zones).length, 'resolveSkinPaint forwards the skin-3 zones');
-assert.strictEqual(s3paint.decal, undefined, 'resolveSkinPaint no longer carries a decal field');
-assert.strictEqual(s3paint.geo, undefined, 'resolveSkinPaint no longer carries a geo field');
-console.log('ok - resolveSkinPaint carries zones for designed skins, no decal/geo');
+const s3paint = resolveSkin({ id: 'EFT', color: 0x111111, accent: 0x222222 }, SKINS['EFT'][2].id);
+assert.ok(s3paint.zones && Object.keys(s3paint.zones).length, 'resolveSkin forwards the skin-3 zones');
+assert.strictEqual(s3paint.decal, undefined, 'resolveSkin no longer carries a decal field');
+assert.strictEqual(s3paint.geo, undefined, 'resolveSkin no longer carries a geo field');
+console.log('ok - resolveSkin carries zones for designed skins, no decal/geo');
 
 assert.strictEqual(typeof resolveSkin, 'function', 'resolveSkin is exported as the single deep entry point');
 assert.strictEqual(typeof selectedSkin, 'function', 'selectedSkin is exported so callers need not go through jetPaint');
@@ -81,7 +81,7 @@ assert.deepStrictEqual(jetPaint(rsJet), resolveSkin(rsJet, selectedSkin('FT-1'))
 const otherId = SKINS['FT-1'][1].id;
 assert.notStrictEqual(selectedSkin('FT-1'), otherId, 'the designed skin is not the selected one');
 const explicit = resolveSkin(rsJet, otherId);
-assert.deepStrictEqual(explicit, resolveSkinPaint(rsJet, otherId), 'resolveSkin matches the resolveSkinPaint alias');
+assert.deepStrictEqual(explicit.zones, SKINS['FT-1'][1].zones, 'explicit paint uses the requested material zones');
 assert.ok(explicit.zones && Object.keys(explicit.zones).length, 'resolveSkin resolves the explicit non-selected designed livery');
 console.log('ok - resolveSkin: deep entry point — jetPaint thin over it, explicit ids resolve directly');
 

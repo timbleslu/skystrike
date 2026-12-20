@@ -75,6 +75,7 @@ function starCondMet(cond, run) {
     case 'fastClear': return (run.timeSecs || 0) > 0 && run.timeSecs <= (cond.n || 0);
     case 'killsN':    return kills >= (cond.n || 0);
     case 'alliesIntact': return (run.missions || 0) >= 1 && (run.allyLosses || 0) === 0;
+    case 'silent':    return (run.missions || 0) >= 1 && !run.coverBlown;
     case 'stayLow':   return (run.missions || 0) >= 1 && (run.spotted || 0) === 0;
     case 'noBarrage': return (run.missions || 0) >= 1 && (run.barrageHits || 0) === 0;
     default:          return false;
@@ -97,6 +98,7 @@ function starCondLive(cond, lr, ctx) {
     case 'gunOnly':  return { state: (lr.pMissiles || 0) > 0 ? 'fail' : (kills > 0 ? 'track' : 'pending') };
     case 'noFlares': return { state: (lr.pFlares || 0) > 0 ? 'fail' : 'track' };
     case 'alliesIntact': return { state: (lr.allyLosses || 0) > 0 ? 'fail' : 'track' };
+    case 'silent':    return { state: lr.coverBlown ? 'fail' : 'track' };
     case 'stayLow':   return { state: (lr.spotted || 0) > 0 ? 'fail' : 'track' };
     case 'noBarrage': return { state: (lr.barrageHits || 0) > 0 ? 'fail' : 'track' };
     case 'killsN':   return { state: kills >= (cond.n || 0) ? 'met' : 'pending', cur: kills, need: cond.n || 0 };
@@ -105,8 +107,8 @@ function starCondLive(cond, lr, ctx) {
       return { state: kills >= need ? 'met' : 'pending', cur: kills, need: need };
     }
     case 'accuracy': {
-      var acc = (lr.shots || 0) > 0 ? Math.round((lr.hits || 0) / lr.shots * 100) : 0;
-      return { state: (lr.shots || 0) > 0 ? (acc >= (cond.n || 0) ? 'track' : 'pending') : 'pending', cur: acc, need: cond.n || 0 };
+      var acc = (lr.shots || 0) > 0 ? Math.floor((lr.hits || 0) / lr.shots * 100) : 0;
+      return { state: starCondMet(cond, lr) ? 'track' : 'pending', cur: acc, need: cond.n || 0 };
     }
     case 'fastClear': {
       var left = (cond.n || 0) - (ctx.elapsed || 0);
@@ -143,7 +145,7 @@ function levelConds(lvl) {
 /* `run` accumulates across an operation's levels (op-end SP stays cumulative) but stars are per level:
    snapshot counters at level start and diff here. */
 var RUN_DELTA_KEYS = ['shots', 'hits', 'missiles', 'kills', 'ground', 'boss', 'missions',
-  'escortKills', 'pMissiles', 'pGunKills', 'pFlares', 'damageTaken', 'cleanWaves', 'allyLosses', 'spawned', 'spotted', 'barrageHits'];
+  'escortKills', 'pMissiles', 'pGunKills', 'pFlares', 'damageTaken', 'cleanWaves', 'allyLosses', 'spawned', 'spotted', 'barrageHits', 'coverBlown'];
 function snapshotRunCounters(run) {
   var s = {}; run = run || {};
   for (var i = 0; i < RUN_DELTA_KEYS.length; i++) s[RUN_DELTA_KEYS[i]] = run[RUN_DELTA_KEYS[i]] || 0;
@@ -458,8 +460,6 @@ function resolveSkin(jet, skinId) {
   }
   return { color: jet.color, accent: jet.accent, zones: null };
 }
-// Old name, kept for scripts/jets-sheet.mjs.
-function resolveSkinPaint(jet, id) { return resolveSkin(jet, id); }
 // Owned paint for gameplay — never the transient hangar preview, so an unowned preview can't launch.
 function jetPaint(jet) { return resolveSkin(jet, selectedSkin(jet.id)); }
 
@@ -474,9 +474,9 @@ function campaignLevelState(opId, levelIndex) {
   if (st === 'locked' && typeof devUnlockLevels !== 'undefined' && devUnlockLevels) return 'unlocked';
   return st;
 }
-function campaignClearLevel(opId, levelIndex, levelId, score, stars) {
+function campaignClearLevel(opId, levelIndex, levelId, score, stars, mask) {
   if (!meta) return;
-  meta.campaign = markLevelCleared(meta.campaign || {}, OPERATIONS, opId, levelIndex, score, stars, levelId);
+  meta.campaign = markLevelCleared(meta.campaign || {}, OPERATIONS, opId, levelIndex, score, stars, levelId, mask);
   saveMeta();
 }
 
@@ -507,7 +507,7 @@ if (typeof module !== 'undefined' && module.exports) {
     freshMeta, validMeta, loadMeta, saveMeta,
     perkLevel, perkMaxed, perkUnlocked, buyPerk,
     jetUnlocked, jetCost, buyJet, skinOwned, skinCost, buySkin,
-    selectedSkin, setSkin, jetPaint, resolveSkin, resolveSkinPaint,
+    selectedSkin, setSkin, jetPaint, resolveSkin,
     slot2Unlocked, buySlot2, SLOT2_COST,
     achEarned, grantAch, checkAchievements,
     campaignOpUnlocked, campaignLevelState, campaignClearLevel,

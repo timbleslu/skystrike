@@ -4,13 +4,23 @@ const eul = new THREE.Euler();
 const aimT1 = new THREE.Vector3(), aimT2 = new THREE.Vector3(), aimT3 = new THREE.Vector3();   // aim-assist scratch
 
 /* ---------------- bullets ---------------- */
-function getBullet() {
-  let b = BPOOL.pop();
-  if (!b) b = { mesh: new THREE.Mesh(ASSET.bulletGeo, ASSET.bulletMat), vel: new THREE.Vector3(), life: 0, dmg: 0, enemy: false };
-  b.ai = false; b.oriented = false;
-  scene.add(b.mesh); return b;
+function spawnBullet(enemy, dmg, life, pos, forward, offset, direction, speed) {
+  const b = BPOOL.pop() || { mesh: new THREE.Mesh(ASSET.bulletGeo, ASSET.bulletMat), vel: new THREE.Vector3() };
+  // Pooled AP rounds must forget both their victims and the previous shooter's kill credit.
+  b.ai = b.byCCA = b.oriented = false;
+  b.pierce = 0; b.passed = null;
+  b.enemy = enemy; b.dmg = dmg; b.life = life;
+  b.mesh.material = enemy ? ASSET.ebulletMat : ASSET.bulletMat;
+  b.mesh.scale.setScalar(enemy ? 1.8 : 1);
+  b.mesh.position.copy(pos).addScaledVector(forward, offset);
+  b.vel.copy(direction).multiplyScalar(speed);
+  bullets.push(b);
+  return b;
 }
-function recycleBullet(b) { detachFromScene(b.mesh); BPOOL.push(b); }
+function hitsTerrain(pos, margin = 0) {
+  return pos.y < TERRAIN_MAX_H && pos.y < terrainH(pos.x, pos.z) + margin;
+}
+function recycleBullet(b) { BPOOL.push(b); }
 
 // ADRENALINE: 1.0 at full HP, grows as HP is lost
 function berserkMul() { return player.berserk ? 1 + player.berserk * (1 - clamp(player.hp / player.maxHp, 0, 1)) : 1; }
@@ -27,12 +37,11 @@ function fireGun() {
   const dmg = player.stats.gunDmg * player.gunDmgMul * (od ? 1.5 : 1) * berserkMul() * (1 + 0.3 * fz);
   const offs = od ? GUN_OFFS_OD : GUN_OFFS;
   for (const off of offs) {
-    const b = getBullet(); b.enemy = false; b.dmg = dmg; b.life = 2.0; b.mesh.material = ASSET.bulletMat; b.mesh.scale.setScalar(1);
-    b.pierce = player.pierce; b.passed = null;
-    b.mesh.position.copy(player.group.position).addScaledVector(rgt, off).addScaledVector(fwd, 12);
-    b.vel.copy(fwd).multiplyScalar(1400 * player.bulletSpeedMul).addScaledVector(player.vel, 0.9);
+    const b = spawnBullet(false, dmg, 2, player.group.position, rgt, off, fwd, 1400 * player.bulletSpeedMul);
+    b.pierce = player.pierce;
+    b.mesh.position.addScaledVector(fwd, 12);
+    b.vel.addScaledVector(player.vel, 0.9);
     if (od) b.vel.addScaledVector(rgt, off * 1.4);
-    bullets.push(b);
   }
   player.bullets = Math.max(0, player.bullets - offs.length);
   const mz = player.group.userData.muzzle;
@@ -72,7 +81,7 @@ function updateBullets(dt, ts) {
         }
       }
     }
-    if (!dead && b.mesh.position.y < TERRAIN_MAX_H && b.mesh.position.y < terrainH(b.mesh.position.x, b.mesh.position.z)) dead = true;
+    if (!dead && hitsTerrain(b.mesh.position)) dead = true;
     if (dead) { recycleBullet(b); bullets.splice(i, 1); }
   }
 }
@@ -202,7 +211,7 @@ function updateMissiles(dt, ts) {
     }
     if (!hit && m.holo && m.holo.life > 0 && m.mesh.position.distanceToSquared(m.holo.mesh.position) < 2500) { explode(m.mesh.position, false); m.holo.life -= 1.2; hit = true; }
     if (!hit && m.decoy && m.decoy.life > 0 && m.mesh.position.distanceToSquared(m.decoy.mesh.position) < 1600) { explode(m.mesh.position, false); hit = true; }
-    if (!hit && m.mesh.position.y < TERRAIN_MAX_H && m.mesh.position.y < terrainH(m.mesh.position.x, m.mesh.position.z) + 4) { explode(m.mesh.position, true); hit = true; }
+    if (!hit && hitsTerrain(m.mesh.position, 4)) { explode(m.mesh.position, true); hit = true; }
     if (hit || m.life <= 0) { detachFromScene(m.mesh); missiles.splice(i, 1); }
   }
 }
@@ -293,7 +302,7 @@ function spawnCrate(pos) {
 }
 
 function maybeSpawnCrate(dt) {
-  if (campaignMode && campaignNoSupport) return;
+  if (campaignMode && sortie.noSupport) return;
   crateTimer -= dt;
   if (crateTimer > 0) return;
   // gap stretches from ~11-17s to ~18-28s by wave 14 so late-game resource pressure returns
@@ -441,8 +450,17 @@ function spawnSmoke(pos, color, scl) {
   particles.push({ mesh: m, vel: new THREE.Vector3(rand(-8, 8), rand(8, 22), rand(-8, 8)), life: rand(1.0, 1.9), max: 1.9, type: 'smokeS', grow: 26, rot: rand(-1.2, 1.2) });
 }
 function updateParticles(dt) {
+  // Only advance particles present at frame start. Debris may append fresh embers.
   for (let i = particles.length - 1; i >= 0; i--) {
-    const p = particles[i]; p.life -= dt; const t = clamp(p.life / p.max, 0, 1);
+    const p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) {
+      releaseParticle(p.mesh);
+      const last = particles.pop();
+      if (i < particles.length) particles[i] = last;
+      continue;
+    }
+    const t = clamp(p.life / p.max, 0, 1);
     if (p.vel) p.mesh.position.addScaledVector(p.vel, dt);
     if (p.type === 'flash') { p.mesh.scale.addScalar(p.grow * dt); p.mesh.material.opacity = t * (p.op || 0.9); }
     else if (p.type === 'spark') { p.vel.multiplyScalar(1 - 2 * dt); p.mesh.material.opacity = t; }
@@ -454,17 +472,12 @@ function updateParticles(dt) {
       p.mesh.material.rotation += p.rot * dt;
       if (p.vel) p.vel.multiplyScalar(1 - 1.5 * dt);
     }
-    else if (p.type === 'fire') {
+    else if (p.type === 'fire' || p.type === 'smokeS') {
+      const fire = p.type === 'fire';
       p.mesh.scale.addScalar(p.grow * dt);
       p.mesh.material.rotation += p.rot * dt;
-      p.mesh.material.opacity = t * t * 0.95;
-      p.vel.multiplyScalar(1 - 1.2 * dt);
-    }
-    else if (p.type === 'smokeS') {
-      p.mesh.scale.addScalar(p.grow * dt);
-      p.mesh.material.rotation += p.rot * dt;
-      p.mesh.material.opacity = t * 0.55;
-      p.vel.multiplyScalar(1 - 0.9 * dt);
+      p.mesh.material.opacity = fire ? t * t * 0.95 : t * 0.55;
+      p.vel.multiplyScalar(1 - (fire ? 1.2 : 0.9) * dt);
     }
     else if (p.type === 'debris') {
       p.vel.y -= 150 * dt;
@@ -476,7 +489,6 @@ function updateParticles(dt) {
       if (p.emberT <= 0 && t > 0.5) { spawnTrail(p.mesh.position, 0xff9540, 0.5, 0.45); p.emberT = 0.07; }
     }
     else { p.mesh.scale.addScalar(p.grow * dt); p.mesh.material.opacity = t * 0.5; if (p.vel) p.vel.multiplyScalar(1 - 1.5 * dt); }
-    if (p.life <= 0) { releaseParticle(p.mesh); particles.splice(i, 1); }
   }
 }
 
@@ -699,7 +711,7 @@ function aliveByDistance(pos) {
 // Free but cooldown-gated and capped per sector; the decision is the pure awacsResolve (core.js).
 function awacsAction(key) {
   if (!player) return false;
-  if (campaignMode && campaignNoSupport) { showBanner(t('banner.noSupport')); audio.warn(); return false; }
+  if (campaignMode && sortie.noSupport) { showBanner(t('banner.noSupport')); audio.warn(); return false; }
   const now = performance.now() / 1000;
   const res = awacsResolve({ uses: awacsUses, last: awacsLast }, AWACS_COOLDOWNS, AWACS_USES_MAX, key, now);
   if (!res.ok) {
@@ -1025,9 +1037,11 @@ function updatePlayer(dt) {
   player.vel.lerp(t2.copy(fwd).multiplyScalar(player.speed), 1 - Math.exp(-3.5 * dt));
   pos.addScaledVector(player.vel, dt);
 
-  const gh = terrainH(pos.x, pos.z);
+  const lowRoute = mission && mission.status === 'active' && mission.type === 'penetrate';
+  const gh = lowRoute ? allyGroundY(pos.x, pos.z) : terrainH(pos.x, pos.z);
   const agl = pos.y - gh;
-  player.gpws = agl < 270 && fwd.y < 0.06;
+  // On low routes warn for close terrain or a dive, not steady flight at waypoint height.
+  player.gpws = agl < (lowRoute ? Math.min(270, 135 + Math.max(0, -player.vel.y) * 2) : 270) && fwd.y < 0.06;
   if (agl < 130) player.pitchRate = Math.max(player.pitchRate, tb * 1.7);
   if (agl < 22) { pos.y = gh + 22; player.vel.y = Math.max(player.vel.y, 30); }
 

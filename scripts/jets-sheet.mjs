@@ -32,10 +32,10 @@ const dataUrl = await page.evaluate(({ view, shapesArg, skinId }) => {
     const id = present[k];
     const jet = (typeof JETS !== 'undefined') && JETS.find(j => j.shape === id);
     let paint;
-    if (jet && skinId !== '' && typeof resolveSkinPaint === 'function') {
+    if (jet && skinId !== '' && typeof resolveSkin === 'function') {
       const list = (typeof SKINS !== 'undefined') && SKINS[jet.id];
-      if (/^[0-2]$/.test(skinId) && list && list[+skinId]) paint = resolveSkinPaint(jet, list[+skinId].id);
-      else paint = resolveSkinPaint(jet, skinId);
+      if (/^[0-2]$/.test(skinId) && list && list[+skinId]) paint = resolveSkin(jet, list[+skinId].id);
+      else paint = resolveSkin(jet, skinId);
     } else paint = (jet && typeof jetPaint === 'function') ? jetPaint(jet) : { color: 0xdfe4ea, accent: 0xff7a2a };
     const clone = buildJetOrGLTF(paint.color, paint.accent, SHAPES[id], true, { skin: paint });
     if (clone.userData.engines && typeof animEngines === 'function') animEngines(clone, 0.95);

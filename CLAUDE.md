@@ -77,7 +77,7 @@ Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` 
 - Before merging: `npm test` + `npm run verify` green. After UI/CSS changes, look at screenshots (`shot.mjs` / `shot-campaign.mjs`) at desktop + phone.
 
 ## Current state
-v1.9 — feature-complete web game: Endless / Daily / Weekly / Boss Rush modes, a 4-act scripted campaign war (2026-12 redesign), meta-progression, EN/ZH/KO. iOS: Capacitor scaffold removed (`npm run build:www` → `www/`, then `npx cap add ios`); before App Store: swap `storage.js` to `@capacitor/preferences` + device smoke test.
+v1.9 — feature-complete web game: Endless / Daily / Weekly / Boss Rush modes, a 4-act scripted campaign war (2026-12 redesign), meta-progression, EN/ZH/KO. Web package: `npm run build:www` → `www/`. For an optional local iOS wrapper install `npm install --no-save @capacitor/cli@8 @capacitor/core@8 @capacitor/ios@8`, initialize Capacitor with web directory `www`, then run `npx cap add ios`.
 **Open:** device smoke tests (touch/motion/fps can't be simulated headless); ZH/KO strings are model-reviewed but not yet native-reviewed.
 
 ## Keep this file current — and small

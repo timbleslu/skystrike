@@ -111,20 +111,27 @@ function animEngines(group, thr) {
 }
 
 /* extruded wing/canard/stab from a half-planform [span, chordZ] (chordZ<0 = forward), mirrored */
-function extrudeWing(pts, thick, mat, y, bs, cacheKey) {
+function extrudeWing(pts, thick, mat, y, bs, cacheKey, angle = 0) {
+  const root = angle ? pts[0][0] : 0;
   const geo = cacheGeo(cacheKey, () => {
     const sh = new THREE.Shape();
     sh.moveTo(pts[0][0], pts[0][1]);
     for (let i = 1; i < pts.length; i++) sh.lineTo(pts[i][0], pts[i][1]);
     sh.closePath();
     const g2 = new THREE.ExtrudeGeometry(sh, { depth: thick, bevelEnabled: true, bevelThickness: thick * 0.46, bevelSize: 0.26, bevelSegments: bs, steps: 1, curveSegments: bs > 2 ? 10 : 6 });
-    g2.translate(0, 0, -thick / 2); g2.rotateX(Math.PI / 2);
+    g2.translate(-root, 0, -thick / 2); g2.rotateX(Math.PI / 2);
     return g2;
   });
   const grp = new THREE.Group();
-  const r = new THREE.Mesh(geo, mat);
-  const l = new THREE.Mesh(geo, mat); l.scale.x = -1;
-  grp.add(r, l); grp.position.y = y; return grp;
+  for (const side of [1, -1]) {
+    const wing = new THREE.Mesh(geo, mat);
+    wing.scale.x = side;
+    wing.position.x = side * root;
+    wing.rotation.z = -side * angle;
+    grp.add(wing);
+  }
+  grp.position.y = y;
+  return grp;
 }
 /* swept vertical fin from {base,tip,h,sweep,thick} */
 function buildFin(p, mat, bs, cacheKey) {
@@ -138,42 +145,6 @@ function buildFin(p, mat, bs, cacheKey) {
   });
   return new THREE.Mesh(geo, mat);
 }
-/* wingtip missile on a launch rail: the shared ASSET missile scaled down (shared-tagged, so jet
-   teardown leaves the live missile pool untouched) */
-function buildTipMissile(x, y, z, mat, glowColor) {
-  const g = new THREE.Group();
-  const rail = new THREE.Mesh(cacheGeo('tipmsl:rail', () => new THREE.BoxGeometry(0.16, 0.34, 2.4)), mat);
-  rail.position.set(0, 0.32, 0.3); g.add(rail);
-  const sc = 0.22;
-  const hull = new THREE.Mesh(ASSET.missileHullGeo, mat); hull.scale.setScalar(sc); g.add(hull);
-  const trim = new THREE.Mesh(ASSET.missileTrimGeo, ASSET.missileTrimPlayer); trim.scale.setScalar(sc); g.add(trim);
-  const tip = new THREE.Mesh(cacheGeo('tipmsl:tip', () => new THREE.SphereGeometry(0.15, 10, 8)), new THREE.MeshBasicMaterial({ color: glowColor || 0x66ccff, fog: false }));
-  tip.position.z = -12 * sc - 0.1; g.add(tip);
-  g.position.set(x, y, z);
-  return g;
-}
-
-/* outermost planform point (max span; first one wins a tie) — the wingtip */
-function wingTip(pts) { let tip = pts[0]; for (const p of pts) if (p[0] > tip[0]) tip = p; return tip; }
-
-/* thin dark control-surface seam laid along a wing planform's trailing edge (both sides) */
-function buildHingeSeam(pts, y, thick, mat) {
-  const rootTE = pts[pts.length - 1];
-  const tip = wingTip(pts);
-  const x0 = Math.min(rootTE[0] + 0.6, tip[0] * 0.55), z0 = rootTE[1] - 0.35;
-  const x1 = tip[0] * 0.9, z1 = tip[1] - 0.35;
-  const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
-  const dx = x1 - x0, dz = z1 - z0, len = Math.max(1.2, Math.hypot(dx, dz));
-  const grp = new THREE.Group();
-  for (const sx of [-1, 1]) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.5, thick * 1.5, len), mat);
-    m.position.set(sx * mx, 0, mz); m.rotation.y = sx * Math.atan2(dx, dz);
-    grp.add(m);
-  }
-  grp.position.y = y + thick * 0.55;
-  return grp;
-}
-
 /* lofted fuselage: superellipse cross-sections swept nose→tail.
    Per-station the hull blends: rounder forebody → squarer engine section; stealth
    shapes pick up a soft forebody chine; twin/tri jets widen aft into a flat engine
@@ -224,16 +195,8 @@ function loftFuselage(cfg, hero) {
   return geo;
 }
 
-/* beveled caret intake duct: outward-leaning parallelogram cross-section
-   extruded into a duct, depth along -Z…+Z */
-function intakeDuctGeo(wd, ht, depth) {
-  const sh = new THREE.Shape();
-  sh.moveTo(-wd / 2, 0); sh.lineTo(wd / 2, -ht * 0.14); sh.lineTo(wd / 2, ht * 0.86); sh.lineTo(-wd / 2, ht); sh.closePath();
-  const g2 = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.1, bevelSegments: 2, steps: 1, curveSegments: 4 });
-  g2.translate(0, -ht * 0.43, -depth / 2);
-  return g2;
-}
-
+// Lightweight geometry for Low, ordinary contacts and the interval before a GLB loads.
+// Preserve each planform, canopy, fins, nozzle arrangement and identification lights.
 function buildJet(color, accent, cfg, hero) {
   cfg = cfg || SHAPES.ENEMY;
   const g = new THREE.Group();
@@ -244,10 +207,7 @@ function buildJet(color, accent, cfg, hero) {
     ? new THREE.MeshPhysicalMaterial({ color, metalness: 0.55, roughness: 0.34, clearcoat: 0.55, clearcoatRoughness: 0.22, envMapIntensity: 1.25, side: THREE.DoubleSide })
     : new THREE.MeshStandardMaterial({ color, metalness: 0.5, roughness: 0.38, envMapIntensity: 1.1, side: THREE.DoubleSide });
   const dark  = new THREE.MeshStandardMaterial({ color: 0x222a33, metalness: 0.6, roughness: 0.5, envMapIntensity: 1.1, side: THREE.DoubleSide });
-  const panel = new THREE.MeshStandardMaterial({ color: 0x171d25, metalness: 0.55, roughness: 0.6, side: THREE.DoubleSide });
-  const steel = new THREE.MeshStandardMaterial({ color: 0x6b7785, metalness: 0.85, roughness: 0.3, envMapIntensity: 1.4 });
   const nozIn = new THREE.MeshStandardMaterial({ color: 0x0a0d11, metalness: 0.3, roughness: 0.75, emissive: 0xffffff, emissiveMap: nozzleHeatTex(), emissiveIntensity: 0.3 });
-  const sensor = new THREE.MeshStandardMaterial({ color: 0x1a2630, metalness: 0.55, roughness: 0.12, emissive: 0x0b1a26, emissiveIntensity: 0.5 });
   // hero canopy: clearcoated, faintly iridescent glass (gold-coated look); fodder keeps cheap tint
   const glass = hero
     ? new THREE.MeshPhysicalMaterial({ color: 0x2a4a66, metalness: 0.25, roughness: 0.03, clearcoat: 1.0, clearcoatRoughness: 0.06, iridescence: 0.55, iridescenceIOR: 1.9, emissive: 0x0a1622, envMapIntensity: 2.4, transparent: true, opacity: 0.5, side: THREE.DoubleSide })
@@ -256,7 +216,6 @@ function buildJet(color, accent, cfg, hero) {
   const L = cfg.len, half = L / 2, fR = cfg.frontR, rR = cfg.rearR, flat = cfg.flat, wy = cfg.wingY;
   const wt = cfg.wingThick, hy = cfg.htailY != null ? cfg.htailY : -0.1;
 
-  const z0 = -half - cfg.noseLen + 0.5;   // nose tip (same station loftFuselage starts at)
   const fgeo = cacheGeo(gk('fuse'), () => loftFuselage(cfg, hero));
   const fuse = new THREE.Mesh(fgeo, body); g.add(fuse);
 
@@ -272,66 +231,18 @@ function buildJet(color, accent, cfg, hero) {
     spine.scale.set(0.95, 0.6, 1); spine.position.set(0, fR * flat * 0.52, half * 0.1); g.add(spine);
   }
 
-  if (hero && !cfg.noseSpike && !cfg.facetNose) { // fine nose probe (pitot) + twin AoA vanes
-    const pitot = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.07, 1.5, 8), steel);
-    pitot.rotation.x = Math.PI / 2; pitot.position.set(0, 0, z0 - 0.65); g.add(pitot);
-    for (const sx of [-1, 1]) {
-      const vane = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.12, 0.12), dark);
-      vane.position.set(sx * fR * 0.75, 0, z0 + 1.6); g.add(vane);
-    }
-  }
-  // nose boom / faceted EO nose (all LODs) replace the hero pitot
-  if (cfg.noseSpike) {
-    const spike = new THREE.Mesh(cacheGeo(gk('nosespike'), () => new THREE.CylinderGeometry(0.04, 0.16, 2.6, 6)), dark);
-    spike.rotation.x = Math.PI / 2; spike.position.set(0, 0, z0 - 1.2); g.add(spike);
-  }
-  if (cfg.facetNose) {
-    const fn = new THREE.Mesh(cacheGeo(gk('facetnose'), () => { const o = new THREE.OctahedronGeometry(fR * 0.85, 0); o.scale(0.9, 0.6, 2.2); return o; }), sensor);
-    fn.position.set(0, -fR * flat * 0.1, z0 + 1.0); g.add(fn);
-  }
-
-  if (hero && cfg.irst) {           // IRST ball, offset to starboard ahead of the windscreen
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 16), sensor);
-    ball.scale.set(0.9, 0.9, 1.1); ball.position.set(fR * 0.34, fR * flat * 0.62, -half + 0.8); g.add(ball);
-  }
-  if (hero && cfg.eots) {
-    const eo = new THREE.Mesh(new THREE.SphereGeometry(0.62, 8, 5), sensor);
-    eo.scale.set(1, 0.7, 1.25); eo.position.set(0, -fR * flat * 0.62, -half + 1.4); g.add(eo);
-  }
-
-  // canopy: sill + bubble (+ cockpit interior, windscreen and frame for hero)
   const canopyZ = -half + cfg.noseLen * 0.1 + 2.6;
   if (!cfg.noCanopy && !cfg.flyingWing) {
-  const sill = new THREE.Mesh(cacheGeo(gk('sill'), () => {
-    const cg = new THREE.CapsuleGeometry(cfg.frontR * 0.6, 2.8, hero ? 6 : 3, hero ? 16 : 8);
-    cg.rotateX(Math.PI / 2); return cg;
-  }), body);
-  sill.scale.set(1.0, 0.52, 1); sill.position.set(0, fR * flat * 0.55, canopyZ + 0.4); g.add(sill);
-  if (hero) {
-    const tub = new THREE.Mesh(new THREE.BoxGeometry(fR * 0.9, fR * 0.5, 3.0), dark);
-    tub.position.set(0, fR * flat * 0.35, canopyZ + 0.2); g.add(tub);
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(fR * 0.5, fR * 0.55, 0.7), dark);
-    seat.position.set(0, fR * flat * 0.72, canopyZ + 0.6); g.add(seat);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(fR * 0.2, 10, 8), dark);
-    head.position.set(0, fR * flat * 1.0, canopyZ + 0.95); g.add(head);
-    const hud = new THREE.Mesh(new THREE.BoxGeometry(fR * 0.5, 0.5, 0.06), glass);
-    hud.position.set(0, fR * flat * 0.95, canopyZ - 1.0); g.add(hud);
-  }
-  const can = new THREE.Mesh(cacheGeo(gk('canopy'), () => new THREE.SphereGeometry(fR * 0.9, hero ? 48 : 20, hero ? 32 : 14)), glass);
-  if (cfg.canopyFlush) { can.scale.set(0.92, 0.5, 2.1); can.position.set(0, fR * flat + 0.3 - 0.15, canopyZ); }
-  else { can.scale.set(0.92, 0.74, 1.9); can.position.set(0, fR * flat + 0.3, canopyZ); }
-  if (cfg.wideCanopy) { can.scale.x *= cfg.wideCanopy; can.scale.y = 0.6; }
-  g.add(can);
-  if (hero) {
-    const ws = new THREE.Mesh(new THREE.SphereGeometry(fR * 0.78, 28, 18, 0, Math.PI * 2, 0, Math.PI * 0.55), glass);
-    ws.scale.set(0.9, 0.8, 1.3); ws.position.set(0, fR * flat + 0.18, canopyZ - 1.7); g.add(ws);
-    for (const sx of [-1, 1]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.12, 3.3), dark);
-      rail.position.set(sx * fR * 0.52, fR * flat + 0.32, canopyZ); g.add(rail);
-    }
-    const bow = new THREE.Mesh(new THREE.BoxGeometry(fR * 1.1, 0.14, 0.16), dark);
-    bow.position.set(0, fR * flat + 0.42, canopyZ - 1.45); g.add(bow);
-  }
+    const sill = new THREE.Mesh(cacheGeo(gk('sill'), () => {
+      const cg = new THREE.CapsuleGeometry(cfg.frontR * 0.6, 2.8, hero ? 6 : 3, hero ? 16 : 8);
+      cg.rotateX(Math.PI / 2); return cg;
+    }), body);
+    sill.scale.set(1.0, 0.52, 1); sill.position.set(0, fR * flat * 0.55, canopyZ + 0.4); g.add(sill);
+    const can = new THREE.Mesh(cacheGeo(gk('canopy'), () => new THREE.SphereGeometry(fR * 0.9, hero ? 48 : 20, hero ? 32 : 14)), glass);
+    if (cfg.canopyFlush) { can.scale.set(0.92, 0.5, 2.1); can.position.set(0, fR * flat + 0.3 - 0.15, canopyZ); }
+    else { can.scale.set(0.92, 0.74, 1.9); can.position.set(0, fR * flat + 0.3, canopyZ); }
+    if (cfg.wideCanopy) { can.scale.x *= cfg.wideCanopy; can.scale.y = 0.6; }
+    g.add(can);
   }
   // drones: dorsal fairing in place of the canopy
   if (cfg.noCanopy && !cfg.flyingWing) {
@@ -359,42 +270,19 @@ function buildJet(color, accent, cfg, hero) {
     const wRoot = cfg.wing[0][1];
     const lpts = [[0.9, wRoot - 0.4], [3.4, wRoot - 0.2], [0.9, wRoot - 4.2]];
     g.add(extrudeWing(lpts, 0.26, body, wy + 0.12, bs, gk('levcon')));
-    if (hero) for (const sx of [-1, 1]) {
-      const hs = new THREE.Mesh(cacheGeo(gk('levconseam'), () => new THREE.BoxGeometry(0.4, 0.1, 2.2)), panel);
-      hs.position.set(sx * 2.0, wy + 0.18, wRoot - 1.2); g.add(hs);
-    }
   }
 
   g.add(extrudeWing(cfg.wing, wt, body, wy, bs, gk('wing')));
   if (cfg.canard) {
-    const cY = cfg.canardY;
-    if (cfg.canardDihedral || cfg.canardCant) {
-      // canted/dihedral foreplanes: each half pivots about its root
-      const ang = cfg.canardDihedral || cfg.canardCant;
-      const rootX = cfg.canard[0][0];
-      const halfGeo = cacheGeo(gk('canardhalf'), () => {
-        const sh = new THREE.Shape(); sh.moveTo(cfg.canard[0][0], cfg.canard[0][1]);
-        for (let i = 1; i < cfg.canard.length; i++) sh.lineTo(cfg.canard[i][0], cfg.canard[i][1]);
-        sh.closePath();
-        const g2 = new THREE.ExtrudeGeometry(sh, { depth: 0.34, bevelEnabled: true, bevelThickness: 0.16, bevelSize: 0.26, bevelSegments: bs, steps: 1, curveSegments: bs > 2 ? 10 : 6 });
-        g2.translate(-rootX, 0, -0.17); g2.rotateX(Math.PI / 2); return g2;
-      });
-      for (const sx of [-1, 1]) {
-        const m = new THREE.Mesh(halfGeo, body); m.scale.x = sx;
-        m.rotation.z = -sx * ang; m.position.set(sx * rootX, cY, 0); g.add(m);
-      }
-    } else {
-      g.add(extrudeWing(cfg.canard, 0.34, body, cY, bs, gk('canard')));
-    }
+    const angle = cfg.canardDihedral || cfg.canardCant || 0;
+    g.add(extrudeWing(cfg.canard, 0.34, body, cfg.canardY, bs, gk('canard'), angle));
   }
   if (cfg.htail) g.add(extrudeWing(cfg.htail, 0.36, body, hy, bs, gk('htail')));
 
-  if (hero) {   // elevon/tail hinge seams + nav lights (port red, starboard green)
-    g.add(buildHingeSeam(cfg.wing, wy, wt, panel));
-    if (cfg.htail) g.add(buildHingeSeam(cfg.htail, hy, 0.36, panel));
-    const [tx, tz] = wingTip(cfg.wing);
+  if (hero) {
+    const [tx, tz] = cfg.wing.reduce((a, b) => a[0] > b[0] ? a : b);
     for (const [sx, color] of [[-1, 0xff3b3b], [1, 0x46ff8c]]) {
-      const nl = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), new THREE.MeshBasicMaterial({ color, fog: false }));
+      const nl = new THREE.Mesh(cacheGeo('navigationLight', () => new THREE.SphereGeometry(0.16, 8, 6)), new THREE.MeshBasicMaterial({ color, fog: false }));
       nl.position.set(sx * tx, wy, tz - 0.6); g.add(nl);
     }
   }
@@ -406,164 +294,16 @@ function buildJet(color, accent, cfg, hero) {
       const fx = single ? 0 : s * vt.x, cant = single ? 0 : -s * vt.cant;
       const f = buildFin(vt, body, bs, gk('vtail'));
       f.position.set(fx, baseY, vt.z); f.rotation.z = cant; g.add(f);
-      if (hero) {   // rudder hinge line on the fin's trailing edge
-        const rud = new THREE.Mesh(new THREE.BoxGeometry((vt.thick || 0.3) + 0.06, vt.h * 0.92, 0.14), panel);
-        rud.position.set(fx, baseY + vt.h * 0.5, vt.z + Math.min(vt.base, vt.sweep) * 0.5 + 0.2);
-        rud.rotation.z = cant; g.add(rud);
-      }
     }
   }
-
-  // J-20 tail booms carrying fins/ventrals
-  if (cfg.finBoom) {
-    for (const sx of [-1, 1]) {
-      const boom = new THREE.Mesh(cacheGeo(gk('finboom'), () => { const c = new THREE.CapsuleGeometry(0.45, 4.5, 3, 8); c.rotateX(Math.PI / 2); c.scale(1, 0.7, 1); return c; }), body);
-      boom.position.set(sx * (cfg.gap / 2 + rR * 0.8), -0.1, half - 1.2); g.add(boom);
+  // Dark inlet faces give the fallback a readable front profile.
+  if (cfg.intake) {
+    const chin = cfg.intake === 'chin', dorsal = cfg.intake === 'dorsal' || cfg.flyingWing;
+    for (const side of chin ? [0] : [-1, 1]) {
+      const inlet = new THREE.Mesh(cacheGeo(gk('inlet'), () => new THREE.BoxGeometry(fR * (chin ? 1.3 : 0.75), fR * flat, 3.4)), dark);
+      inlet.position.set(side * fR, (dorsal ? 0.65 : -0.7) * fR * flat, -half * 0.27);
+      g.add(inlet);
     }
-  }
-  if (hero && cfg.ventral) {
-    const vf = { base: 1.6, tip: 0.5, h: 1.8, sweep: 1.0, thick: 0.25 };
-    const vx = cfg.finBoom ? (cfg.gap / 2 + rR * 0.8) : rR * 0.7;
-    for (const sx of [-1, 1]) {
-      const f = buildFin(vf, body, bs, gk('ventral'));
-      f.position.set(sx * vx, -fR * flat * 0.45, half - 2.0);
-      f.rotation.z = Math.PI + sx * 0.3;
-      g.add(f);
-    }
-  }
-
-  // intakes: caret ducts canted into the hull (+ lips, splitters & DSI bumps for hero)
-  if (cfg.intake === 'side') {
-    for (const sx of [-1, 1]) {
-      if (cfg.semiIntake) {
-        // Rafale: semicircular duct, no splitter
-        const duct = new THREE.Mesh(cacheGeo(gk('semiintake'), () => { const c = new THREE.CylinderGeometry(1.0, 1.05, 4.0, 16, 1, false, 0, Math.PI); c.rotateX(Math.PI / 2); return c; }), dark);
-        duct.rotation.z = sx * Math.PI / 2; duct.position.set(sx * (fR + 0.35), -fR * flat * 0.30, -half + 3.6); g.add(duct);
-        if (hero) {
-          const lip = new THREE.Mesh(new THREE.TorusGeometry(0.95, 0.1, 8, 18, Math.PI), steel);
-          lip.rotation.x = Math.PI / 2; lip.rotation.z = sx * Math.PI / 2; lip.position.set(sx * (fR + 0.35), -fR * flat * 0.30, -half + 1.6); g.add(lip);
-        }
-        continue;
-      }
-      if (cfg.shoulderIntake) {
-        // Tejas: small high-set Y-duct trunk, no splitter
-        const ik = new THREE.Mesh(cacheGeo(gk('shoulderintake'), () => intakeDuctGeo(1.0, 1.1, 3.2)), dark);
-        ik.scale.x = sx; ik.position.set(sx * (fR + 0.25), -fR * flat * 0.05, -half + 3.2); g.add(ik);
-        if (hero) {
-          const fair = new THREE.Mesh(cacheGeo(gk('shoulderfair'), () => { const s = new THREE.SphereGeometry(0.5, 14, 10); s.scale(0.6, 0.7, 1.4); return s; }), body);
-          fair.position.set(sx * (fR + 0.05), -fR * flat * 0.05, -half + 2.2); g.add(fair);
-        }
-        continue;
-      }
-      const ik = new THREE.Mesh(cacheGeo(gk('intake'), () => intakeDuctGeo(1.5, 1.7 * flat + 0.5, 4.2)), dark);
-      ik.scale.x = sx;   // caret leans outward on both sides
-      ik.position.set(sx * (fR + 0.45), -fR * flat * 0.35, -half + 3.6); ik.rotation.z = sx * 0.08; g.add(ik);
-      if (hero) {
-        const lip = new THREE.Mesh(new THREE.TorusGeometry(0.92, 0.12, 10, 26), steel);
-        lip.position.set(sx * (fR + 0.45), -fR * flat * 0.35, -half + 1.5);
-        lip.scale.set(0.62, (1.7 * flat + 0.5) / 1.85, 1); g.add(lip);
-        const split = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.7 * flat + 0.4, 2.6), panel);
-        split.position.set(sx * (fR - 0.05), -fR * flat * 0.32, -half + 3.4); g.add(split);
-        if (cfg.dsi) {
-          const bump = new THREE.Mesh(new THREE.SphereGeometry(0.8, 22, 16), body);
-          bump.scale.set(0.7, 0.85, 1.3); bump.position.set(sx * (fR + 0.15), -fR * flat * 0.2, -half + 2.1); g.add(bump);
-        }
-      }
-    }
-  } else if (cfg.intake === 'chin') {
-    const ik = new THREE.Mesh(cacheGeo(gk('intake'), () => intakeDuctGeo(cfg.frontR * 1.9, 1.4, 3.8)), dark);
-    ik.position.set(0, -fR * flat - 0.2, -half + 3.2); g.add(ik);
-    if (hero) {
-      const lip = new THREE.Mesh(new THREE.TorusGeometry(fR * 0.9, 0.12, 10, 26), steel);
-      lip.rotation.x = Math.PI / 2; lip.position.set(0, -fR * flat - 0.2, -half + 1.4); lip.scale.set(1, 0.5, 1); g.add(lip);
-    }
-    if (hero && cfg.chinSplit) {
-      // Typhoon: horizontal splitter + drooped lip
-      const plate = new THREE.Mesh(new THREE.BoxGeometry(fR * 1.8, 0.1, 2.6), panel);
-      plate.position.set(0, -fR * flat - 0.2, -half + 3.0); g.add(plate);
-      const lowLip = new THREE.Mesh(new THREE.BoxGeometry(fR * 1.9, 0.16, 0.5), steel);
-      lowLip.position.set(0, -fR * flat - 0.95, -half + 1.5); lowLip.rotation.x = 0.25; g.add(lowLip);
-    }
-  } else if (cfg.intake === 'dorsal') {
-    // drones: top-mounted hump duct
-    const ik = new THREE.Mesh(cacheGeo(gk('intake'), () => intakeDuctGeo(fR * 1.6, 1.0, 3.0)), dark);
-    ik.position.set(0, fR * flat * 0.75, -half + cfg.noseLen * 0.2 + 2.2); g.add(ik);
-    if (hero) {
-      const lip = new THREE.Mesh(new THREE.TorusGeometry(fR * 0.7, 0.08, 8, 16, Math.PI), steel);
-      lip.rotation.x = Math.PI / 2; lip.position.set(0, fR * flat * 0.75, -half + cfg.noseLen * 0.2 + 0.7); g.add(lip);
-    }
-  }
-  // dorsal intakes: J-36 centre engine / flying-wing twin over-wing inlets
-  if (cfg.dorsalIntake) {
-    if (cfg.flyingWing) {
-      for (const sx of [-1, 1]) {
-        const duct = new THREE.Mesh(cacheGeo(gk('dorsalduct'), () => intakeDuctGeo(2.2, 0.9, 3.0)), dark);
-        duct.position.set(sx * (cfg.gap / 2 + 0.6), fR * flat * 0.55, -half + 2.5); g.add(duct);
-        const hump = new THREE.Mesh(cacheGeo(gk('dorsalhumpb'), () => { const s = new THREE.SphereGeometry(1.4, 14, 10); s.scale(1.1, 0.4, 1.9); return s; }), body);
-        hump.position.set(sx * (cfg.gap / 2 + 0.6), fR * flat * 0.7, -half + 2.5); g.add(hump);
-      }
-    } else {
-      const duct = new THREE.Mesh(cacheGeo(gk('dorsalduct'), () => intakeDuctGeo(fR * 1.5, 1.3, 4.5)), dark);
-      duct.rotation.z = Math.PI; duct.position.set(0, fR * flat * 0.85, -half + cfg.noseLen * 0.35 + 3.0); g.add(duct);
-      if (hero) {
-        const bump = new THREE.Mesh(cacheGeo(gk('dorsaldsi'), () => { const s = new THREE.SphereGeometry(0.9, 16, 12); s.scale(1.3, 0.7, 1.5); return s; }), body);
-        bump.position.set(0, fR * flat * 0.8, -half + cfg.noseLen * 0.35 + 1.4); g.add(bump);
-      }
-    }
-  }
-
-  // stores: weapon-bay door outlines (stealth) or pylons + tip missiles (others)
-  if (hero && cfg.bayDoors) {
-    for (const sx of [-1, 1]) {
-      for (const bx of [1.2, 3.0]) {
-        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.05, 7.5), panel);
-        rail.position.set(sx * bx, -fR * flat - 0.02, 1.5); g.add(rail);
-      }
-      for (const cz of [1.5 - 3.75, 1.5 + 3.75]) {
-        const seam = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.05, 0.06), panel);
-        seam.position.set(sx * 2.1, -fR * flat - 0.02, cz); g.add(seam);
-      }
-    }
-  } else if (hero && cfg.clean) {
-    const doorLen = cfg.bayWide ? L * 0.30 : L * 0.22;
-    const doorX = cfg.bayWide ? fR * 0.62 : fR * 0.5;
-    const doorZ = cfg.bayWide ? -half * 0.02 : -half * 0.05;
-    if (cfg.sawtoothDoors) {
-      for (const sx of [-1, 1]) for (let k = 0; k < 4; k++) {
-        const seg = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, L * 0.06), panel);
-        seg.rotation.y = (k % 2 ? 1 : -1) * 0.5;
-        seg.position.set(sx * fR * 0.55, -fR * flat - 0.01, doorZ + (k - 1.5) * L * 0.055); g.add(seg);
-      }
-    } else {
-      for (const sx of [-1, 1]) {
-        const door = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, doorLen), panel);
-        door.position.set(sx * doorX, -fR * flat - 0.01, doorZ); g.add(door);
-      }
-    }
-    const cross1 = new THREE.Mesh(new THREE.BoxGeometry(fR * 0.95, 0.05, 0.05), panel);
-    cross1.position.set(0, -fR * flat - 0.01, doorZ - doorLen * 0.5); g.add(cross1);
-    const cross2 = cross1.clone(); cross2.position.z = doorZ + doorLen * 0.5; g.add(cross2);
-  }
-  if (hero && !cfg.clean && !cfg.flyingWing) {
-    const [tx, tz] = wingTip(cfg.wing);
-    for (const sx of [-1, 1]) {
-      g.add(buildTipMissile(sx * tx, wy, tz + 1.5, dark, accent));
-      const py = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.5, 1.6), dark);
-      py.position.set(sx * tx * 0.5, wy - 0.45, tz * 0.3 + 1.2); g.add(py);
-    }
-  }
-
-  // blade antenna + formation lights
-  if (hero && !cfg.flyingWing) {
-    const ant = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.55, 0.9), dark);
-    ant.position.set(0, fR * flat * 0.55 + 0.5, canopyZ + 3.2); ant.rotation.x = -0.12; g.add(ant);
-    const slime = new THREE.MeshBasicMaterial({ color: cfg.hostileLights ? 0xff4444 : 0xcaff7a, transparent: true, opacity: 0.85, fog: false });
-    for (const sx of [-1, 1]) {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.42, 2.4), slime);
-      strip.position.set(sx * fR * 0.96, 0, -half + 2.0); g.add(strip);
-    }
-    const sstrip = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.05, 1.9), slime);
-    sstrip.position.set(0, fR * flat * 0.52 + 0.62, half * 0.32); g.add(sstrip);
   }
   // hostile under-nose recognition strip (all LODs)
   if (cfg.hostileLights) {
@@ -572,157 +312,9 @@ function buildJet(color, accent, cfg, hero) {
     hstrip.position.set(0, -fR * flat * 0.7, -half + 1.6); g.add(hstrip);
   }
 
-  // forebody chine strips
-  if (cfg.chineRidge) {
-    const cl = cfg.noseLen;
-    for (const sx of [-1, 1]) {
-      const strip = new THREE.Mesh(cacheGeo(gk('chine'), () => new THREE.BoxGeometry(0.15, 0.09, cl * 0.8)), panel);
-      strip.position.set(sx * fR * 0.9, -0.02, z0 + cl * 0.45); strip.rotation.z = sx * 0.48; g.add(strip);
-    }
-  }
-
-  // F-22 tail stingers flanking the 2D nozzles
-  if (cfg.tailBoom) {
-    for (const sx of [-1, 1]) {
-      const boom = new THREE.Mesh(cacheGeo(gk('tailboom'), () => new THREE.BoxGeometry(0.9, rR * flat * 1.1, 4.2)), body);
-      boom.position.set(sx * (cfg.gap / 2 + rR * 1.15), 0, half - 0.6); g.add(boom);
-      const tip = new THREE.Mesh(cacheGeo(gk('tailboomtip'), () => { const c = new THREE.ConeGeometry(0.45, 1.4, 4); c.rotateX(Math.PI / 2); return c; }), body);
-      tip.scale.y = flat; tip.position.set(sx * (cfg.gap / 2 + rR * 1.15), 0, half + 1.5); g.add(tip);
-    }
-  }
-
-  if (cfg.boomRecept) {
-    const spineTopY = fR * flat * 0.52 + fR * 0.31;
-    const rec = new THREE.Mesh(cacheGeo(gk('boomrecept'), () => new THREE.BoxGeometry(0.9, 0.04, 1.3)), panel);
-    rec.position.set(0, spineTopY + 0.02, canopyZ + (cfg.id === 'F22' ? 4.2 : 3.6)); g.add(rec);
-  }
-
-  // gun port fairing (F-22 starboard root / F-35 port shoulder)
-  if (cfg.gunPort === 'shoulder') {
-    const gp = new THREE.Mesh(cacheGeo(gk('gunportsh'), () => { const s = new THREE.SphereGeometry(0.34, 10, 8); s.scale(0.8, 0.6, 2.6); return s; }), body);
-    gp.position.set(-fR * 0.8, fR * flat * 0.5, -half + 3.0); g.add(gp);
-  } else if (cfg.gunPort) {
-    const gp = new THREE.Mesh(cacheGeo(gk('gunport'), () => { const s = new THREE.SphereGeometry(0.28, 10, 8); s.scale(1, 0.55, 2.2); return s; }), dark);
-    gp.position.set(fR * 0.95, fR * flat * 0.35, -half + 3.2); g.add(gp);
-  }
-
-  // SU-57 inter-engine tunnel + nacelle pods + stinger
-  if (cfg.tunnel) {
-    const ch = new THREE.Mesh(cacheGeo(gk('tunnel'), () => new THREE.BoxGeometry(cfg.gap - rR * 0.6, rR * flat * 0.9, L * 0.45)), body);
-    ch.position.set(0, -rR * flat * 0.25, half * 0.30); g.add(ch);
-    const deck = new THREE.Mesh(cacheGeo(gk('tunneldeck'), () => new THREE.BoxGeometry(cfg.gap + rR * 1.2, 0.18, L * 0.40)), body);
-    deck.position.set(0, rR * flat * 0.55, half * 0.30); g.add(deck);
-  }
-  if (cfg.nacelleSplit) {
-    for (const sx of [-1, 1]) {
-      const pod = new THREE.Mesh(cacheGeo(gk('nacelle'), () => { const c = new THREE.CapsuleGeometry(rR * 0.85, L * 0.45, 4, 12); c.rotateX(Math.PI / 2); return c; }), body);
-      pod.scale.y = flat; pod.position.set(sx * cfg.gap / 2, -rR * flat * 0.35, half * 0.25); g.add(pod);
-    }
-  }
-  if (cfg.stinger) {
-    const st = new THREE.Mesh(cacheGeo(gk('stinger'), () => { const c = new THREE.ConeGeometry(rR * 0.55, 4.2, 10); c.rotateX(-Math.PI / 2); return c; }), body);
-    st.scale.set(1.5, 0.45, 1); st.position.set(0, 0, half + 2.6); g.add(st);
-  }
-
-  // J-50 lambda centre-body fairing + beaver tail
-  if (cfg.lambdaFairing) {
-    const fair = new THREE.Mesh(cacheGeo(gk('lambdafair'), () => new THREE.BoxGeometry(cfg.gap + rR * 1.6, rR * flat * 1.1, 4.5)), body);
-    fair.scale.set(1, 0.8, 1); fair.position.set(0, -0.05, half - 1.0); g.add(fair);
-    const bt = new THREE.Mesh(cacheGeo(gk('beavertail'), () => { const c = new THREE.ConeGeometry(rR * 0.9, 2.4, 4); c.rotateX(-Math.PI / 2); return c; }), body);
-    bt.scale.set(2.0, 0.35, 1); bt.position.set(0, 0, half + 2.0); g.add(bt);
-  }
-
-  // J-50 swiveling wingtip panels
-  if (cfg.tipPivot) {
-    const tpts = [[0, 0], [1.8, 0.9], [1.8, 1.6], [0, 1.4]];
-    for (const sx of [-1, 1]) {
-      const pv = new THREE.Group();
-      pv.add(extrudeWing(tpts, wt * 0.8, body, 0, bs, gk('tippivot')));
-      pv.position.set(sx * (9.4 - 1.8), wy, 4.3 + 1.1 * 0.8); pv.rotation.x = sx * 0.10;
-      pv.scale.x = sx; g.add(pv);
-      if (hero) {
-        const seam = new THREE.Mesh(cacheGeo(gk('tippivotseam'), () => new THREE.BoxGeometry(0.12, wt * 1.4, 1.4)), panel);
-        seam.position.set(sx * (9.4 - 1.8), wy, 4.3 + 0.7); g.add(seam);
-      }
-    }
-  }
-
-  // trailing-edge sawtooth: J-36 serrations / F-35 W-deck trim strips
-  if (cfg.sawtoothTE && hero) {
-    if (cfg.id === 'J36') {
-      for (const sx of [-1, 1]) for (const sp of [[4.2, 11.0], [9.5, 9.5]]) {
-        const tri = new THREE.Mesh(cacheGeo(gk('sawtri'), () => {
-          const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(1.6, 0); sh.lineTo(0.8, 1.1); sh.closePath();
-          const g2 = new THREE.ExtrudeGeometry(sh, { depth: wt * 0.8, bevelEnabled: false }); g2.rotateX(-Math.PI / 2); return g2;
-        }), body);
-        tri.scale.x = sx; tri.position.set(sx * sp[0], wy, sp[1]); g.add(tri);
-      }
-    } else {
-      for (const sx of [-1, 1]) for (const sp of [[7.0, 7.0], [3.6, 9.8]]) {
-        const strip = new THREE.Mesh(cacheGeo(gk('sawstrip'), () => new THREE.BoxGeometry(0.6, wt * 1.4, 0.1)), panel);
-        strip.position.set(sx * sp[0], wy, sp[1]); g.add(strip);
-      }
-    }
-  }
-
-  // J-36 split drag rudders at the wingtips
-  if (cfg.splitRudderTips && hero) {
-    for (const sx of [-1, 1]) for (const sy of [1, -1]) {
-      const plate = new THREE.Mesh(cacheGeo(gk('dragrudder'), () => new THREE.BoxGeometry(2.2, 0.06, 1.1)), panel);
-      plate.position.set(sx * (13.0 - 1.2), wy + sy * 0.10, 9.8 - 0.7); plate.rotation.x = -sy * 0.08; g.add(plate);
-    }
-  }
-
-  // FA-18 wing-fold hinges
-  if (cfg.wingFold) {
-    for (const sx of [-1, 1]) {
-      const fair = new THREE.Mesh(cacheGeo(gk('wingfold'), () => new THREE.BoxGeometry(0.22, wt * 1.7, 2.4)), panel);
-      fair.position.set(sx * 5.2, wy + wt * 0.5, 2.9); g.add(fair);
-      const hinge = new THREE.Mesh(cacheGeo(gk('wingfoldpin'), () => { const c = new THREE.CylinderGeometry(0.09, 0.09, 2.4, 6); c.rotateX(Math.PI / 2); return c; }), steel);
-      hinge.position.set(sx * 5.2, wy + wt * 0.5 + 0.2, 2.9); g.add(hinge);
-    }
-  }
-  // wingtip launch rails ('big' = FA-18's heavier rail)
-  if (cfg.tipRail) {
-    const [tx, tz] = wingTip(cfg.wing);
-    const big = cfg.tipRail === 'big';
-    for (const sx of [-1, 1]) {
-      const rail = new THREE.Mesh(cacheGeo(gk('tiprail'), () => new THREE.BoxGeometry(big ? 0.22 : 0.14, big ? 0.3 : 0.18, big ? 3.2 : 2.2)), dark);
-      rail.position.set(sx * tx, wy + (big ? 0 : 0.05), tz + (big ? 0.4 : -0.4)); g.add(rail);
-      g.add(buildTipMissile(sx * tx, wy - (big ? 0.3 : 0.18), tz + (big ? 0.4 : 0.0), dark, accent));
-    }
-  }
-  // retracted refuel probe door (FA-18) / fixed nose probe (Rafale)
-  if (cfg.refuelProbe) {
-    const door = new THREE.Mesh(cacheGeo(gk('refueldoor'), () => new THREE.BoxGeometry(0.08, 0.5, 1.5)), panel);
-    door.position.set(fR * 0.7, fR * flat * 0.3, -half + 1.2); door.rotation.y = 0.15; g.add(door);
-  }
-  if (cfg.noseProbe) {
-    const pr = new THREE.Mesh(cacheGeo(gk('noseprobe'), () => { const c = new THREE.CylinderGeometry(0.05, 0.07, 1.8, 8); c.rotateX(Math.PI / 2 - 0.2); return c; }), steel);
-    pr.position.set(fR * 0.45, fR * flat * 0.55, z0 + 1.4); g.add(pr);
-  }
-
-  // single-fin dorsal fillet
-  if (cfg.finFillet && cfg.vtail && cfg.vtail.type === 'single') {
-    const vh = cfg.vtail.h, runLen = (cfg.id === 'TEJAS' || cfg.id === 'STD') ? vh * 1.0 : vh * 1.4;
-    const fil = new THREE.Mesh(cacheGeo(gk('finfillet'), () => {
-      const sh = new THREE.Shape(); sh.moveTo(0, 0); sh.lineTo(0, vh * 0.45); sh.lineTo(runLen, 0); sh.closePath();
-      const g2 = new THREE.ExtrudeGeometry(sh, { depth: 0.22, bevelEnabled: false }); g2.translate(0, 0, -0.11); g2.rotateY(Math.PI / 2); return g2;
-    }), body);
-    fil.position.set(0, fR * flat * 0.45, cfg.vtail.z - runLen + 0.2); g.add(fil);
-  }
-  // Rafale fin-tip EW pod
-  if (cfg.finTipPod && cfg.vtail && cfg.vtail.type === 'single') {
-    const pod = new THREE.Mesh(cacheGeo(gk('fintippod'), () => { const c = new THREE.CapsuleGeometry(0.16, 0.9, 4, 8); c.rotateX(Math.PI / 2); return c; }), sensor);
-    pod.position.set(0, fR * flat * 0.4 + cfg.vtail.h - 0.1, cfg.vtail.z + cfg.vtail.sweep + 0.3); g.add(pod);
-  }
-  // EFT spine airbrake seam
-  if (cfg.dorsalBrake && hero) {
-    const br = new THREE.Mesh(cacheGeo(gk('dorsalbrake'), () => new THREE.BoxGeometry(1.1, 0.06, 1.9)), panel);
-    br.position.set(0, fR * flat * 0.62 + 0.05, canopyZ + 3.4); g.add(br);
-  }
   // BOSS dorsal turret blister
   if (cfg.spineGun && hero) {
+    const steel = new THREE.MeshStandardMaterial({ color: 0x6b7785, metalness: 0.85, roughness: 0.3, envMapIntensity: 1.4 });
     const blister = new THREE.Mesh(cacheGeo(gk('spinegun'), () => { const s = new THREE.SphereGeometry(0.9, 14, 10); s.scale(1, 0.6, 1); return s; }), dark);
     blister.position.set(0, fR * flat * 0.62 + 0.3, L * 0.05); g.add(blister);
     const barrel = new THREE.Mesh(cacheGeo(gk('spinegunbarrel'), () => { const c = new THREE.CylinderGeometry(0.07, 0.07, 2.2, 8); c.rotateX(Math.PI / 2 + 0.15); return c; }), steel);
@@ -730,63 +322,25 @@ function buildJet(color, accent, cfg, hero) {
   }
 
   // engines: nozzles + afterburner (userData.engines is the animEngines contract)
-  const engines = [];
-  const exZ = half + 1.6;
+  const z = half + 1.6;
   const xs = cfg.engines === 1 ? [0] : cfg.engines === 3 ? [-cfg.gap, 0, cfg.gap] : [-cfg.gap / 2, cfg.gap / 2];
-  for (const ex of xs) {
-    if (cfg.nozzle === '2d') {
-      const w = rR * 1.5, h = rR * 1.5 * flat;
-      const noz = new THREE.Mesh(cacheGeo(gk('exnoz2d'), () => new THREE.BoxGeometry(w, h, 2.2)), dark);
-      noz.position.set(ex, 0, exZ - 0.4); g.add(noz);
-      const ramps = hero ? 5 : 1;
-      for (const sy of [-1, 1]) {
-        for (let r = 0; r < ramps; r++) {
-          const ramp = new THREE.Mesh(cacheGeo(gk('exramp2d'), () => new THREE.BoxGeometry(w * 0.96, 0.12, 2.0 / ramps)), steel);
-          ramp.position.set(ex, sy * h * 0.5, exZ - 1.0 + (r + 0.5) * (2.0 / ramps)); g.add(ramp);
-        }
-      }
-      const inner = new THREE.Mesh(cacheGeo(gk('exinner2d'), () => new THREE.BoxGeometry(w * 0.7, h * 0.6, 1.0)), nozIn);
-      inner.position.set(ex, 0, exZ + 0.3); g.add(inner);
-    } else {
-      const segN = hero ? 40 : 20;
-      const noz = new THREE.Mesh(cacheGeo(gk('exnoz'), () => new THREE.CylinderGeometry(rR * 0.8, rR * 0.94, 1.9, segN)), dark);
-      noz.rotation.x = Math.PI / 2; noz.scale.y = flat; noz.position.set(ex, 0, exZ - 0.5); g.add(noz);
-      if (hero) {
-        const petals = 22;
-        for (let k = 0; k < petals; k++) {
-          const a = (k / petals) * Math.PI * 2;
-          const pet = new THREE.Mesh(cacheGeo('nozpetal', () => new THREE.BoxGeometry(0.13, 0.46, 1.25)), steel);
-          pet.position.set(ex + Math.cos(a) * rR * 0.82, Math.sin(a) * rR * 0.82 * flat, exZ + 0.2);
-          pet.rotation.z = a + Math.PI / 2; pet.scale.y = flat; g.add(pet);
-        }
-        const can2 = new THREE.Mesh(cacheGeo(gk('excan2'), () => new THREE.CylinderGeometry(rR * 0.5, rR * 0.55, 0.6, segN)), nozIn);   // its back cap shows the heat map
-        can2.rotation.x = Math.PI / 2; can2.scale.y = flat; can2.position.set(ex, 0, exZ + 0.7); g.add(can2);
-      }
-      // nozzle interior: animEngines heats its emissive with throttle
-      const inner = new THREE.Mesh(cacheGeo(gk('exinner'), () => new THREE.CylinderGeometry(rR * 0.6, rR * 0.7, 1.6, segN)), nozIn);
-      inner.rotation.x = Math.PI / 2; inner.scale.y = flat; inner.position.set(ex, 0, exZ + 0.2); g.add(inner);
-    }
-    const glow = new THREE.Mesh(cacheGeo(gk('exglow'), () => new THREE.SphereGeometry(rR * 0.78, 10, 8)), softAdditive(new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 4.0));
-    glow.position.set(ex, 0, exZ + 0.5); glow.scale.set(1, flat, 1.8); g.add(glow);
-    const flame = new THREE.Mesh(cacheGeo(gk('exflame'), () => new THREE.ConeGeometry(rR * 0.7, 5.5, hero ? 18 : 12, 1, true)), softAdditive(new THREE.MeshBasicMaterial({ alphaMap: flameFadeTex(), color: accent, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 1.1));
-    flame.rotation.x = Math.PI / 2; flame.position.set(ex, 0, exZ + 2.4); g.add(flame);
-    const eng = { glow, flame };
-    if (hero) {
-      // white-hot inner tongue + shock-diamond ladder
-      const core = new THREE.Mesh(new THREE.ConeGeometry(rR * 0.4, 3.8, 14, 1, true), softAdditive(new THREE.MeshBasicMaterial({ alphaMap: flameFadeTex(), color: 0xfff4dc, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 1.1));
-      core.rotation.x = Math.PI / 2; core.position.set(ex, 0, exZ + 1.8); g.add(core);
-      const diaMat = softAdditive(new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 1.6);
-      const dia = new THREE.Group();
-      for (let d = 0; d < 4; d++) {
-        const m = new THREE.Mesh(new THREE.OctahedronGeometry(rR * (0.34 - d * 0.05), 1), diaMat);
-        m.scale.z = 1.6; m.position.z = 0.9 + d * 1.05; dia.add(m);
-      }
-      dia.position.set(ex, 0, exZ + 1.2); dia.visible = false; g.add(dia);
-      eng.core = core; eng.dia = dia; eng.diaMat = diaMat;
-    }
-    engines.push(eng);
+  const rectangular = cfg.nozzle === '2d';
+  const nozzle = cacheGeo(gk('nozzle'), () => rectangular
+    ? new THREE.BoxGeometry(rR * 1.5, rR * 1.5, 2.2)
+    : new THREE.CylinderGeometry(rR * 0.8, rR * 0.94, 1.9, 16).rotateX(Math.PI / 2));
+  for (const x of xs) {
+    const shell = new THREE.Mesh(nozzle, dark);
+    shell.scale.y = flat;
+    shell.position.set(x, 0, z - 0.5);
+    const inner = new THREE.Mesh(nozzle, nozIn);
+    inner.scale.set(0.72, flat * 0.72, 0.5);
+    inner.position.set(x, 0, z + 0.2);
+    g.add(shell, inner);
   }
-  g.userData.engines = engines; g.userData.heatMat = nozIn; g.userData.body = body; g.userData.cfg = cfg;
+  addBurner(g, { xs, y: 0, z, rad: rR, flat }, accent, !!hero);
+  g.userData.heatMat = nozIn;
+  g.userData.body = body;
+  g.userData.cfg = cfg;
   markShadowCasters(g);
   return g;
 }
@@ -828,7 +382,8 @@ const BURN_OVERRIDE = {
 /* Only jets with selectable skins use applyPaint. The others keep their exported material colours. */
 const SKINNABLE_SHAPES = { F47: 1, J20: 1, J36: 1, J50: 1, STD: 1, EFT: 1, FA18: 1 };
 function loadJetModels() {
-  if (gfxTier === 'low') return;   // procedural only; skip the model memory entirely
+  if (gfxTier === 'low' || loadJetModels.started) return;
+  loadJetModels.started = true;   // one batch, including when switching up from Low
   const loader = new THREE.GLTFLoader();
   const draco = new THREE.DRACOLoader();   // all models ship Draco-compressed
   draco.setDecoderPath('vendor/draco/');
@@ -873,18 +428,18 @@ function loadJetModels() {
 /* afterburner plume on the game-space clone group at burn = { z, y, xs[], rad } (see loadJetModels);
    builds the userData.engines contract animEngines drives. Geometry is cached per radius; materials
    are per-instance so disposeGroup frees them. */
-function addBurner(g, burn, accent) {
+function addBurner(g, burn, accent, detailed = true) {
   const engines = [];
   const acc = (typeof accent === 'number') ? accent : 0xff7a2a;
   const r = burn.rad, rk = 'burn:' + r;
-  const heatMat = new THREE.MeshBasicMaterial({ color: 0xffcaa0, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   for (const ex of burn.xs) {
     const ny = burn.y, nz = burn.z;
     const glow = new THREE.Mesh(cacheGeo(rk + ':glow', () => new THREE.SphereGeometry(0.9 * r, 12, 10)), softAdditive(new THREE.MeshBasicMaterial({ color: acc, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 4.0));
-    glow.position.set(ex, ny, nz + 0.3); glow.scale.set(1, 1, 1.8); g.add(glow);
+    glow.position.set(ex, ny, nz + 0.3); glow.scale.set(1, burn.flat || 1, 1.8); g.add(glow);
     const flame = new THREE.Mesh(cacheGeo(rk + ':flame', () => new THREE.ConeGeometry(0.62 * r, 6.0 * r, 16, 1, true)), softAdditive(new THREE.MeshBasicMaterial({ alphaMap: flameFadeTex(), color: acc, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 1.1));
     flame.rotation.x = Math.PI / 2;
     flame.position.set(ex, ny, nz + 2.6 * r); g.add(flame);
+    if (!detailed) { engines.push({ glow, flame }); continue; }
     const core = new THREE.Mesh(cacheGeo(rk + ':core', () => new THREE.ConeGeometry(0.34 * r, 4.0 * r, 14, 1, true)), softAdditive(new THREE.MeshBasicMaterial({ alphaMap: flameFadeTex(), color: 0xfff4dc, transparent: true, opacity: 0.4, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 1.1));
     core.rotation.x = Math.PI / 2; core.position.set(ex, ny, nz + 1.9 * r); g.add(core);
     const diaMat = softAdditive(new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }), 1.6);
@@ -897,7 +452,7 @@ function addBurner(g, burn, accent) {
     engines.push({ glow, flame, core, dia, diaMat });
   }
   g.userData.engines = engines;
-  g.userData.heatMat = heatMat;   // emissive sink: glTF models have no nozzle-interior mesh
+
 }
 
 /* Give fixed-livery enemies a red emissive sheen for friend/foe
@@ -1205,10 +760,13 @@ function updateMarker(e) {
 function tickHitFlash(e, dt, pop) { if (e.hitFlash > 0) { e.hitFlash -= dt; e.group.scale.setScalar(e.baseScale * (1 + (e.hitFlash > 0 ? pop : 0))); } }
 
 function activeEnemyMissiles() { let n = 0; for (let i = 0; i < missiles.length; i++) if (missiles[i].enemy) n++; return n; }
-/* is a player missile chasing `e` within sqrt(r2)? */
-function playerMissileNear(e, r2) {
-  for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (!m.enemy && m.target === e && m.mesh.position.distanceToSquared(e.group.position) < r2) return true; }
-  return false;
+// One scan serves tactical steering, elite countermeasures and evasion.
+function nearestMissileSq(e) {
+  let nearest = Infinity;
+  for (const m of missiles) {
+    if (!m.enemy && m.target === e) nearest = Math.min(nearest, m.mesh.position.distanceToSquared(e.group.position));
+  }
+  return nearest;
 }
 
 /* enemy death/despawn: the pure clearLockIf decides the player's new lock (lockTarget = candidate,
@@ -1244,7 +802,7 @@ function updateRivalFlee(e, dt) {
   e.vel.copy(nf).multiplyScalar(e.speed);
   e.group.position.addScaledVector(e.vel, dt);
   e.flareCd -= dt;
-  if (e.flareCd <= 0 && e.flareAmmo > 0 && playerMissileNear(e, Infinity)) { enemyFlares(e); e.flareCd = 1.6; }
+  if (e.flareCd <= 0 && e.flareAmmo > 0 && nearestMissileSq(e) < Infinity) { enemyFlares(e); e.flareCd = 1.6; }
   updateMarker(e);
   if (dist > 5000) {
     e.alive = false;
@@ -1346,9 +904,7 @@ function updateRaider(e, dt) {
       e.raidFireCd = (e.raidFireCd || 0) - dt;
       if (e.raidFireCd <= 0) {
         e.raidFireCd = 0.2;
-        const b = getBullet(); b.enemy = true; b.dmg = 4; b.life = 1.1; b.mesh.material = ASSET.ebulletMat; b.mesh.scale.setScalar(1.8);
-        b.mesh.position.copy(ep).addScaledVector(nf, 12);
-        b.vel.copy(toT).multiplyScalar(1150); bullets.push(b);
+        spawnBullet(true, 4, 1.1, ep, nf, 12, toT, 1150);
         damageAlly(tg, (RAID_DMG[tg.kind] || 2) * DIFFS[difficulty].dmg);
         if (Math.random() < 0.35) spawnSmoke(t1.set(tp.x + rand(-14, 14), tp.y + 4, tp.z + rand(-14, 14)), 0x3a3a3a, 0.8);
         audio.enemyGun();
@@ -1421,10 +977,14 @@ function updateEnemy(e, dt) {
   animEngines(e.group, clamp((e.speed || 480) / 700, 0.35, 1));
 
   const prev = e.state;
-  const incoming = playerMissileNear(e, 640000);
+  let missileSq = nearestMissileSq(e);
+  const incoming = missileSq < 640000;
   if (e.elite && !e.desprintUsed && e.hp / e.maxHp < 0.3) { e.desprintUsed = true; e.sprintTimer = 2.5; e.orbitSign *= -1; }
   if (e.rival && !e.noFlee && !e.fleeing && e.hp / e.maxHp < 0.2) { e.fleeing = true; e.sprintTimer = 9; showBanner('☠ ' + e.callsign + ' IS BREAKING OFF ☠'); }
-  if (e.rival && e.fleeing) { if (updateRivalFlee(e, dt)) return; }
+  if (e.rival && e.fleeing) {
+    if (updateRivalFlee(e, dt)) return;
+    missileSq = nearestMissileSq(e);   // flee moved the aircraft
+  }
   if (e.rival && !e.fleeing) {
     e.rivalSpCd -= dt;
     if (e.rivalSpCd <= 0) { e.rivalSpCd = 12; fireRivalSpecial(e); }
@@ -1439,8 +999,8 @@ function updateEnemy(e, dt) {
     if (e._ghostT > 0) { e._ghostT -= dt; if (e.marker) e.marker.visible = e._ghostT <= 0; }
     else if (e.marker && !e.marker.visible) e.marker.visible = true;
   }
-  if (e.elite && e.flareCd <= 0 && e.flareAmmo > 0 && playerMissileNear(e, 1440000)) { enemyFlares(e); e.flareCd = 2.0; }
-  applyEvade(e, dt);
+  if (e.elite && e.flareCd <= 0 && e.flareAmmo > 0 && missileSq < 1440000) { enemyFlares(e); e.flareCd = 2.0; }
+  applyEvade(e, dt, missileSq);
   e.jinkCd -= dt;
   const lockedByPlayer = (player.lockTarget === e) || (player.lockedTarget === e);
   if (e.archetype === 'pincer') {
@@ -1639,7 +1199,7 @@ function updateBomber(e, dt) {
     spawnMissile(e.group.position, dir, null, true, 1); e.missileAmmo--; audio.missile();
     e.missileCd = rand(4, 7) * DIFFS[difficulty].missile;
   }
-  if (playerMissileNear(e, 640000)) { e.flareCd -= dt; if (e.flareCd <= 0 && e.flareAmmo > 0) { enemyFlares(e); e.flareCd = 2.2; } }
+  if (nearestMissileSq(e) < 640000) { e.flareCd -= dt; if (e.flareCd <= 0 && e.flareAmmo > 0) { enemyFlares(e); e.flareCd = 2.2; } }
   if (e.group.position.distanceToSquared(e.spawnPos) > 144000000) {
     e.alive = false; despawnEnemy(e);
     clearLocks(e);
@@ -1762,35 +1322,29 @@ function enemyFireGun(e, aimObj) {
   else { aimPos = interceptPoint(e.group.position, player.group.position, player.vel, 1100, tLead) || player.group.position; }
   const dir = t1.copy(aimPos).sub(e.group.position).normalize();
   dir.x += rand(-0.03, 0.03); dir.y += rand(-0.03, 0.03); dir.normalize();
-  const b = getBullet(); b.enemy = true; b.dmg = e.type === 'boss' ? 6 : 4; b.life = 2.2; b.mesh.material = ASSET.ebulletMat; b.mesh.scale.setScalar(1.8);
-  b.mesh.position.copy(e.group.position).addScaledVector(fwdQ(e.logicQuat, t2), 12);
-  b.vel.copy(dir).multiplyScalar(1150); bullets.push(b);
+  spawnBullet(true, e.type === 'boss' ? 6 : 4, 2.2, e.group.position, fwdQ(e.logicQuat, t2), 12, dir, 1150);
   audio.enemyGun();
 }
 function enemyFireMissile(e) { if (e.missileAmmo <= 0) return; e.missileAmmo--; spawnMissile(e.group.position, fwdQ(e.logicQuat, t1), null, true, 1); audio.missile(); }
 function enemyFlares(e) {
   if (e.flareAmmo <= 0) return;
   const n = Math.min(2, e.flareAmmo); e.flareAmmo -= n;
+  spawnEnemyFlares(e, n, 50);
+}
+function spawnEnemyFlares(e, n, spread) {
   for (let i = 0; i < n; i++) {
     const m = new THREE.Mesh(ASSET.flareGeo, ASSET.flareMat); m.position.copy(e.group.position); scene.add(m);
-    flares.push({ mesh: m, vel: new THREE.Vector3(rand(-50, 50), rand(-30, -90), rand(-50, 50)), life: 3, owner: 'enemy' });
+    flares.push({ mesh: m, vel: new THREE.Vector3(rand(-spread, spread), rand(-30, -90), rand(-spread, spread)), life: 3, owner: 'enemy' });
   }
 }
 
 /* reaction to being locked or shot at (fighters + boss): the pure evadeDecision picks a break-turn —
    via _jinkT, so no turnRate write fights the boss-phase ramp — or a flare from the finite e.flares pool */
-function applyEvade(e, dt) {
+function applyEvade(e, dt, missileSq = nearestMissileSq(e)) {
   if (e._evadeBreakT > 0) e._evadeBreakT -= dt;
   const lockProgress = (player.lockedTarget === e) ? 1 : (player.lockTarget === e ? (player.lockProgress || 0) : 0);
-  let missileDist = Infinity;
-  for (let i = 0; i < missiles.length; i++) {
-    const m = missiles[i];
-    if (m.enemy || m.target !== e) continue;
-    const d = Math.sqrt(m.mesh.position.distanceToSquared(e.group.position));
-    if (d < missileDist) missileDist = d;
-  }
   _evadeState.lastEvade = e._evadeLast; _evadeState.flares = e.flares;
-  _evadeThreat.lockProgress = lockProgress; _evadeThreat.missileDist = missileDist;
+  _evadeThreat.lockProgress = lockProgress; _evadeThreat.missileDist = Math.sqrt(missileSq);
   const res = evadeDecision(_evadeState, _evadeThreat, performance.now() / 1000);
   e._evadeLast = res.state.lastEvade;
   e.flares = res.state.flares;
@@ -1799,11 +1353,7 @@ function applyEvade(e, dt) {
     e.orbitSign = -e.orbitSign;
     e._jinkT = Math.max(e._jinkT || 0, EVADE.breakDur);
   } else if (res.action === 'flare') {
-    // owner:'enemy' lets combat.js spoof player missiles off it
-    for (let i = 0; i < 3; i++) {
-      const m = new THREE.Mesh(ASSET.flareGeo, ASSET.flareMat); m.position.copy(e.group.position); scene.add(m);
-      flares.push({ mesh: m, vel: new THREE.Vector3(rand(-60, 60), rand(-30, -90), rand(-60, 60)), life: 3, owner: 'enemy' });
-    }
+    spawnEnemyFlares(e, 3, 60);
   }
 }
 /* formation FOLLOWER (e.formation; leaders have none) holds a leader-relative slot until formationBreak,
