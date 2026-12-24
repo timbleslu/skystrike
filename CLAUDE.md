@@ -68,7 +68,7 @@ Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` 
 - **Settings:** add a row to prefs.js `SETTINGS` (parse/clamp/apply) instead of hand-wiring handlers.
 
 ## Recipes
-- **Add a string:** `node scripts/i18n.mjs set <key> --en "…" --zh "…" --ko "…"`, render with `t('<key>')` (dynamic keys keep a literal prefix, e.g. `'fail.tip.' + x`). `npm test` enforces EN/ZH/KO parity, `{placeholder}` parity, and that every literal `t('…')` key exists; `i18n.mjs check` also lists unused keys. Nested groups (`jet`/`tech`/`meta`) are edited by hand in `js/lang/*`.
+- **Add a string:** `node scripts/i18n.mjs set <key> --en "…" --zh "…" --ko "…"`, render with `t('<key>')` (dynamic keys keep a literal prefix, e.g. `'fail.tip.' + x`). `npm test` enforces EN/ZH/KO parity, `{placeholder}` parity, and that every literal `t('…')` key exists; `i18n.mjs check` also lists unused keys. Edit aircraft fields and tech, progression and skin rows by hand in `js/lang/messages.js`.
 - **Add/tune a level or radio line:** `docs/level-authoring.md` → `node scripts/verify-campaign.mjs <op:idx>`.
 - **Add a mission verb:** pure machine in `missions.js` `MISSIONS` + `planPhase` fields + props in `spawnMissionProps`; test in `tests/missions.test.js`; star defaults in meta.js `STAR_TYPE_CONDS`.
 - **Add a jet:** `roster.js` `JETS` + `airframes.js` `SHAPES` (+ `.glb` in entities.js `JET_MODELS`) + `jet.<id>.*` strings; check with `jets-sheet.mjs`.

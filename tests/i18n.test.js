@@ -6,6 +6,13 @@ const strKeys = L => Object.keys(I[L]).filter(k => typeof I[L][k] === 'string');
 const tokens = s => (String(s).match(/\{[a-zA-Z]+\}/g) || []).sort().join(',');
 
 for (const L of ['ZH', 'KO']) {
+  for (const [group, source] of [['tech', I.ZH], ['meta', I.EN]]) {
+    assert.deepStrictEqual(Object.keys(I[L][group]).sort(), Object.keys(source[group]).sort());
+    for (const [id, row] of Object.entries(I[L][group])) {
+      assert.ok(row.name, L + ' missing name for ' + id);
+      if (!id.startsWith('skin.')) assert.ok(row.desc, L + ' missing description for ' + id);
+    }
+  }
   const miss = strKeys('EN').filter(k => I[L][k] == null);
   assert.deepStrictEqual(miss, [], L + ' is missing keys: ' + miss.join(' '));
   const extra = strKeys(L).filter(k => I.EN[k] == null);
