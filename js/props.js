@@ -21,6 +21,18 @@ function propLoader() {
   _propLoader = new THREE.GLTFLoader();
   const draco = new THREE.DRACOLoader(); draco.setDecoderPath('vendor/draco/');
   _propLoader.setDRACOLoader(draco);
+  // Three r159 keys textures by URI and sampler index within one GLB. Share that
+  // cache only for external atlases with the same directory and sampler table.
+  const atlases = new Map();
+  _propLoader.register(parser => {
+    const { images, samplers } = parser.json;
+    if (images?.length && images.every(image => image.uri)) {
+      const key = parser.options.path + JSON.stringify(samplers);
+      if (!atlases.has(key)) atlases.set(key, {});
+      parser.textureCache = atlases.get(key);
+    }
+    return { name: 'SkystrikeAtlases' };
+  });
   return _propLoader;
 }
 function _shareMesh(m) {

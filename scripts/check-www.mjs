@@ -6,6 +6,7 @@ import * as THREE from 'three';
 
 const requests = new Set();
 class CaptureLoader {
+  register() {}
   setDecoderPath() {}
   setDRACOLoader() {}
   load(url) {
@@ -28,6 +29,13 @@ for (const load of ['loadTerrainPhotos', 'loadFlipbooks', 'loadProps', 'loadUnit
 }
 for (const name of ['cannon', 'launch', 'blast', 'flares']) requests.add('assets/audio/' + name + '.wav');
 for (const url of requests) {
+  if (url.endsWith('.glb')) {
+    const bytes = readFileSync('www/' + url);
+    const model = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
+    for (const image of model.images || []) {
+      if (image.uri) requests.add(url.slice(0, url.lastIndexOf('/') + 1) + image.uri);
+    }
+  }
   const file = statSync('www/' + url, { throwIfNoEntry: false });
   if (!file?.isFile() || !file.size) throw Error('Missing or empty packaged asset: ' + url);
 }

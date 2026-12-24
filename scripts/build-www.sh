@@ -9,6 +9,7 @@ cp -R js vendor www/
 cp -R assets/audio assets/jets assets/maps assets/tex assets/CREDITS.md www/assets/
 mkdir -p www/assets/fx www/assets/models/veg www/assets/models/town
 cp assets/fx/*_?x?.webp www/assets/fx/
+cp assets/models/veg/*.webp www/assets/models/veg/
 cp -R assets/models/units assets/models/rocks assets/models/ordnance.glb www/assets/models/
 for name in temperate tropical alpine desert arctic; do
   cp "assets/models/town/$name.glb" www/assets/models/town/
