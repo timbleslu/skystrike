@@ -4,7 +4,7 @@ function startRange() {
   if (state !== 'hangar' || launchBlocked()) return;
   g('modeChoice').classList.remove('show');
   opMode = false;
-  startGame(selectedJet, false, false, false, true);
+  startGame(selectedJet, 'range');
 }
 
 function startRangePass() {
@@ -84,9 +84,7 @@ function finishRange() {
   el.banner.classList.remove('show');
   audio.stopEngine();
   h2d.clearRect(0, 0, W, H);
-  const panel = g('gameover').querySelector('.gowrap');
-  panel.classList.add('range-result', 'win');
-  panel.querySelector('h1').textContent = t(score > best ? 'range.record' : 'range.complete');
+  g('gameover').querySelector('.gowrap').classList.add('range-result');
   setTxt('go_pilot', jetText(player.jet, 'name'));
   setTxt('go_score', score.toLocaleString());
   setTxt('go_best', Math.max(score, best).toLocaleString());
@@ -95,13 +93,7 @@ function finishRange() {
   setTxt('goLblKills', t('range.targets'));
   setTxt('go_kills', run.kills + '/' + RANGE_PASSES * 3);
   setTxt('goLblAcc', t('range.accuracy'));
-  setTxt('go_acc', (run.shots ? Math.round(100 * run.hits / run.shots) : 0) + '%');
-  setTxt('go_msl', run.missiles);
-  setTxt('go_time', fmtClock(RANGE_SECONDS));
-  g('redeploy').style.display = '';
-  g('goHangar').classList.remove('go-solo');
-  showScreen('gameover');
-  g('redeploy').focus({ preventScroll: true });
+  showDebrief(t(score > best ? 'range.record' : 'range.complete'), true, true, RANGE_SECONDS);
 }
 
 function leaveRange() {

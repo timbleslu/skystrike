@@ -68,20 +68,22 @@ function onMetaGridClick(e) {
   if (buyPerk(b.dataset.perk)) { updateSpHud(); renderMetaScreen(); audio.ui(); }
   else showBanner(t('meta.needSp'));
 }
-function startGame(i, daily, rush, weekly, training = false) {
+function currentMode() {
+  return modeKeyFor({ campaignMode, opMode, dailyMode, weeklyActive: weeklyMode, bossRush });
+}
+function startGame(i, mode = 'endless') {
+  const daily = mode === 'daily', weekly = mode === 'weekly';
+  const rush = mode === 'bossRush', training = mode === 'range';
   if (state !== 'hangar') return;
   if (!daily && !weekly && !jetUnlocked(JETS[i].id)) { showBanner(tf('meta.jetLocked', { c: jetCost(JETS[i].id) })); audio.ui(); return; }
   if (!daily && !rush && !weekly && launchBlocked()) { showBanner(t('meta.buyNeeded')); audio.ui(); return; }   // previewing an UNOWNED skin → must BUY it first (weekly uses the seed jet, not the hangar preview)
   hangarPreview.clear();
   if (opMode && !daily && !rush) { selectedJet = i; openOperationsSelect(); return; }
-  const _ptag = g('pilotTag');
-  if (_ptag) {
-    setTxt('pilotCallsignTxt', (meta && meta.callsign) || '');
-    setTxt('pilotEmblemIcon', EMBLEM_GLYPHS[(meta && meta.emblem) || 'wings'] || '✈');
-  }
-  dailyMode = !!daily;
-  bossRush = !!rush;
-  weeklyMode = !!weekly; if (!weeklyMode) { weeklyMods = null; weeklyWavePlan = null; }
+  setTxt('pilotCallsignTxt', meta?.callsign || '');
+  setTxt('pilotEmblemIcon', EMBLEM_GLYPHS[meta?.emblem || 'wings'] || '✈');
+  dailyMode = daily;
+  bossRush = rush;
+  weeklyMode = weekly; if (!weeklyMode) { weeklyMods = null; weeklyWavePlan = null; }
   selectedJet = i; audio.init();
   closeManual();
   if (previewJet) { if (previewScene) previewScene.remove(previewJet); disposeGroup(previewJet); previewJet = null; }
@@ -114,37 +116,40 @@ function startGame(i, daily, rush, weekly, training = false) {
   if (startWingman) spawnWingman(false, 'STD');
   showBanner(t('banner.getReady'));
 }
-let lastRunRestartable = false;
 function redeployRun() {
-  const retryRange = !!rangeRun;
+  const training = !!rangeRun;
+  const retry = currentMode() === 'endless';
   returnToHangar();
-  if (retryRange) return startRange();
-  if (!lastRunRestartable) return;
-  opMode = false;
-  startGame(selectedJet);
+  if (training) startRange();
+  else if (retry) startGame(selectedJet);
+}
+function showDebrief(title, win, retry, seconds) {
+  const panel = g('gameover').querySelector('.gowrap');
+  panel.classList.toggle('win', win);
+  panel.querySelector('h1').textContent = title;
+  setTxt('go_acc', (run.shots ? Math.round(run.hits / run.shots * 100) : 0) + '%');
+  setTxt('go_msl', run.missiles);
+  setTxt('go_time', fmtClock(seconds));
+  g('redeploy').style.display = retry ? '' : 'none';
+  g('goHangar').classList.toggle('go-solo', !retry);
+  showScreen('gameover');
+  g(retry ? 'redeploy' : 'goHangar').focus({ preventScroll: true });
 }
 function gameOver() {
-  if (state !== 'playing') return;
-  if (campaignMode) {
-    if (campaignEnd) return;
-    explode(player.group.position, true); player.group.visible = false;
-    beginCampaignEnd('fail', 'shotDown', true);
-    return;
-  }
-  state = 'dead';
-  audio.stopEngine();
-  closeUpgrade();
+  if (state !== 'playing' || campaignEnd) return;
+  if (rangeRun) return finishRange();
   explode(player.group.position, true);
   player.group.visible = false;
+  if (campaignMode) return beginCampaignEnd('fail', 'shotDown', true);
   clearWingmen();
   if (h2d) h2d.clearRect(0, 0, W, H);
   endRun(t('banner.missionFailed'));
 }
-function endRun(title, win) {
+function endRun(title, win = false, result) {
+  state = 'dead';
   audio.stopEngine();
+  closeUpgrade();
   const gw = g('gameover').querySelector('.gowrap');
-  if (gw) gw.classList.toggle('win', !!win);
-  const h1 = g('gameover').querySelector('h1'); if (h1) h1.textContent = title;
   if (player.score > bestScore) { bestScore = player.score; saveBest(); }
   if (dailyMode) {
     const rec = dailyToday();
@@ -153,14 +158,10 @@ function endRun(title, win) {
   if (weeklyMode) {
     recordWeeklyBest(meta, weekIdFor(todayKey()), player.score); saveMeta();
   }
-  g('go_score').textContent = player.score.toLocaleString();
-  g('go_wave').textContent = wave;
+  setTxt('go_score', player.score.toLocaleString());
+  setTxt('go_wave', wave);
+  setTxt('go_kills', runKills(run));
   const secs = Math.max(0, Math.round((performance.now() - run.t0) / 1000));
-  const acc = run.shots > 0 ? Math.round(run.hits / run.shots * 100) : 0;
-  const dk = g('go_kills'); if (dk) dk.textContent = runKills(run);
-  const da = g('go_acc'); if (da) da.textContent = acc + '%';
-  const dm = g('go_msl'); if (dm) dm.textContent = run.missiles;
-  const dt2 = g('go_time'); if (dt2) dt2.textContent = fmtClock(secs);
   // stamp derived stats onto run so spAward / gradeRun / achievement predicates stay pure
   run.waveReached = wave;
   run.rivalLevel = (rival && rival.level) || 0;
@@ -178,28 +179,16 @@ function endRun(title, win) {
     if (prefersReducedMotion() || total <= 0) { spd.textContent = '+' + total.toLocaleString(); }
     else { countUp(spd, total, 560, v => '+' + Math.round(v).toLocaleString()); }
   }
-  const spt = g('go_spTotal'); if (spt) spt.textContent = spBalance().toLocaleString();
+  setTxt('go_spTotal', spBalance().toLocaleString());
   const dg = g('go_grade'); if (dg) { dg.querySelector('.grade-letter').textContent = grade.letter; dg.querySelector('.grade-bonus').textContent = grade.mult > 1 ? t('grade.bonus') + ' x' + grade.mult.toFixed(2) : ''; }
   if (gw) { gw.classList.toggle('grade-low', !(grade.letter === 'S' || grade.letter === 'A')); gw.classList.toggle('grade-none', grade.mult <= 1); }
-  // Endless/Daily deaths (win falsy AND not a bounded-mode outcome) HIDE the star UI — the stats grid is
-  // the performance readout. Operation victory (win) keeps stars. Campaign deaths never reach endRun
-  // (gameOver routes them to the campaign failure debrief).
-  const endless = !win && !MODE_POLICY[modeKeyFor({ campaignMode, opMode, dailyMode, weeklyActive: weeklyMode, bossRush })].bounded;
-  lastRunRestartable = endless && !dailyMode && !weeklyMode && !bossRush;
-  const rdb = g('redeploy'); if (rdb) rdb.style.display = lastRunRestartable ? '' : 'none';
-  const hgb = g('goHangar'); if (hgb) hgb.classList.toggle('go-solo', !lastRunRestartable);
+  // Campaign failures have their own screen. Only bounded runs and victories show stars.
+  const mode = currentMode();
+  const showStars = win || MODE_POLICY[mode].bounded;
   const sd = g('go_stars');
-  if (endless) {
-    if (sd) sd.classList.add('hide');
-  } else {
-    if (sd) sd.classList.remove('hide');
-    // SINGLE STAR-TRUTH: a campaign/op victory carries the per-level result computed ONCE in
-    // campaignLevelComplete (delta vs level base, composed levelConds) via lastLevelResult — render
-    // THAT, so the boss/op debrief matches the map pips. No stash → conds=null → evalStars fallback.
-    const lr = (lastLevelResult && lastLevelResult.lr) || run;
-    const conds = (lastLevelResult && lastLevelResult.conds) || null;
-    const stars = (lastLevelResult && typeof lastLevelResult.stars === 'number') ? lastLevelResult.stars : evalStarsFor(run, player, conds);
-    lastLevelResult = null;   // consumed — don't leak into a later non-campaign debrief
+  sd?.classList.toggle('hide', !showStars);
+  if (showStars) {
+    const { lr = run, conds = null, stars = evalStarsFor(run, player, conds) } = result || {};
     const best = bestStars(meta, jetId, stars); saveMeta();
     if (sd) {
       const pips = sd.querySelector('.stars-pips'); if (pips) pips.textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
@@ -216,35 +205,22 @@ function endRun(title, win) {
     }
   }
   if (achRes.unlocked.length) showBanner(tf('banner.achUnlocked', { n: achRes.unlocked.length }));
-  const goPilot = g('go_pilot');
-  if (goPilot) {
-    const cs = (meta && meta.callsign) || '';
-    const emId = (meta && meta.emblem) || 'wings';
-    const glyph = EMBLEM_GLYPHS[emId] || '';
-    goPilot.textContent = (glyph ? glyph + (cs ? ' ' + cs : '') : cs);
-  }
+  const glyph = EMBLEM_GLYPHS[meta?.emblem || 'wings'];
+  setTxt('go_pilot', [glyph, meta?.callsign].filter(Boolean).join(' '));
   updateBest();
-  showScreen('gameover');
-  { const pb = lastRunRestartable ? g('redeploy') : g('goHangar'); if (pb && pb.focus) pb.focus({ preventScroll: true }); }
+  showDebrief(title, win, !win && mode === 'endless', secs);
   if (gw && !prefersReducedMotion()) replayClass(gw, 'reveal');
   else if (gw) gw.classList.add('reveal');
 }
-function operationComplete() {
+function operationComplete(result) {
   if (state !== 'playing') return;
-  state = 'dead';
-  audio.stopEngine();
-  closeUpgrade();
   player.score += 5000;
   if (meta && !meta.bossRushUnlocked) { meta.bossRushUnlocked = true; saveMeta(); }
   showBanner(t('banner.operationComplete'));
-  endRun(t('banner.operationComplete'), true);
+  endRun(t('banner.operationComplete'), true, result);
   refreshBossRushEntry();
 }
 
-// SINGLE STAR-TRUTH stash: campaignLevelComplete computes the per-level stars ONCE (delta vs level base,
-// composed levelConds). Both the #levelCleared panel and the boss/op endRun debrief render from THIS —
-// never a separate recompute. Holds {stars, conds, lr}; endRun consumes + clears it on op victory.
-let lastLevelResult = null;
 // clear the live arena between levels but KEEP the player (clearArena nulls the player; we don't want that)
 function clearCampaignArena() {
   clearArenaEntities();
@@ -560,9 +536,8 @@ function launchLevel(opId, idx, checkpoint = null) {
   };
   if (checkpoint) Object.assign(run, checkpoint.counters);
   wave = 0; betweenWaves = true; waveTimer = 1.4; strikeWaveActive = false;
-  mission = null; campaignBossPhases = null; noDamageWave = false;
+  campaignBossPhases = null; noDamageWave = false;
   campaignMode = true; opSector = lvl.type;
-  campaignEnd = null; hideOutroStamp();
   resetArenaForLevel(lvl);
   showScreen('playing'); paused = false;
   if (clock) clock.getDelta();
@@ -587,15 +562,14 @@ function campaignLevelComplete() {
   const stars = earned.filter(Boolean).length;
   const mask = earned.reduce((bits, met, i) => bits | (met << i), 0);
   campaignClearLevel(opId, idx, lvl.id, player.score, stars, mask);
-  lastLevelResult = { stars: stars, conds: conds, lr: lr };
-  if (lvl.isBoss) { operationComplete(); return; }
-  // NORMAL level win: stop the flight loop (state out of 'playing' so the main loop stops driving engine
-  // audio + guns under the overlay — mirrors operationComplete), silence the hum, and show the dedicated
-  // LEVEL CLEARED debrief (no SP award / hangar return). Continue → map.
+  // Both debriefs use the exact conditions and stars saved to the map.
+  const result = { stars, conds, lr };
+  if (lvl.isBoss) return operationComplete(result);
+  // Intermediate clears keep the player and defer SP until operation victory.
   state = 'dead';
   audio.stopEngine();
   clearCampaignArena();
-  showLevelCleared(opId, idx, lvl, rw, firstClear);
+  showLevelCleared(opId, idx, lvl, rw, firstClear, result);
 }
 
 function renderStarList(el, conds, lr) {
@@ -610,10 +584,8 @@ function statCells(st) {
     .map(r => '<div><span>' + cwEsc(t(r[0])) + '</span><b>' + cwEsc(r[1]) + '</b></div>').join('');
 }
 function levelSub(op, idx, lvl) { return ((op && t(op.nameKey)) || '') + '  ·  ' + (op ? slotLabel(op, idx) : pad2(idx + 1)) + ' ' + (lvl ? t(lvl.nameKey) : ''); }
-function showLevelCleared(opId, idx, lvl, rw, firstClear) {
+function showLevelCleared(opId, idx, lvl, rw, firstClear, res) {
   const ov = g('levelCleared'); if (!ov) { openLevelMap(opId); return; }
-  const res = lastLevelResult || { stars: 0, conds: levelConds(lvl), lr: {} };
-  lastLevelResult = null;   // consumed by THIS panel — never let it linger into a later non-campaign endRun debrief
   const op = opById(opId);
   setTxt('lvlcSub', levelSub(op, idx, lvl));
   setTxt('lvlcTitle', t('campaign.accomplished'));
@@ -655,7 +627,7 @@ function campaignLevelFailed(reason) {
   const lr = levelRunDelta(run, sortie.base);
   lr.timeSecs = sortie.elapsed;
   Object.assign(run, sortie.base);   // discard failed attempts before calculating operation rewards
-  campaignMode = false; campaignEnd = null;
+  campaignMode = false;
   audio.stopEngine();
   if (sortie.snapshot && player) {
     const r = rollbackSnapshot(sortie.snapshot);
@@ -664,7 +636,6 @@ function campaignLevelFailed(reason) {
   sortie.snapshot = null; opSector = null;
   if (player && player.group) player.group.visible = true;
   clearCampaignArena();
-  hideOutroStamp();
   showLevelFailed(opId, idx, lvl, reason || 'objective', lr);
 }
 
@@ -672,7 +643,7 @@ function startBossRush() {
   if (state !== 'hangar') return;
   if (!meta || (!meta.bossRushUnlocked && !devUnlockAll)) { showBanner(t('bossrush.locked')); audio.ui(); return; }
   opMode = false;
-  startGame(Math.max(0, JETS.findIndex(j => j.id === STARTER_JETS[0])), false, true);
+  startGame(Math.max(0, JETS.findIndex(j => j.id === STARTER_JETS[0])), 'bossRush');
   if (state === 'playing') { spawnBossRushBoss(); showBanner(t('bossrush.title')); }
 }
 function bossRushComplete() {
@@ -680,8 +651,6 @@ function bossRushComplete() {
   const secs = Math.max(0, Math.round((performance.now() - bossRushT0) / 1000));
   if (meta) { meta.bossRushBest = betterTime(meta.bossRushBest || 0, secs); saveMeta(); }
   player.score += 8000;
-  state = 'dead';
-  closeUpgrade();
   showBanner(tf('bossrush.cleared', { t: fmtClock(secs) }));
   endRun(t('bossrush.title'), true);
   refreshBossRushEntry();
@@ -743,7 +712,7 @@ function startDaily() {
   saveDaily({ date: rec.date, played: true, best: rec.best || 0 });
   opMode = false;
   dailySeed = seed;
-  startGame(seededJet(seed), true);
+  startGame(seededJet(seed), 'daily');
 }
 
 // CRITICAL: the clock is read ONCE here at the call site (todayKey, browser runtime); the pure fns
@@ -803,5 +772,5 @@ function startWeekly() {
   weeklyMods = wk.mods;
   weeklyWavePlan = wk.wavePlan;
   showBanner(t('weekly.title') + '  ·  ' + weeklyModNames(wk.mods));
-  startGame(seededJet(wk.seed), false, false, true);
+  startGame(seededJet(wk.seed), 'weekly');
 }
