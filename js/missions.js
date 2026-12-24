@@ -20,6 +20,9 @@ const MISSION_TYPES = ['sweep', 'intercept', 'escort', 'defend', 'strike', 'reco
 const phaseVerb = typeof module !== 'undefined' && module.exports ? require('./opmap.js').sectorMission : sectorMission;
 function missionForSector(type) { return phaseVerb(type, 'sweep'); }
 
+function countDown(dt, m) { m.timer -= dt; }
+function targetOutcome(m) { return m.progress >= m.target ? 'won' : 'active'; }
+
 const MISSIONS = {
   sweep: {
     setup: function (wave, rng) {
@@ -27,10 +30,7 @@ const MISSIONS = {
       return { target: n, timer: 0, params: { spawn: n } };
     },
     onKill: function (e, m) { m.progress++; },
-    winFail: function (m) {
-      if (m.progress >= m.target) return 'won';
-      return 'active';
-    },
+    winFail: targetOutcome,
   },
   intercept: {
     setup: function (wave, rng) {
@@ -38,7 +38,7 @@ const MISSIONS = {
       return { target: n, timer: 45 + wave, params: { bombers: n, spawnedAll: false, aliveTargets: n } };
     },
     onKill: function (e, m) { if (e && e._missionTarget) m.progress++; },
-    onTick: function (dt, m) { m.timer -= dt; },
+    onTick: countDown,
     winFail: function (m) {
       if (m.progress >= m.target) return 'won';
       if (m.timer <= 0) { m.failReason = 'timeUp'; return 'failed'; }
@@ -67,7 +67,7 @@ const MISSIONS = {
       const hold = 50 + wave * 2;
       return { target: 0, timer: hold, params: { assetHp: 100, assetMaxHp: 100 } };
     },
-    onTick: function (dt, m) { m.timer -= dt; },
+    onTick: countDown,
     winFail: function (m) {
       if (m.params.assetHp <= 0) { m.failReason = 'assetLost'; return 'failed'; }
       if (m.timer <= 0) return 'won';
@@ -90,7 +90,7 @@ const MISSIONS = {
       const n = wave >= 8 ? 5 : 4;
       return { target: n, timer: 120, params: { waypoints: [], count: n, hitRadius: 320 } };
     },
-    onTick: function (dt, m) { m.timer -= dt; },
+    onTick: countDown,
     winFail: function (m) {
       if (reconWon(m)) return 'won';
       if (m.timer <= 0) return 'failed';
@@ -106,11 +106,7 @@ const MISSIONS = {
     setup: function (wave, rng) {
       return { target: 1, timer: 0, params: { waypoints: [], count: 1, hitRadius: 360, detect: 0, riseRate: 0.45, decayRate: 0.30, coneMul: 1.8 } };
     },
-    winFail: function (m) {
-      // NEVER 'failed' from the meter (ADR-0006) — win only by reaching the waypoint; death fails elsewhere.
-      if (stealthWon(m)) return 'won';
-      return 'active';
-    },
+    winFail: m => stealthWon(m) ? 'won' : 'active',
   },
   // PENETRATE (radar ceiling): fly a chain of low waypoints. Climbing above params.ceiling (m AGL) fills
   // params.spot; at 1 the flight is SPOTTED once (interceptors launch, run.spotted++) — an escalation, never
@@ -119,33 +115,24 @@ const MISSIONS = {
     setup: function (wave, rng) {
       return { target: 3, timer: 0, params: { waypoints: [], count: 3, hitRadius: 420, ceiling: 320, spot: 0, spotted: false, _beepT: 0 } };
     },
-    winFail: function (m) { return reconWon(m) ? 'won' : 'active'; },
+    winFail: m => reconWon(m) ? 'won' : 'active',
   },
   boss: {
     setup: function (wave, rng) { return { target: 1, timer: 0, params: {} }; },
     onKill: function (e, m) { if (e && (e.type === 'boss' || e.finalCap)) m.progress++; },
-    winFail: function (m) { return m.progress >= m.target ? 'won' : 'active'; },
+    winFail: targetOutcome,
   },
 };
 
 function startMission(type, wave, rng) {
   const def = MISSIONS[type];
-  if (!def) return { type: type, target: 0, progress: 0, timer: 0, status: 'active', params: {} };
-  const s = def.setup(wave, rng || Math.random);
-  return {
-    type: type,
-    target: s.target || 0,
-    progress: 0,
-    timer: s.timer || 0,
-    status: 'active',
-    params: s.params || {},
-  };
+  const { target = 0, timer = 0, params = {} } = def ? def.setup(wave, rng || Math.random) : {};
+  return { type, target, progress: 0, timer, status: 'active', params };
 }
 
 function missionKill(m, e) {
   if (!m || m.status !== 'active') return;
-  const def = MISSIONS[m.type];
-  if (def && def.onKill) def.onKill(e, m);
+  MISSIONS[m.type]?.onKill?.(e, m);
 }
 
 function tickMission(m, dt) {

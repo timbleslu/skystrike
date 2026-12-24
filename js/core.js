@@ -1006,26 +1006,17 @@ function pruneCampaign(campaign, ops) {
 }
 // Checkpoint value copies. On rollback the glue must RE-DERIVE player stats (commitNode mutates
 // derived stats in place), not just restore these.
-function captureSnapshot(p) {
-  if (!p) return null;
+function copySnapshot(source, rp) {
   return {
-    rp: p.tp || 0, score: p.score || 0,
-    tech: (p.tech || []).slice(),
-    techRepeat: Object.assign({}, p.techRepeat || {}),
-    upgrades: (p.upgrades || []).slice(),
-    loadout: Object.assign({}, p.loadout || {}),
+    rp: rp || 0, score: source.score || 0,
+    tech: (source.tech || []).slice(),
+    techRepeat: { ...source.techRepeat },
+    upgrades: (source.upgrades || []).slice(),
+    loadout: { ...source.loadout },
   };
 }
-function rollbackSnapshot(snap) {
-  if (!snap) return null;
-  return {
-    rp: snap.rp || 0, score: snap.score || 0,
-    tech: (snap.tech || []).slice(),
-    techRepeat: Object.assign({}, snap.techRepeat || {}),
-    upgrades: (snap.upgrades || []).slice(),
-    loadout: Object.assign({}, snap.loadout || {}),
-  };
-}
+function captureSnapshot(player) { return player ? copySnapshot(player, player.tp) : null; }
+function rollbackSnapshot(snapshot) { return snapshot ? copySnapshot(snapshot, snapshot.rp) : null; }
 // Replays re-grant rewards by design (farmable); pass farmable=false to make a replay grant nothing.
 const CAMPAIGN_REPLAY_REWARDS = true;
 function grantLevelRewards(index, isBoss, alreadyCleared, farmable) {

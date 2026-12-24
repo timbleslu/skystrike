@@ -48,7 +48,7 @@ Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` 
 | `range.js` | Training range passes, moving targets, HUD, scoring and per-jet records. Uses simulation time and bypasses progression. |
 | `main.js` | Game loop `animate`, wave scheduling `nextWave`/`handleWaves`, spawners, wingmen/CCA, `spawnCampaignBoss` |
 | `meta.js` | Persistent progression (SP, jets, skins, perks, achievements, stars, campaign saves) |
-| `opmap.js` | `OPERATIONS` campaign data (one war, 4 acts, 18 missions incl. 2 branch alternates) + `levelPlan` |
+| `opmap.js` | `OPERATIONS` campaign data with briefingKeys prefixes (one war, 4 acts, 18 missions incl. 2 branch alternates) + `levelPlan` |
 | `missions.js` | Typed missions + multi-beat sequence walker (pure `planPhase`) + glue: `allies` (friendly units), raids, radio `say`, timed events, campaign set pieces (penetrate ceiling, barrage, support cut, checkpoints) |
 | `hud.js` | Canvas HUD (`drawHUD(hudView)`, `draw*`, `orientEdgeMarker`) |
 | `ui-hud.js` | DOM HUD (`updateDom`), camera, `hudViewState` (reused objects — same-frame only), radio comms, mission title card, banners, tutorial |

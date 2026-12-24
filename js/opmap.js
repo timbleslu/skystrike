@@ -5,18 +5,26 @@
    row before them; `checkpoint: true` beats are where a retry resumes. */
 let opSector = null;    // currently-flying sector type or null
 
+// Explicit prefixes keep translations tied to the mission even when a branch moves.
+function briefingKeys(prefix) {
+  return {
+    nameKey: prefix + '.name', loreKey: prefix + '.blurb',
+    objectivesKey: prefix + '.obj', enemyIntelKey: prefix + '.intel',
+  };
+}
+
 const OPERATIONS = [
   {
     id: 'sarai', biome: 'tropical', nameKey: 'op.sarai.name', theaterKey: 'op.sarai.theater', loreKey: 'op.sarai.lore',
     levels: [
-      { id: 'lowTide', coords: { x: 16, y: 78 }, nameKey: 'op.sarai.l1.name', type: 'PENETRATE', loreKey: 'op.sarai.l1.blurb', objectivesKey: 'op.sarai.l1.obj', enemyIntelKey: 'op.sarai.l1.intel', starUnique: { type: 'stayLow' }, waves: 1,
+      { id: 'lowTide', coords: { x: 16, y: 78 }, ...briefingKeys('op.sarai.l1'), type: 'PENETRATE', starUnique: { type: 'stayLow' }, waves: 1,
         spawn: { fighters: 4, aces: 0, bombers: 0, ground: false, weather: 'clear', tod: 0, hostileAce: false },
         objectives: [
           { type: 'PENETRATE', wp: 3, ceiling: 300, say: [['ovl', 'c.lt.1'], ['pike', 'c.lt.2']], events: [{ at: 30, say: [['enemy', 'c.lt.3']] }] },
           { type: 'STRIKE', site: 'outpost', checkpoint: true, say: [['ovl', 'c.lt.4']], events: [{ at: 8, spawn: { fighters: 2 }, say: [['ovl', 'c.lt.5']] }] },
           { type: 'SWEEP', spawn: { fighters: 2 }, say: [['pike', 'c.lt.6']], events: [{ at: 20, spawn: { fighters: 1 }, say: [['enemy', 'c.lt.7']] }] },
         ] },
-      { id: 'paperWall', coords: { x: 40, y: 64 }, nameKey: 'op.sarai.l2.name', type: 'INTERCEPT', loreKey: 'op.sarai.l2.blurb', objectivesKey: 'op.sarai.l2.obj', enemyIntelKey: 'op.sarai.l2.intel', starUnique: { type: 'alliesIntact' }, waves: 1,
+      { id: 'paperWall', coords: { x: 40, y: 64 }, ...briefingKeys('op.sarai.l2'), type: 'INTERCEPT', starUnique: { type: 'alliesIntact' }, waves: 1,
         spawn: { fighters: 7, aces: 0, bombers: 4, ground: false, weather: 'clear', tod: 1, hostileAce: false },
         objectives: [
           { type: 'INTERCEPT', timer: 90, spawn: { bombers: 3, fighters: 1 }, say: [['ovl', 'c.pw.1'], ['pike', 'c.pw.2']] },
@@ -24,14 +32,14 @@ const OPERATIONS = [
             events: [{ at: 24, spawn: { bombers: 1 }, say: [['ally', 'c.pw.5']] }, { at: 46, spawn: { fighters: 2 } }] },
           { type: 'SWEEP', spawn: { fighters: 2 }, say: [['pike', 'c.pw.6'], ['enemy', 'c.pw.7']] },
         ] },
-      { id: 'beachhead', coords: { x: 66, y: 72 }, nameKey: 'op.sarai.l3.name', type: 'ESCORT', loreKey: 'op.sarai.l3.blurb', objectivesKey: 'op.sarai.l3.obj', enemyIntelKey: 'op.sarai.l3.intel', starUnique: { type: 'noBarrage' }, waves: 1,
+      { id: 'beachhead', coords: { x: 66, y: 72 }, ...briefingKeys('op.sarai.l3'), type: 'ESCORT', starUnique: { type: 'noBarrage' }, waves: 1,
         spawn: { fighters: 8, aces: 0, bombers: 1, ground: true, weather: 'clear', tod: 0, hostileAce: false },
         objectives: [
           { type: 'ESCORT', escort: 'truck', label: 'landing', convoy: 3, spawn: { fighters: 2 }, say: [['ally', 'c.bh.1'], ['ovl', 'c.bh.2']], events: [{ at: 28, spawn: { fighters: 2 }, say: [['enemy', 'c.bh.3']] }] },
           { type: 'DEFEND', asset: 'outpost', label: 'beachhead', hold: 60, checkpoint: true, barrage: { every: 12, radius: 260, dmg: 16 }, spawn: { fighters: 2 }, say: [['ovl', 'c.bh.4'], ['pike', 'c.bh.5']], events: [{ at: 30, spawn: { bombers: 1 } }] },
           { type: 'STRIKE', site: 'fortified', barrage: { every: 10, radius: 260, dmg: 16 }, say: [['hq', 'c.bh.6']], events: [{ at: 15, spawn: { fighters: 2 }, say: [['ally', 'c.bh.7']] }] },
         ] },
-      { id: 'rook', coords: { x: 58, y: 30 }, nameKey: 'op.sarai.l4.name', type: 'FINAL', loreKey: 'op.sarai.l4.blurb', objectivesKey: 'op.sarai.l4.obj', enemyIntelKey: 'op.sarai.l4.intel', starUnique: { type: 'killsN', n: 6 }, waves: 1, isBoss: true,
+      { id: 'rook', coords: { x: 58, y: 30 }, ...briefingKeys('op.sarai.l4'), type: 'FINAL', starUnique: { type: 'killsN', n: 6 }, waves: 1, isBoss: true,
         squadron: ['sable.s5', 'sable.s6', 'sable.s7'],
         spawn: { fighters: 3, aces: 3, bombers: 0, ground: false, weather: 'clear', tod: 2, hostileAce: false },
         objectives: [
@@ -49,7 +57,7 @@ const OPERATIONS = [
   {
     id: 'kessel', biome: 'desert', nameKey: 'op.kessel.name', theaterKey: 'op.kessel.theater', loreKey: 'op.kessel.lore',
     levels: [
-      { id: 'deadLetter', coords: { x: 14, y: 60 }, nameKey: 'op.kessel.l1.name', type: 'INTERCEPT', loreKey: 'op.kessel.l1.blurb', objectivesKey: 'op.kessel.l1.obj', enemyIntelKey: 'op.kessel.l1.intel', starUnique: { type: 'fastClear', n: 420 }, waves: 1,
+      { id: 'deadLetter', coords: { x: 14, y: 60 }, ...briefingKeys('op.kessel.l1'), type: 'INTERCEPT', starUnique: { type: 'fastClear', n: 420 }, waves: 1,
         squadron: ['sable.s5'],
         spawn: { fighters: 5, aces: 2, bombers: 0, ground: false, weather: 'clear', tod: 0, hostileAce: false },
         objectives: [
@@ -57,21 +65,21 @@ const OPERATIONS = [
           { type: 'INTERCEPT', timer: 75, checkpoint: true, spawn: { courier: 1 }, say: [['ovl', 'c.dl.3'], ['hq', 'c.dl.4']], events: [{ at: 12, spawn: { squadron: 1 }, say: [['sable', 'c.dl.5']] }] },
           { type: 'SWEEP', spawn: { fighters: 2, aces: 1 }, say: [['pike', 'c.dl.6'], ['enemy', 'c.dl.7']] },
         ] },
-      { id: 'blackPipe', coords: { x: 34, y: 30 }, nameKey: 'op.kessel.l2.name', type: 'STEALTH', loreKey: 'op.kessel.l2.blurb', objectivesKey: 'op.kessel.l2.obj', enemyIntelKey: 'op.kessel.l2.intel', starUnique: { type: 'silent' }, waves: 1,
+      { id: 'blackPipe', coords: { x: 34, y: 30 }, ...briefingKeys('op.kessel.l2'), type: 'STEALTH', starUnique: { type: 'silent' }, waves: 1,
         spawn: { fighters: 5, aces: 0, bombers: 0, ground: true, weather: 'clear', tod: 2, hostileAce: false },
         objectives: [
           { type: 'STEALTH', wp: 1, say: [['ovl', 'c.bp.1'], ['pike', 'c.bp.2']] },
           { type: 'STRIKE', site: 'fortified', timer: 120, checkpoint: true, say: [['hq', 'c.bp.3']], events: [{ at: 15, spawn: { fighters: 2 }, say: [['enemy', 'c.bp.4']] }] },
           { type: 'SWEEP', spawn: { fighters: 3 }, say: [['ovl', 'c.bp.5']] },
         ] },
-      { id: 'glassStorm', alt: true, coords: { x: 38, y: 78 }, nameKey: 'op.kessel.l3.name', type: 'PENETRATE', loreKey: 'op.kessel.l3.blurb', objectivesKey: 'op.kessel.l3.obj', enemyIntelKey: 'op.kessel.l3.intel', starUnique: { type: 'stayLow' }, waves: 1,
+      { id: 'glassStorm', alt: true, coords: { x: 38, y: 78 }, ...briefingKeys('op.kessel.l3'), type: 'PENETRATE', starUnique: { type: 'stayLow' }, waves: 1,
         spawn: { fighters: 5, aces: 0, bombers: 0, ground: true, weather: 'storm', tod: 1, hostileAce: false },
         objectives: [
           { type: 'PENETRATE', wp: 4, ceiling: 280, say: [['ovl', 'c.gs.1'], ['pike', 'c.gs.2']], events: [{ at: 30, say: [['ovl', 'c.gs.3']] }] },
           { type: 'STRIKE', site: 'outpost', timer: 110, checkpoint: true, say: [['hq', 'c.gs.4']], events: [{ at: 20, spawn: { fighters: 2 }, say: [['enemy', 'c.gs.5']] }] },
           { type: 'SWEEP', spawn: { fighters: 3 }, say: [['pike', 'c.gs.6']] },
         ] },
-      { id: 'lanceFall', coords: { x: 62, y: 56 }, nameKey: 'op.kessel.l4.name', type: 'DEFEND', loreKey: 'op.kessel.l4.blurb', objectivesKey: 'op.kessel.l4.obj', enemyIntelKey: 'op.kessel.l4.intel', starUnique: { type: 'noBarrage' }, waves: 1,
+      { id: 'lanceFall', coords: { x: 62, y: 56 }, ...briefingKeys('op.kessel.l4'), type: 'DEFEND', starUnique: { type: 'noBarrage' }, waves: 1,
         spawn: { fighters: 8, aces: 0, bombers: 1, ground: true, weather: 'clear', tod: 1, hostileAce: false },
         objectives: [
           { type: 'DEFEND', asset: 'outpost', label: 'kessel', hold: 75, barrage: { every: 13, radius: 280, dmg: 16 }, spawn: { fighters: 2 }, say: [['ally', 'c.lf.1'], ['ovl', 'c.lf.2']],
@@ -79,7 +87,7 @@ const OPERATIONS = [
           { type: 'STRIKE', site: 'fortified', checkpoint: true, barrage: { every: 9, radius: 260, dmg: 18 }, say: [['hq', 'c.lf.4'], ['ovl', 'c.lf.5']], events: [{ at: 20, spawn: { fighters: 2 }, say: [['enemy', 'c.lf.6']] }] },
           { type: 'SWEEP', spawn: { fighters: 2 }, say: [['pike', 'c.lf.7']] },
         ] },
-      { id: 'mirage', coords: { x: 82, y: 32 }, nameKey: 'op.kessel.l5.name', type: 'FINAL', loreKey: 'op.kessel.l5.blurb', objectivesKey: 'op.kessel.l5.obj', enemyIntelKey: 'op.kessel.l5.intel', starUnique: { type: 'noFlares' }, waves: 1, isBoss: true,
+      { id: 'mirage', coords: { x: 82, y: 32 }, ...briefingKeys('op.kessel.l5'), type: 'FINAL', starUnique: { type: 'noFlares' }, waves: 1, isBoss: true,
         spawn: { fighters: 3, aces: 1, bombers: 0, ground: false, weather: 'clear', tod: 1, hostileAce: false },
         objectives: [
           { type: 'SWEEP', spawn: { fighters: 3, aces: 1 }, say: [['ovl', 'c.mi.1'], ['sable', 'c.mi.2']], events: [{ at: 20, weather: 'storm', say: [['ovl', 'c.mi.3']] }] },
@@ -95,7 +103,7 @@ const OPERATIONS = [
   {
     id: 'harrow', biome: 'alpine', nameKey: 'op.harrow.name', theaterKey: 'op.harrow.theater', loreKey: 'op.harrow.lore',
     levels: [
-      { id: 'highRoad', coords: { x: 12, y: 80 }, nameKey: 'op.harrow.l1.name', type: 'ESCORT', loreKey: 'op.harrow.l1.blurb', objectivesKey: 'op.harrow.l1.obj', enemyIntelKey: 'op.harrow.l1.intel', starUnique: { type: 'noFlares' }, waves: 1,
+      { id: 'highRoad', coords: { x: 12, y: 80 }, ...briefingKeys('op.harrow.l1'), type: 'ESCORT', starUnique: { type: 'noFlares' }, waves: 1,
         squadron: ['sable.s6'],
         spawn: { fighters: 9, aces: 1, bombers: 0, ground: false, weather: 'clear', tod: 0, hostileAce: false },
         objectives: [
@@ -104,7 +112,7 @@ const OPERATIONS = [
             events: [{ at: 24, spawn: { squadron: 1, fighters: 1 }, say: [['sable', 'c.hr.5']] }, { at: 48, spawn: { fighters: 2 }, say: [['ally', 'c.hr.6']] }] },
           { type: 'SWEEP', spawn: { fighters: 2 }, say: [['ally', 'c.hr.7']] },
         ] },
-      { id: 'whiteFlag', coords: { x: 36, y: 52 }, nameKey: 'op.harrow.l2.name', type: 'FURBALL', loreKey: 'op.harrow.l2.blurb', objectivesKey: 'op.harrow.l2.obj', enemyIntelKey: 'op.harrow.l2.intel', starUnique: { type: 'killsN', n: 7 }, waves: 1,
+      { id: 'whiteFlag', coords: { x: 36, y: 52 }, ...briefingKeys('op.harrow.l2'), type: 'FURBALL', starUnique: { type: 'killsN', n: 7 }, waves: 1,
         turncoat: 'hound',
         spawn: { fighters: 6, aces: 1, bombers: 1, ground: false, weather: 'clear', tod: 1, hostileAce: false },
         objectives: [
@@ -113,7 +121,7 @@ const OPERATIONS = [
             events: [{ at: 2, turncoats: 3, support: false, say: [['ovl', 'c.wf.6']] }, { at: 25, spawn: { fighters: 2 }, say: [['hq', 'c.wf.7']] }] },
           { type: 'SWEEP', spawn: { aces: 1, fighters: 1 }, say: [['pike', 'c.wf.8']] },
         ] },
-      { id: 'ghostFreq', coords: { x: 56, y: 26 }, nameKey: 'op.harrow.l3.name', type: 'PENETRATE', loreKey: 'op.harrow.l3.blurb', objectivesKey: 'op.harrow.l3.obj', enemyIntelKey: 'op.harrow.l3.intel', starUnique: { type: 'stayLow' }, waves: 1, noSupport: true,
+      { id: 'ghostFreq', coords: { x: 56, y: 26 }, ...briefingKeys('op.harrow.l3'), type: 'PENETRATE', starUnique: { type: 'stayLow' }, waves: 1, noSupport: true,
         turncoat: 'hound',
         spawn: { fighters: 4, aces: 0, bombers: 0, ground: true, weather: 'fog', tod: 2, hostileAce: false },
         objectives: [
@@ -121,7 +129,7 @@ const OPERATIONS = [
           { type: 'STRIKE', site: 'outpost', checkpoint: true, say: [['pike', 'c.gf.3']], events: [{ at: 12, spawn: { fighters: 2 }, say: [['hound', 'c.gf.4']] }] },
           { type: 'SWEEP', spawn: { fighters: 2 }, say: [['ovl', 'c.gf.5']] },
         ] },
-      { id: 'coldHands', alt: true, coords: { x: 62, y: 70 }, nameKey: 'op.harrow.l4.name', type: 'INTERCEPT', loreKey: 'op.harrow.l4.blurb', objectivesKey: 'op.harrow.l4.obj', enemyIntelKey: 'op.harrow.l4.intel', starUnique: { type: 'fastClear', n: 420 }, waves: 1, noSupport: true,
+      { id: 'coldHands', alt: true, coords: { x: 62, y: 70 }, ...briefingKeys('op.harrow.l4'), type: 'INTERCEPT', starUnique: { type: 'fastClear', n: 420 }, waves: 1, noSupport: true,
         turncoat: 'hound',
         spawn: { fighters: 4, aces: 0, bombers: 0, ground: false, weather: 'clear', tod: 1, hostileAce: false },
         objectives: [
@@ -129,7 +137,7 @@ const OPERATIONS = [
           { type: 'INTERCEPT', timer: 75, checkpoint: true, spawn: { courier: 1 }, say: [['pike', 'c.ch.2'], ['hq', 'c.ch.3']], events: [{ at: 10, turncoats: 2, say: [['hound', 'c.ch.4']] }] },
           { type: 'SWEEP', spawn: { fighters: 2 }, say: [['pike', 'c.ch.5']] },
         ] },
-      { id: 'halberd', coords: { x: 84, y: 40 }, nameKey: 'op.harrow.l5.name', type: 'FINAL', loreKey: 'op.harrow.l5.blurb', objectivesKey: 'op.harrow.l5.obj', enemyIntelKey: 'op.harrow.l5.intel', starUnique: { type: 'noFlares' }, waves: 1, isBoss: true, noSupport: true,
+      { id: 'halberd', coords: { x: 84, y: 40 }, ...briefingKeys('op.harrow.l5'), type: 'FINAL', starUnique: { type: 'noFlares' }, waves: 1, isBoss: true, noSupport: true,
         spawn: { fighters: 3, aces: 1, bombers: 0, ground: false, weather: 'fog', tod: 1, hostileAce: false },
         objectives: [
           { type: 'SWEEP', spawn: { fighters: 3, aces: 1 }, say: [['pike', 'c.hb.1'], ['sable', 'c.hb.2']] },
@@ -145,7 +153,7 @@ const OPERATIONS = [
   {
     id: 'northreach', biome: 'arctic', nameKey: 'op.northreach.name', theaterKey: 'op.northreach.theater', loreKey: 'op.northreach.lore',
     levels: [
-      { id: 'thinIce', coords: { x: 14, y: 70 }, nameKey: 'op.northreach.l1.name', type: 'ESCORT', loreKey: 'op.northreach.l1.blurb', objectivesKey: 'op.northreach.l1.obj', enemyIntelKey: 'op.northreach.l1.intel', starUnique: { type: 'stayLow' }, waves: 1, noSupport: true,
+      { id: 'thinIce', coords: { x: 14, y: 70 }, ...briefingKeys('op.northreach.l1'), type: 'ESCORT', starUnique: { type: 'stayLow' }, waves: 1, noSupport: true,
         spawn: { fighters: 7, aces: 1, bombers: 0, ground: false, weather: 'clear', tod: 2, hostileAce: false },
         objectives: [
           { type: 'PENETRATE', wp: 2, ceiling: 300, say: [['pike', 'c.ti.0']] },
@@ -153,7 +161,7 @@ const OPERATIONS = [
             events: [{ at: 25, weather: 'fog', spawn: { fighters: 2 }, say: [['ally', 'c.ti.3']] }, { at: 50, spawn: { aces: 1 }, say: [['enemy', 'c.ti.4']] }] },
           { type: 'SWEEP', spawn: { fighters: 3 }, say: [['ally', 'c.ti.5'], ['pike', 'c.ti.6']] },
         ] },
-      { id: 'northLights', coords: { x: 40, y: 40 }, nameKey: 'op.northreach.l2.name', type: 'INTERCEPT', loreKey: 'op.northreach.l2.blurb', objectivesKey: 'op.northreach.l2.obj', enemyIntelKey: 'op.northreach.l2.intel', starUnique: { type: 'noDamage' }, waves: 1, noSupport: true,
+      { id: 'northLights', coords: { x: 40, y: 40 }, ...briefingKeys('op.northreach.l2'), type: 'INTERCEPT', starUnique: { type: 'noDamage' }, waves: 1, noSupport: true,
         squadron: ['sable.s7', 'sable.s8'],
         spawn: { fighters: 3, aces: 2, bombers: 6, ground: false, weather: 'clear', tod: 2, hostileAce: false },
         objectives: [
@@ -161,14 +169,14 @@ const OPERATIONS = [
           { type: 'INTERCEPT', timer: 85, checkpoint: true, spawn: { bombers: 3 }, say: [['pike', 'c.nl.3']], events: [{ at: 3, weather: 'storm' }, { at: 15, spawn: { squadron: 2 }, say: [['sable', 'c.nl.4']] }] },
           { type: 'SWEEP', spawn: { fighters: 2 }, say: [['pike', 'c.nl.5']] },
         ] },
-      { id: 'lanceHeart', coords: { x: 66, y: 62 }, nameKey: 'op.northreach.l3.name', type: 'STRIKE', loreKey: 'op.northreach.l3.blurb', objectivesKey: 'op.northreach.l3.obj', enemyIntelKey: 'op.northreach.l3.intel', starUnique: { type: 'noBarrage' }, waves: 1, noSupport: true,
+      { id: 'lanceHeart', coords: { x: 66, y: 62 }, ...briefingKeys('op.northreach.l3'), type: 'STRIKE', starUnique: { type: 'noBarrage' }, waves: 1, noSupport: true,
         spawn: { fighters: 5, aces: 0, bombers: 0, ground: true, weather: 'fog', tod: 2, hostileAce: false },
         objectives: [
           { type: 'STEALTH', wp: 1, say: [['pike', 'c.lh.1']] },
           { type: 'STRIKE', site: 'fortified', checkpoint: true, barrage: { every: 10, radius: 280, dmg: 18 }, say: [['pike', 'c.lh.2'], ['enemy', 'c.lh.3']], events: [{ at: 20, spawn: { fighters: 2 }, say: [['pike', 'c.lh.4']] }] },
           { type: 'SWEEP', spawn: { fighters: 3 }, say: [['pike', 'c.lh.5']] },
         ] },
-      { id: 'vesper', coords: { x: 82, y: 26 }, nameKey: 'op.northreach.l4.name', type: 'FINAL', loreKey: 'op.northreach.l4.blurb', objectivesKey: 'op.northreach.l4.obj', enemyIntelKey: 'op.northreach.l4.intel', starUnique: { type: 'killsN', n: 6 }, waves: 1, isBoss: true,
+      { id: 'vesper', coords: { x: 82, y: 26 }, ...briefingKeys('op.northreach.l4'), type: 'FINAL', starUnique: { type: 'killsN', n: 6 }, waves: 1, isBoss: true,
         squadron: ['sable.s7', 'sable.s8'],
         spawn: { fighters: 2, aces: 2, bombers: 0, ground: false, weather: 'storm', tod: 2, hostileAce: false },
         objectives: [

@@ -19,8 +19,8 @@ engine code: edit the row, add its strings, run the campaign gate.
 ## Level row
 ```js
 { id: 'highRoad', coords: { x: 12, y: 80 },           // map position in % of the operation chart
-  nameKey: 'op.harrow.l1.name', type: 'ESCORT',        // headline type → map icon + 2 default stars
-  loreKey, objectivesKey, enemyIntelKey,               // briefing text keys (loreKey may point at the blurb)
+  ...briefingKeys('op.harrow.l1'),                   // stable prefix for .name, .blurb, .obj and .intel
+  type: 'ESCORT',                                     // headline type → map icon + 2 default stars
   alt: true,                                           // optional: a branch ALTERNATIVE sharing the previous row's slot
   noSupport: true,                                     // optional: no AWACS calls / supply crates this mission
   squadron: ['sable.s5'],                              // callsign.<key> list for spawn.squadron aces
