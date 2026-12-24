@@ -687,13 +687,7 @@ function wingmanFireMissile(w) {
 function wingmanDeployFlares(w) {
   if (w.flares <= 0) return;
   w.flares--; w.flareCd = 1.2;
-  const back = fwdQ(w.logicQuat, t1).clone().multiplyScalar(-1);
-  for (let i = 0; i < 3; i++) {
-    const m = new THREE.Mesh(ASSET.flareGeo, ASSET.flareMat); scene.add(m);
-    m.position.copy(w.group.position).addScaledVector(UPV, rand(-6, 6));
-    const v = back.clone().multiplyScalar(rand(60, 150)); v.x += rand(-60, 60); v.y += rand(-90, -30); v.z += rand(-60, 60);
-    flares.push({ mesh: m, vel: v, life: 3.2, owner: 'player' });
-  }
+  friendlyFlares(w.group.position, fwdQ(w.logicQuat, t1).negate(), UPV, 3, 3.2);
   audio.flare();
 }
 const WING_BURST = { 'F-35': 3, EFT: 4, 'J-36': 6, 'J-50': 3, 'F-22': 3 };
@@ -703,19 +697,9 @@ function wingmanSpecial(w) {
   const jet = JETS.find(j => j.shape === w.shape);
   const id = jet ? jet.id : null;
 
-  function burstMissiles(count) {
-    const tgts = aliveByDistance(pos);
-    if (!tgts.length) return;
-    for (let k = 0; k < count; k++) {
-      const tgt = tgts[k % tgts.length];
-      const dir = fwdQ(w.logicQuat, new THREE.Vector3()).applyAxisAngle(UPV, rand(-0.4, 0.4));
-      dir.y += rand(-0.08, 0.15); dir.normalize();
-      const m = spawnMissile(pos, dir, tgt, false, 0.9 * wingDmgMul);
-      if (m) { m.ai = true; m.hardHome = true; m.trailColor = 0xdfe2e6; }
-    }
-  }
-
+  let count = WING_BURST[id] || 2;
   if (id === 'SU-57') {
+    count = 0;
     spawnShockwave(pos); explode(pos, true);
     blastEnemies(pos, 340 * 340, 90, null, true);
     for (let i = 0; i < missiles.length; i++) {
@@ -730,24 +714,20 @@ function wingmanSpecial(w) {
         explode(m.mesh.position, false); m.life = 0;
       }
     }
-    burstMissiles(2);
   } else if (id === 'RAFALE') {
     for (let i = 0; i < missiles.length; i++) {
       const m = missiles[i];
       if (m.enemy && !m.decoyed && pos.distanceToSquared(m.mesh.position) < 550 * 550) m.decoyed = true;
     }
-    burstMissiles(3);
+    count = 3;
   } else if (id === 'TEJAS') {
     spawnDecoys(2);
-    burstMissiles(1);
+    count = 1;
   } else if (id === 'F-47') {
     const pt = pos.clone().addScaledVector(fwdQ(w.logicQuat, t1), 200);
     spawnCCA(pt);
-    burstMissiles(2);
-  } else {
-    burstMissiles(WING_BURST[id] || 2);
   }
-
+  if (count) missileBarrage(w, count, 0.4, -0.08, 0.15, 0.9 * wingDmgMul);
   audio.power();
   w.specialCd = rand(30, 45);
 }

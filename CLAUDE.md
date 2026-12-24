@@ -44,7 +44,7 @@ Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` 
 | `fx-flip.js` · `props.js` | Flipbook sprites from `assets/fx` (explosion, smoke, flak, splash; procedural fallback until loaded) · Blender models (`assets/models`, names per `assets/MANIFEST.json`): trees/rocks/buildings swapped into `buildGroundObjects`, ground/mission units via `unitModel()` (box-model fallback while loading), missiles via `UNIT_MODELS.aam`. Blender sources: `scripts/blender/{veg,rocks,town,units,ordnance,fx,jet_detail}.py` |
 | `airframes.js` · `roster.js` | Jet geometry spec `SHAPES` · jet roster `JETS` |
 | `entities.js` | Shared movement (`moveEnemy`, `flyFighter`), enemy creation + per-type AI (`updateEnemy/Bomber/Drone/Ground/Raider`), jet mesh building (cached opaque hull batches on non-hero jets), glTF hero models (`JET_MODELS`) |
-| `combat.js` | Player flight/weapons, missiles, damage, target selection (`selectLock`), `killEnemy`, specials, boss phase FX, AWACS calls |
+| `combat.js` | Player flight/weapons, shared flare and missile salvos, damage, target selection (`selectLock`), `killEnemy`, specials, boss phase FX, AWACS calls |
 | `range.js` | Training range passes, moving targets, HUD, scoring and per-jet records. Uses simulation time and bypasses progression. |
 | `main.js` | Game loop `animate`, wave scheduling `nextWave`/`handleWaves`, spawners, wingmen/CCA, `spawnCampaignBoss` |
 | `meta.js` | Persistent progression (SP, jets, skins, perks, achievements, stars, campaign saves) |

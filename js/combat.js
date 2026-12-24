@@ -217,28 +217,33 @@ function updateMissiles(dt, ts) {
 }
 
 /* ---------------- flares ---------------- */
+// Wingmen share the player's flak bloom, but only a pilot burst redirects incoming missiles.
+function friendlyFlares(pos, back, up, count, life) {
+  for (let i = 0; i < count; i++) {
+    const mesh = new THREE.Mesh(ASSET.flareGeo, ASSET.flareMat);
+    scene.add(mesh);
+    mesh.position.copy(pos).addScaledVector(up, rand(-6, 6));
+    const vel = back.clone().multiplyScalar(rand(60, 150));
+    vel.x += rand(-60, 60);
+    vel.y += rand(-90, -30);
+    vel.z += rand(-60, 60);
+    flares.push({ mesh, vel, life, owner: 'player' });
+  }
+}
 function deployFlares() {
   if (player.flareCd > 0) return;
   if (player.flares <= 0) { audio.ui(); return; }
   player.flareCd = 0.45; player.flares--;
   run.pFlares++;
-  const back = fwdOf(player.group, t1).multiplyScalar(-1), up = upOf(player.group, t2);
-  const count = 3 + (player.flarePro ? 2 : 0);
-  const fresh = [];
-  for (let i = 0; i < count; i++) {
-    const m = new THREE.Mesh(ASSET.flareGeo, ASSET.flareMat); scene.add(m);
-    m.position.copy(player.group.position).addScaledVector(up, rand(-6, 6));
-    const v = back.clone().multiplyScalar(rand(60, 150)); v.x += rand(-60, 60); v.y += rand(-90, -30); v.z += rand(-60, 60);
-    const f = { mesh: m, vel: v, life: player.flarePro ? 4.0 : 3.2, owner: 'player' };
-    flares.push(f); fresh.push(f);
-  }
+  const first = flares.length, count = player.flarePro ? 5 : 3;
+  friendlyFlares(player.group.position, fwdOf(player.group, t1).negate(), upOf(player.group, t2), count, player.flarePro ? 4 : 3.2);
   // actively seduce missiles already tracking the player so popping flares feels decisive
   const grab = clamp(0.85 + player.mslEvade * 0.3 + (player.flarePro ? 0.1 : 0), 0, 0.99);
   for (let i = 0; i < missiles.length; i++) {
     const m = missiles[i];
     if (!m.enemy || m.decoyed) continue;
     if (m.mesh.position.distanceToSquared(player.group.position) < 1440000 && Math.random() < grab) {
-      m.decoy = fresh[(Math.random() * fresh.length) | 0]; m.decoyed = true;
+      m.decoy = flares[first + Math.floor(Math.random() * count)]; m.decoyed = true;
     }
   }
   audio.flare();
@@ -806,16 +811,22 @@ function useSpecial(slot) {
   applySpecialEffect(st.id);
 }
 
-// n hard-homing player missiles fanned ±yaw, spread round-robin over the nearest live enemies (lock as fallback)
-function missileBarrage(n, yaw, yLo, yHi, dmgMul) {
-  const pp = player.group.position, tg = aliveByDistance(pp);
+// Round-robin over the nearest live targets. Only the pilot can fire a blind salvo.
+const barrageDir = new THREE.Vector3();
+function missileBarrage(shooter, n, yaw, yLo, yHi, damage) {
+  const ai = shooter !== player;
+  const pos = shooter.group.position, targets = aliveByDistance(pos);
+  if (ai && !targets.length) return;
+  const rotation = ai ? shooter.logicQuat : shooter.group.quaternion;
   for (let k = 0; k < n; k++) {
-    const target = tg[k % Math.max(1, tg.length)] || player.lockedTarget;
-    const dir = fwdOf(player.group, new THREE.Vector3()).applyAxisAngle(UPV, rand(-yaw, yaw)); dir.y += rand(yLo, yHi); dir.normalize();
-    const m = spawnMissile(pp, dir, target, false, dmgMul * player.missileDmgMul);
+    const target = targets.length ? targets[k % targets.length] : player.lockedTarget;
+    const dir = fwdQ(rotation, barrageDir).applyAxisAngle(UPV, rand(-yaw, yaw));
+    dir.y += rand(yLo, yHi);
+    const m = spawnMissile(pos, dir.normalize(), target, false, damage);
     if (target) m.hardHome = true;
+    if (ai) m.ai = true;
   }
-  run.missiles += n;
+  if (!ai) run.missiles += n;
 }
 
 // Keyed purely on the ability id (not player.jet), so slot 2 can run another jet's ability.
@@ -843,7 +854,7 @@ function applySpecialEffect(id) {
     player.stealthField = 7; showBanner(t('banner.cloakAmbush'));
 
   } else if (id === 'EFT') {   // MISSILE SALVO; SWARM RACK / HYDRA multiply it like a normal launch
-    missileBarrage(6 * (1 + player.mslSwarm), 0.4, -0.1, 0.18, 1.4);
+    missileBarrage(player, 6 * (1 + player.mslSwarm), 0.4, -0.1, 0.18, 1.4 * player.missileDmgMul);
     showBanner('MISSILE SALVO'); audio.missile();
 
   } else if (id === 'RAFALE') {   // SPECTRA JAMMER: incoming go blind, enemies can't launch
@@ -860,7 +871,7 @@ function applySpecialEffect(id) {
     player.slow = 4; empFlash = 0.3; showBanner('COMBAT TRANCE'); audio.power();
 
   } else if (id === 'J-36') {   // ORDNANCE STORM: saturation barrage + ablative over-shield
-    missileBarrage(10 * (1 + player.mslSwarm), 0.55, -0.12, 0.22, 1.55);
+    missileBarrage(player, 10 * (1 + player.mslSwarm), 0.55, -0.12, 0.22, 1.55 * player.missileDmgMul);
     player.shield = Math.max(player.shield, player.maxShield) + 90; player.shieldT = 6;
     empFlash = 0.4; showBanner('ORDNANCE STORM'); audio.missile();
 
