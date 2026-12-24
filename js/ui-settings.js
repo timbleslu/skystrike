@@ -29,65 +29,10 @@ function applyUnitLabels() {
   setTxt('lblSpd', t(unitSystem === 'metric' ? 'hud.kph' : 'hud.mph'));
   setTxt('lblAlt', t(unitSystem === 'metric' ? 'hud.metres' : 'hud.ft'));
 }
-// static DOM labels: [element id, i18n key]
-const LANG_TEXT = [
-  ['langTagline', 'lang.tagline'], ['langBegin', 'lang.begin'], ['obTitle', 'onboard.title'],
-  ['obSub', 'onboard.sub'], ['obFlightH', 'onboard.flight'], ['obFlightK', 'onboard.flightKeys'],
-  ['obCombatH', 'onboard.combat'], ['obCombatK', 'onboard.combatKeys'], ['obViewH', 'onboard.view'],
-  ['obViewK', 'onboard.viewKeys'], ['obTouch', 'onboard.touch'], ['obMore', 'onboard.more'], ['tutSkip', 'tut.skip'],
-  ['obContinue', 'onboard.continue'], ['hangarSub', 'hangar.sub'], ['hangarBestLbl', 'hangar.best'],
-  ['lblDiff', 'hangar.difficulty'], ['lblEnv', 'hangar.environment'], ['rbTitle', 'hangar.rivalBoard'],
-  ['rangeName', 'range.name'], ['rangeDesc', 'range.desc'],
-  ['modeTitle', 'mode.title'], ['modeEndlessName', 'mode.endless'], ['modeEndlessDesc', 'mode.endlessDesc'],
-  ['modeOperationName', 'mode.operation'], ['modeOperationDesc', 'mode.operationDesc'],
-  ['endlessTitle', 'mode.endless'], ['manualBtn', 'hangar.manualBtn'], ['hangarSpLbl', 'meta.sp'],
-  ['metaBtn', 'meta.btn'], ['lblCallsign', 'pilot.callsign'], ['lblEmblem', 'pilot.emblem'],
-  ['dbtn0', 'diff.ROOKIE'], ['dbtn1', 'diff.VETERAN'], ['dbtn2', 'diff.ACE'], ['tbtn0', 'tod.DAY'],
-  ['tbtn1', 'tod.DUSK'], ['tbtn2', 'tod.NIGHT'], ['hangarCtl1', 'hangar.controls1'],
-  ['hangarCtl2', 'hangar.controls2'], ['hangarCtl3', 'hangar.controls3'], ['goLblScore', 'go.score'],
-  ['goLblWave', 'go.wave'], ['goLblBest', 'go.best'], ['goLblKills', 'go.kills'], ['goLblAcc', 'go.accuracy'],
-  ['goLblMsl', 'go.missiles'], ['goLblTime', 'go.time'], ['goLblSp', 'meta.spEarned'],
-  ['goLblSpTotal', 'meta.banked'], ['goLblGrade', 'grade.title'], ['goLblStars', 'stars.title'],
-  ['redeploy', 'go.redeploy'], ['goHangar', 'go.hangar'], ['metaTitle', 'meta.title'], ['metaSub', 'meta.sub'],
-  ['metaSpLbl', 'meta.sp'], ['metaTab_perks', 'meta.tabPerks'], ['metaTab_ach', 'meta.tabAch'],
-  ['metaClose', 'meta.back'], ['metaHint', 'meta.hint'], ['rplab', 'tech.researchPoints'],
-  ['techHeadTitle', 'tech.title'], ['techHeadSub', 'tech.sub'], ['techDeploy', 'tech.deploy'],
-  ['wpTitle', 'wing.title'], ['wpSub', 'wing.sub'], ['wpCancel', 'wing.cancel'], ['lblHp', 'hud.hp'],
-  ['lblShd', 'hud.shd'], ['lblThr', 'hud.thr'], ['lblScore', 'hud.score'], ['lblRd', 'hud.rd'],
-  ['lblCombo', 'hud.combo'], ['lblGun', 'hud.gun'], ['lblFlares', 'hud.flares'], ['lblMsl', 'hud.msl'],
-  ['manTitle', 'manual.title'], ['manSub', 'manual.sub'], ['manualClose', 'manual.resume'],
-  ['manualAbort', 'manual.abort'], ['manH_Flight', 'manual.hFlight'], ['manH_Combat', 'manual.hCombat'],
-  ['manH_Lock', 'manual.hLock'], ['manH_Stats', 'manual.hStats'], ['manH_Hud', 'manual.hHud'],
-  ['manH_Wingman', 'manual.hWingman'], ['manH_Enemies', 'manual.hEnemies'], ['manH_Tech', 'manual.hTech'],
-  ['manH_Settings', 'manual.hSettings'], ['manH_Sorties', 'manual.hSorties'], ['manH_Special', 'manual.hSpecial'],
-  ['manH_Missions', 'manual.hMissions'], ['manTab_guide', 'manual.tabGuide'],
-  ['manTab_systems', 'manual.tabSystems'], ['manTab_tactics', 'manual.tabTactics'],
-  ['manTab_settings', 'manual.tabSettings'], ['lblLang', 'set.language'], ['lblSens', 'set.sensitivity'],
-  ['lblVol', 'set.volume'], ['lblInvert', 'set.invert'], ['lblMouseFlight', 'set.mouseFlight'],
-  ['lblAutoLock', 'set.autoLock'], ['lblWingman', 'set.wingman'], ['lblRival', 'set.rival'],
-  ['lblGroundWar', 'set.groundWar'], ['lblGunLead', 'set.gunLead'], ['lblAimAssist', 'set.aimAssist'],
-  ['lblAimStrength', 'set.aimStrength'], ['lblMute', 'set.mute'], ['setLangEN', 'set.langEN'],
-  ['setLangZH', 'set.langZH'], ['setLangKO', 'set.langKO'], ['lblControlScheme', 'set.controlScheme'],
-  ['lblMobileControl', 'set.mobileControl'], ['lblAggression', 'set.aggression'], ['lblMotion', 'set.motionSensor'],
-  ['lblHaptics', 'set.haptics'], ['lblBtnOpacity', 'set.btnOpacity'], ['lblBtnLayout', 'set.btnLayout'],
-  ['lblGfx', 'set.gfx'], ['lblDevUnlock', 'set.devUnlock'], ['awacsLblStrike', 'awacs.chipStrike'],
-  ['awacsLblResupply', 'awacs.chipResupply'], ['awacsLblJam', 'awacs.chipJam'], ['manH_Awacs', 'manual.awacs'],
-  ['callsignHint', 'pilot.hint'], ['lblHudScale', 'set.hudScale'], ['lblUiScale', 'set.uiScale'],
-  ['lblSkin', 'set.skin'], ['lblPalette', 'set.palette'], ['ssetTab_display', 'set.tab.display'],
-  ['ssetTab_controls', 'set.tab.controls'], ['ssetTab_audio', 'set.tab.audio'], ['ssetTab_game', 'set.tab.game'],
-  ['ssecAppearance', 'set.sec.appearance'], ['ssecReadout', 'set.sec.readout'], ['ssecSteering', 'set.sec.steering'],
-  ['ssecTouch', 'set.sec.touch'], ['ssecMotion', 'set.sec.motion'], ['ssecMix', 'set.sec.mix'],
-  ['ssecAim', 'set.sec.aim'], ['ssecModes', 'set.sec.modes'], ['ssecDev', 'set.sec.dev'],
-  ['setEnableMotion', 'set.enableMotion'], ['setRecenter', 'set.recenter'], ['lblUnits', 'set.units'],
-  ['w_pull', 'hud.pullUp'], ['w_missile', 'hud.missileAlert'], ['w_drone', 'hud.droneSwarm'],
-  ['w_highg', 'hud.highG'], ['w_stealth', 'hud.stealthActive'], ['wingStatus', 'hud.escort'], ['hint', 'hud.hint'],
-  ['btnPause', 'hud.pause'], ['tb-gun', 'touch.gun'], ['tb-msl', 'touch.msl'], ['tb-flr', 'touch.flr'],
-  ['tb-spc', 'touch.spc'], ['tb-thr-lbl', 'touch.thr'], ['tb-cam', 'touch.cam'], ['tb-lck', 'touch.lck'],
-  ['tb-aws', 'touch.aws'], ['tb-ars', 'touch.ars'], ['tb-ajm', 'touch.ajm'], ['tb-weng', 'touch.weng'],
-  ['tb-wcov', 'touch.wcov'], ['tb-wrgp', 'touch.wrgp']
-];
 function applyLang() {
-  for (const [id, key] of LANG_TEXT) setTxt(id, t(key));
+  for (const label of document.querySelectorAll('[data-i18n]')) label.textContent = t(label.dataset.i18n);
+  // Only the bundled manual entries contain trusted markup.
+  for (const body of document.querySelectorAll('#manual [data-manual]')) body.innerHTML = t(body.dataset.manual);
   if (tutorial.active && !tutorial.done) renderTutorial();
   setTxt('modeBack', '◀ ' + t('common.back'));
   setTxt('endlessBack', '◀ ' + t('common.back'));
@@ -104,24 +49,11 @@ function applyLang() {
   if (el.abIndicator) el.abIndicator.textContent = t('hud.ab');
   { const lw = g('lblWave'); if (lw) putText(lw, t('hud.wave')); }
   applyUnitLabels();
-  const _maw = g('manP_Awacs'); if (_maw) _maw.innerHTML = t('manBody.awacs');
   refreshSkinGallery(activeSkin);
   const sizeKeys = ['set.hudXs', 'set.hudSmall', 'set.hudNormal', 'set.hudLarge', 'set.hudXl'];
   ['setHudScale', 'setUiScale'].forEach(id => { const sel = g(id); if (sel && sel.options.length >= 5) sizeKeys.forEach((k, i) => { sel.options[i].textContent = t(k); }); });
-  const segTxt = (sel, key) => { const b = document.querySelector(sel); if (b) b.textContent = t(key); };
-  segTxt('#controlSchemeTog [data-cs="auto"]', 'set.csAuto'); segTxt('#controlSchemeTog [data-cs="pointer"]', 'set.csPointer'); segTxt('#controlSchemeTog [data-cs="rate"]', 'set.csClassic');
-  segTxt('#mobileControlTog [data-mc="touch"]', 'set.mcTouch'); segTxt('#mobileControlTog [data-mc="motion"]', 'set.mcMotion');
-  segTxt('#aggressionTog [data-ag="casual"]', 'set.agCasual'); segTxt('#aggressionTog [data-ag="balanced"]', 'set.agBalanced'); segTxt('#aggressionTog [data-ag="direct"]', 'set.agDirect');
-  segTxt('#btnLayoutTog [data-bl="right"]', 'set.blRight'); segTxt('#btnLayoutTog [data-bl="left"]', 'set.blLeft'); segTxt('#btnLayoutTog [data-bl="compact"]', 'set.blCompact');
-  segTxt('#gfxQualityTog [data-gq="auto"]', 'set.gfxAuto'); segTxt('#gfxQualityTog [data-gq="low"]', 'set.gfxLow'); segTxt('#gfxQualityTog [data-gq="medium"]', 'set.gfxMedium'); segTxt('#gfxQualityTog [data-gq="high"]', 'set.gfxHigh');
-  segTxt('#unitsTog [data-un="imperial"]', 'set.unitsImperial'); segTxt('#unitsTog [data-un="metric"]', 'set.unitsMetric');
   document.querySelectorAll('.langbtn').forEach(b => b.classList.toggle('on', b.dataset.lang === LANG));
   { const wl = g('w_lock'); if (wl) putText(wl, t('hud.targetLocked')); }   // updateDom's guarded-write cache owns this node
-  const setHTML = (id, key) => { const e = g(id); if (e) e.innerHTML = t(key); };
-  setHTML('manUL_Flight', 'manBody.flight'); setHTML('manUL_Combat', 'manBody.combat'); setHTML('manP_Lock', 'manBody.lock');
-  setHTML('manUL_Stats', 'manBody.stats'); setHTML('manUL_Hud', 'manBody.hud'); setHTML('manUL_Wingman', 'manBody.wingman');
-  setHTML('manUL_Enemies', 'manBody.enemies'); setHTML('manP_Tech', 'manBody.tech');
-  setHTML('manUL_Sorties', 'manBody.sorties'); setHTML('manUL_Special', 'manBody.special'); setHTML('manUL_Missions', 'manBody.missions');
   if (player && choosingUpgrade) { techTab === 'armory' ? renderArmory() : renderTechTree(false); }
   renderJetCard(selectedJet);
   renderKillBoard();

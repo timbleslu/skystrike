@@ -90,16 +90,12 @@ function buildHangar() {
   applyLang();
   selectJet(selectedJet);
   updateBest();
-  updateSpHud();
-  renderKillBoard();
-  const db = g('dailyBtn'); if (db) db.addEventListener('click', startDaily);
-  refreshDailyEntry();
-  const wb = g('weeklyBtn'); if (wb) wb.addEventListener('click', startWeekly);
-  refreshWeeklyEntry();
-  const brb = g('bossRushBtn'); if (brb) brb.addEventListener('click', startBossRush);
-  refreshBossRushEntry();
-  const mb = g('metaBtn'); if (mb) mb.addEventListener('click', openMetaScreen);
-  const mc = g('metaClose'); if (mc) mc.addEventListener('click', closeMetaScreen);
+  // applyLang already refreshed the challenge cards, kill board and SP.
+  g('dailyBtn').addEventListener('click', startDaily);
+  g('weeklyBtn').addEventListener('click', startWeekly);
+  g('bossRushBtn').addEventListener('click', startBossRush);
+  g('metaBtn').addEventListener('click', openMetaScreen);
+  g('metaClose').addEventListener('click', closeMetaScreen);
   const mn = g('metaNav'); if (mn) mn.addEventListener('click', e => { const b = e.target.closest('.mnavbtn'); if (b) showMetaTab(b.dataset.tab); });
   const mg = g('metaGrid'); if (mg) mg.addEventListener('click', onMetaGridClick);
   const js = g('jetStage'); if (js) { js.addEventListener('click', onJetMetaClick);

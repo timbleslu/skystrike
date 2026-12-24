@@ -17,6 +17,15 @@ for (const L of ['ZH', 'KO']) {
 const JS = path.join(__dirname, '..', 'js');
 const src = fs.readdirSync(JS).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(JS, f), 'utf8')).join('\n');
 const used = new Set();
+const markup = fs.readFileSync(path.join(JS, '..', 'index.html'), 'utf8');
+for (const [, attr, key] of markup.matchAll(/data-(i18n|manual)="([^"]+)"/g)) {
+  assert.equal(typeof I.EN[key], 'string', key);
+  assert.equal(attr === 'manual', key.startsWith('manBody.'), key);
+  used.add(key);
+}
+for (const key of strKeys('EN').filter(k => k.startsWith('manBody.'))) {
+  assert.ok(used.has(key), 'Missing manual section ' + key);
+}
 for (const m of src.matchAll(/\bt[f]?\(\s*'([A-Za-z0-9_.\-]+)'\s*[,)]/g)) used.add(m[1]);
 for (const m of src.matchAll(/\bradioKey(?:Safe)?\([^,()]+,\s*'([A-Za-z0-9_.\-]+)'\s*[,)]/g)) used.add(m[1]);
 const unresolved = [...used].filter(k => I.EN[k] == null);
