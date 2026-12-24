@@ -26,8 +26,9 @@ for (const load of ['loadTerrainPhotos', 'loadFlipbooks', 'loadProps', 'loadUnit
   game[load]();
   if (requests.size === before) throw Error(load + ' made no asset requests');
 }
+for (const name of ['cannon', 'launch', 'blast', 'flares']) requests.add('assets/audio/' + name + '.wav');
 for (const url of requests) {
   const file = statSync('www/' + url, { throwIfNoEntry: false });
   if (!file?.isFile() || !file.size) throw Error('Missing or empty packaged asset: ' + url);
 }
-console.log('Verified ' + requests.size + ' packaged model and texture requests');
+console.log('Verified ' + requests.size + ' packaged model, texture and sound requests');

@@ -110,7 +110,7 @@ function fireMissile() {
     if (player.splashRadius) { m.splash = player.splashRadius; m.splashDmg = player.splashDmg; }
   }
   player.missiles -= 1; run.missiles += salvo; run.pMissiles += salvo;
-  audio.missile();
+  audio.missile(true);
   haptic(25);
 }
 function spawnMissile(pos, dir, target, enemy, dmgMul) {
@@ -855,7 +855,7 @@ function applySpecialEffect(id) {
 
   } else if (id === 'EFT') {   // MISSILE SALVO; SWARM RACK / HYDRA multiply it like a normal launch
     missileBarrage(player, 6 * (1 + player.mslSwarm), 0.4, -0.1, 0.18, 1.4 * player.missileDmgMul);
-    showBanner('MISSILE SALVO'); audio.missile();
+    showBanner('MISSILE SALVO'); audio.missile(true);
 
   } else if (id === 'RAFALE') {   // SPECTRA JAMMER: incoming go blind, enemies can't launch
     player.jammer = 6; empFlash = 0.4;
@@ -873,7 +873,7 @@ function applySpecialEffect(id) {
   } else if (id === 'J-36') {   // ORDNANCE STORM: saturation barrage + ablative over-shield
     missileBarrage(player, 10 * (1 + player.mslSwarm), 0.55, -0.12, 0.22, 1.55 * player.missileDmgMul);
     player.shield = Math.max(player.shield, player.maxShield) + 90; player.shieldT = 6;
-    empFlash = 0.4; showBanner('ORDNANCE STORM'); audio.missile();
+    empFlash = 0.4; showBanner('ORDNANCE STORM'); audio.missile(true);
 
   } else if (id === 'F-47') {   // CCA SWARM far ahead; SWARM RACK / HYDRA add ranks (3 / 6 / 9)
     const fwd = fwdOf(player.group, new THREE.Vector3()), right = rightOf(player.group, new THREE.Vector3());

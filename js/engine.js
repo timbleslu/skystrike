@@ -16,7 +16,10 @@ const JET_ENG_PARAMS = {
   'J-50':   { baseAdd:  3, ratio: 1.54, lpAdd:  10 },
 };
 class AudioEngine {
-  constructor() { this.on = false; }
+  constructor() {
+    this.on = false;
+    this.voices = {};
+  }
   init() {
     if (this.ctx) { this.resume(); return; }
     const C = window.AudioContext || window.webkitAudioContext;
@@ -31,7 +34,36 @@ class AudioEngine {
     this.noiseBuf = b;
     this.on = true;
     this.startEngine();
+    this.effects = {};
+    for (const name of ['cannon', 'launch', 'blast', 'flares']) this.loadEffect(name);
     this.resume();
+  }
+  async loadEffect(name) {
+    try {
+      const response = await fetch('assets/audio/' + name + '.wav');
+      if (!response.ok) return;
+      this.effects[name] = await this.ctx.decodeAudioData(await response.arrayBuffer());
+    } catch {
+      // Local file URLs and some embedded browsers block fetch. Keep the synthesized cues.
+    }
+  }
+  // Separate cooldowns keep a distant volley from masking the player's next shot.
+  // Vary pitch without drawing from the game's random stream.
+  sample(name, channel, gain, rate, spacing) {
+    const buffer = this.effects?.[name];
+    if (!buffer) return false;
+    const now = this.ctx.currentTime;
+    const voice = this.voices[channel] ||= { next: 0, offset: 0.035 };
+    if (!this.master.gain.value || now < voice.next) return true;
+    voice.next = now + spacing;
+    voice.offset = -voice.offset;
+    const source = this.ctx.createBufferSource(), level = this.ctx.createGain();
+    source.buffer = buffer;
+    source.playbackRate.value = rate + voice.offset;
+    level.gain.value = gain;
+    source.connect(level).connect(this.master);
+    source.start();
+    return true;
   }
   resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
   setMaster(v) { if (this.master) this.master.gain.value = v; }
@@ -89,13 +121,8 @@ class AudioEngine {
   }
   blip(freq, dur, type, gain, slideTo) {
     if (!this.on) return;
-    const ctx = this.ctx, o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = type || 'square'; o.frequency.value = freq;
-    if (slideTo) o.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), ctx.currentTime + dur);
-    g.gain.value = 0.0001;
-    g.gain.linearRampToValueAtTime(gain || 0.2, ctx.currentTime + 0.004);
-    g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
-    o.connect(g); g.connect(this.master); o.start(); o.stop(ctx.currentTime + dur + 0.03);
+    this.tone(type || 'square', this.ctx.currentTime, freq, slideTo && Math.max(20, slideTo), dur,
+      gain || 0.2, 0.004, dur, dur + 0.03);
   }
   burst(dur, gain, ftype, ffreq, fslide) {
     if (!this.on) return;
@@ -107,14 +134,28 @@ class AudioEngine {
     s.connect(f); f.connect(g); g.connect(this.master);
     setTimeout(() => { try { s.stop(); } catch (e) {} }, dur * 1000 + 80);
   }
-  gun()      { this.blip(880, 0.05, 'square', 0.10, 480); }
-  enemyGun() { this.blip(440, 0.05, 'sawtooth', 0.05, 280); }
-  missile()  { this.burst(0.5, 0.22, 'lowpass', 1300, 220); this.blip(300, 0.5, 'sawtooth', 0.10, 80); }
-  explode(big){ this.burst(big ? 0.95 : 0.45, big ? 0.55 : 0.38, 'lowpass', big ? 1600 : 1200, 60); this.blip(big ? 85 : 140, 0.4, 'sine', 0.14, 38); }
+  gun() {
+    if (!this.sample('cannon', 'pilot', 0.24, 1, 0.025)) this.blip(880, 0.05, 'square', 0.10, 480);
+  }
+  enemyGun() {
+    if (!this.sample('cannon', 'enemy', 0.085, 0.78, 0.065)) this.blip(440, 0.05, 'sawtooth', 0.05, 280);
+  }
+  missile(own = false) {
+    if (this.sample('launch', own ? 'release' : 'incoming', own ? 0.36 : 0.14, own ? 1 : 0.82, 0.12)) return;
+    this.burst(0.5, 0.22, 'lowpass', 1300, 220);
+    this.blip(300, 0.5, 'sawtooth', 0.10, 80);
+  }
+  explode(big) {
+    if (this.sample('blast', big ? 'boom' : 'pop', big ? 0.42 : 0.18, big ? 0.95 : 1.48, 0.15)) return;
+    this.burst(big ? 0.95 : 0.45, big ? 0.55 : 0.38, 'lowpass', big ? 1600 : 1200, 60);
+    this.blip(big ? 85 : 140, 0.4, 'sine', 0.14, 38);
+  }
   warn()     { this.blip(720, 0.12, 'square', 0.12); }
   hit()      { this.blip(1300, 0.04, 'square', 0.08, 1700); }
   ui()       { this.blip(560, 0.05, 'square', 0.09, 880); }
-  flare()    { this.burst(0.3, 0.18, 'highpass', 900, 2200); }
+  flare() {
+    if (!this.sample('flares', 'flare', 0.32, 1, 0.1)) this.burst(0.3, 0.18, 'highpass', 900, 2200);
+  }
   power()    { this.blip(280, 0.35, 'sawtooth', 0.16, 920); }
   ping()     { this.blip(1046, 0.09, 'sine', 0.12, 1568); }
   radio()    { this.burst(0.07, 0.07, 'bandpass', 2600, 1700); this.blip(1320, 0.05, 'square', 0.035, 1050); }
