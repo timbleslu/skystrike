@@ -62,12 +62,28 @@ try {
     const checkpoint = { counters: snapshotRunCounters(run), phase: 1, elapsed: 19, noSupport: true, squadronNext: 3 };
     player.score += 777;
     run.kills++;
-    campaignLevelFailed('shotDown');
+    gameOver();
+    records.down = [state, campaignEnd.reason, campaignEnd.frozen, player.group.visible];
+    tickCampaignEnd(3);
     records.failure = [state, player.score, run.kills, before === store.get('skystrike_meta')];
     launchLevel(op, 0, checkpoint);
     records.resume = [state, sortie.elapsed, sortie.startPhase, sortie.noSupport, sortie.squadronNext, run.kills];
     campaignLevelComplete();
     records.clear = [state, campaignLevelState(op, 0), saved().sp === JSON.parse(before).sp];
+    returnToHangar();
+
+    // A final level earns two stars. Earlier kills cannot satisfy its six-kill goal.
+    opMode = true;
+    launchLevel(op, 0);
+    run.kills = 8;
+    campaignLevelComplete();
+    launchLevel(op, 3);
+    run.missions++;
+    run.boss++;
+    campaignLevelComplete();
+    const boss = saved().campaign[op].levels.rook;
+    records.operation = [boss.bestStars, boss.bestMask, g('go_stars').querySelector('.stars-pips').textContent,
+      document.activeElement.id, saved().sp > JSON.parse(before).sp];
     returnToHangar();
 
     const progress = () => [store.get('skystrike_meta'), store.get('skystrike_best'), store.get('skystrike_daily')];
@@ -77,6 +93,10 @@ try {
     player.score = 90000;
     finishRange();
     records.training = [...panel(), JSON.stringify(prior) === JSON.stringify(progress())];
+    g('redeploy').click();
+    player.score = 99999;
+    gameOver();
+    records.rangeDeath = [state, JSON.stringify(prior) === JSON.stringify(progress())];
     return records;
   });
   assert.deepEqual(result, {
@@ -88,9 +108,12 @@ try {
     weekly: ['dead', 'goHangar', '0%', 'none', true, 718],
     rush: [true, false, true],
     victory: ['dead', 8000, 21, 'goHangar'],
+    down: ['playing', 'shotDown', true, false],
     failure: ['dead', 0, 0, true],
     resume: ['playing', 19, 1, true, 3, 2],
     clear: ['dead', 'cleared', true],
+    operation: [2, 3, '★★☆', 'goHangar', true],
+    rangeDeath: ['dead', true],
     training: ['dead', 'redeploy', '0%', '', false, true]
   });
   assert.deepEqual(errors, []);
