@@ -7,8 +7,10 @@ import { fwdOf, UPV } from './vec.js';
 import { HUD, HUDFONT, rgba } from './theme.js';
 import { jetText, t } from './i18n.js';
 import { audio } from './audio.js';
-import { despawnEnemy, H, h2d, terrainH, W } from './engine.js';
-import { clearLocks, createEnemy } from './entities.js';
+import { H, h2d, terrainH, W } from './engine.js';
+import { removeEnemy } from './enemies/common.js';
+import { droneKind } from './enemies/drone.js';
+import { createEnemy } from './enemies/index.js';
 import { fmtClock } from './missions.js';
 import { hudScaleAt } from './hud.js';
 import { el, g, showBanner } from './ui-hud.js';
@@ -39,11 +41,7 @@ export function beginRange() {
 
 function startRangePass() {
   // Remove expired contacts without crediting a kill or letting old locks follow a new target.
-  for (const e of enemies) {
-    e.alive = false;
-    clearLocks(e);
-    despawnEnemy(e);
-  }
+  enemies.forEach(removeEnemy);
   enemies.length = 0;
   const r = rangeRun;
   r.hits = 0;
@@ -57,20 +55,30 @@ function startRangePass() {
   for (const lane of [0, -1, 1]) {
     const base = origin.clone().addScaledVector(right, lane * 185);
     base.y += lane * 40;
-    const e = createEnemy('drone', base, { stats: { speed: 0, turnRate: 0 } });
-    e.hp = e.maxHp = 1;
-    e.group.scale.setScalar(2);
-    e.track = { base, lane, right, forward };
-    moveRangeTarget(e, 0);
+    createEnemy('rangeTarget', base, { base, lane, right, forward });
   }
   player.bullets = player.maxBullets;
   player.missiles = player.maxMissiles;
   if (r.pass % 4 === 1) showBanner(t('range.stage' + rangeStage(r.pass)));
 }
 
+/* The target is a drone that follows a drawn path and pays no usual reward. */
+/** @returns {KindSpec} */
+export function rangeTargetKind() {
+  return {
+    ...droneKind(), hp: () => 1, speed: 0, turnRate: 0, bracket: 'arcs',
+    setup(e, path) {
+      e.group.scale.setScalar(2);
+      e.path = path;
+      moveRangeTarget(e, 0);
+    },
+    update: moveRangeTarget,
+    scoreKill: scoreRangeTarget,
+  };
+}
 /** @param {Enemy} e */
-export function moveRangeTarget(e, dt) {
-  const { base, lane, right, forward } = e.track;
+function moveRangeTarget(e, dt) {
+  const { base, lane, right, forward } = e.path;
   const stage = rangeStage(rangeRun.pass);
   const age = rangeRun.elapsed - (rangeRun.pass - 1) * RANGE_PASS_SECONDS;
   const pos = e.group.position;
@@ -86,14 +94,13 @@ export function moveRangeTarget(e, dt) {
 }
 
 /** @param {Enemy} e */
-export function scoreRangeTarget(e) {
+function scoreRangeTarget(e) {
   const r = rangeRun;
   r.hits++;
   run.kills++;
   if (r.hits === 3) { r.sweeps++; audio.power(); }
   player.score = rangeScore(run.kills, r.sweeps);
-  despawnEnemy(e);
-  clearLocks(e);
+  removeEnemy(e);
 }
 
 // Advance only with active simulation time, including the final frame's impacts.

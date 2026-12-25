@@ -200,9 +200,6 @@ export function resolveBossPhase(phaseCfg, phase, baseTurnRate) {
 }
 
 /* ---------------- hits and damage ---------------- */
-// A wave boss, or the enemy a campaign finale ends on. One-hit effects must spare both.
-export function isBoss(e) { return e.type === 'boss' || !!e.finalCap; }
-
 // Fraction (0..1) of the step `d` from `from` at which a round first comes within `r` of `at`, or -1.
 // Checking the whole step means a slow frame cannot carry a round past its target.
 export function sweepHit(from, d, at, r) {
@@ -216,7 +213,7 @@ export function sweepHit(from, d, at, r) {
   return t <= 1 ? t : -1;
 }
 
-// state = { hp, maxHp, type, finalCap, playerDmg }; hit = { amt, byPlayer, rand (crit roll, injected),
+// state = { hp, maxHp, boss, playerDmg }: EXECUTE spares a boss; hit = { amt, byPlayer, rand (crit roll, injected),
 // alphaMul, comboDmg, combo, critChance, critMul, execThresh, rpMul, tpDmg }.
 // hpDelta == amt unless EXECUTE forced the rest; rp is the RP award for player-dealt damage.
 export function resolveDamage(state, hit) {
@@ -233,7 +230,7 @@ export function resolveDamage(state, hit) {
   let rp = 0;
   if (byPlayer) { playerDmg += amt; rp = amt * (hit.tpDmg || 0) * (hit.rpMul || 1); }
   let executed = false;
-  if (byPlayer && hit.execThresh && !isBoss(state) && hp > 0 && hp <= state.maxHp * hit.execThresh) {
+  if (byPlayer && hit.execThresh && !state.boss && hp > 0 && hp <= state.maxHp * hit.execThresh) {
     hp = 0; executed = true;
   }
   const hpDelta = state.hp - hp;
@@ -1125,11 +1122,11 @@ export function wingmanOrder(state, cmd) {
 }
 
 /* ---------------- enemy defensive AI ---------------- */
-// Randomness stays in the caller (entities.js applyEvade). The break reuses updateEnemy's _jinkT
+// Randomness stays in the caller (enemies/common.js applyEvade). The break reuses the dogfight's _jinkT
 // lateral break — no bespoke turnRate write that could fight the boss-phase ramp.
 export const EVADE = {
   breakDur: 1.5,
-  breakTurnMul: 1.6,      // matches updateEnemy's _jinkT block
+  breakTurnMul: 1.6,      // matches the dogfight's _jinkT block
   cooldown: 2.2,
   lockTrigger: 0.5,       // player lock-progress on THIS enemy that provokes an evade
   missileDist: 900,       // nearest inbound player-missile distance that provokes an evade

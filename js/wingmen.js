@@ -117,7 +117,7 @@ function nearestEnemyForWingman(w, cover = false) {
     // COVER prioritizes the closest active threat, even outside normal acquisition range.
     if (cover && e.aimingPlayer && d2 < nearestThreat) { threat = e; nearestThreat = d2; }
     if (d2 > 4500 * 4500) continue;
-    const s = e.type === 'ground' ? d2 * 2.4 : (e.type === 'drone' ? d2 * 0.8 : d2);
+    const s = d2 * e.kind.wingWeight;
     if (s < bestScore) { bestScore = s; best = e; }
   }
   return threat || best;
@@ -282,8 +282,7 @@ function updateWingman(w, dt) {
 
   w.priorityCd -= dt;
   if (engaging && w.priorityCd <= 0 && w.target && w.target.alive) {
-    const tt = w.target.type;
-    if ((tt === 'boss' || tt === 'bomber') && w.group.position.distanceTo(w.target.group.position) < 2500) {
+    if (w.target.kind.wingPriority && w.group.position.distanceTo(w.target.group.position) < 2500) {
       wingmanFireMissile(w); w.priorityCd = 3;
     }
   }

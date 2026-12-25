@@ -571,7 +571,25 @@ export function buildJetOrGLTF(color, accent, cfg, hero, opts) {
   if (hero && jetGLTF[cfg.id] && gfxTier !== 'low') return cloneJetGLTF(cfg.id, color, accent, opts);
   return buildJet(color, accent, cfg, hero);
 }
-export function buildBoss() {
+function buildBomber() {
+  const g = buildJetOrGLTF(0x8a9468, 0xffb060, SHAPES.BOMBER, true, { enemy: true });
+  if (!g.userData.gltf) g.scale.setScalar(1.7);   // glTF is pre-scaled
+  return g;
+}
+const ENEMY_MODELS = { boss: buildBoss, bomber: buildBomber, drone: buildDrone, sam: buildGround, aaa: buildAAA, radar: buildRadar, truck: buildTruck };
+/* The model of an enemy: its own, or a jet with the airframe `shapeKey`, in the kind's paint. */
+/** @param {EnemyKind} kind @param {string | null} shapeKey */
+export function buildEnemy(kind, shapeKey) {
+  const g = shapeKey ? buildJetOrGLTF(0xff5a5a, 0xff2a2a, SHAPES[shapeKey] || SHAPES.ENEMY, !!kind.hero, { enemy: true }) : ENEMY_MODELS[kind.model]();
+  const { body, engines = [] } = g.userData, paint = kind.paint;
+  if (body) {
+    if (paint.body != null) body.color.setHex(paint.body);
+    body.emissive = new THREE.Color(paint.emissive); body.emissiveIntensity = paint.intensity;
+  }
+  if (paint.glow != null) for (const engine of engines) { engine.glow.material.color.setHex(paint.glow); engine.flame.material.color.setHex(paint.flame); }
+  return g;
+}
+function buildBoss() {
   const g = buildJet(0xb348d6, 0xff39c8, SHAPES.BOSS, true);
   g.scale.setScalar(3.4);
   const core = new THREE.Mesh(new THREE.IcosahedronGeometry(5.5, 0), new THREE.MeshStandardMaterial({ color: 0x3a0040, emissive: 0xff20b0, emissiveIntensity: 1.2, flatShading: true }));
@@ -601,7 +619,7 @@ function unitPart(group, geometry, surface, x, y, z) {
   group.add(part);
   return part;
 }
-export function buildGround() {
+function buildGround() {
   const model = unitGLB('sam_launcher');
   if (model) return model;
   const g = new THREE.Group();
@@ -610,7 +628,7 @@ export function buildGround() {
   unitPart(g, new THREE.BoxGeometry(1.6, 1.6, 11), { color: 0xff9a36, emissive: 0x331400 }, 0, 8, -3);
   return g;
 }
-export function buildAAA() {
+function buildAAA() {
   const model = unitGLB('aaa_gun', 0.5);
   if (model) return model;
   const g = new THREE.Group();
@@ -619,7 +637,7 @@ export function buildAAA() {
   g.userData.turret.rotation.x = -0.5;
   return g;
 }
-export function buildRadar() {
+function buildRadar() {
   const model = unitGLB('radar_site');
   if (model) return model;
   const g = new THREE.Group();
@@ -629,7 +647,7 @@ export function buildRadar() {
   g.userData.dish.rotation.z = Math.PI / 3;
   return g;
 }
-export function buildTruck() {
+function buildTruck() {
   const model = unitGLB('truck');
   if (model) return model;
   const g = new THREE.Group();
@@ -638,7 +656,7 @@ export function buildTruck() {
   return g;
 }
 
-export function buildDrone() {
+function buildDrone() {
   const g = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2a0e12, metalness: 0.6, roughness: 0.5, flatShading: true });
   const shell = new THREE.Mesh(new THREE.OctahedronGeometry(4.4, 0), bodyMat);
@@ -686,8 +704,7 @@ export function buildTransport() {
   return g;
 }
 export function friendlyMarker() {
-  const m = makeMarker('fighter');
-  m.material.color.setHex(ALLY_GREEN);
+  const m = makeMarker(ALLY_GREEN);
   scene.add(m);
   return m;
 }

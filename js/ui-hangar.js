@@ -10,7 +10,7 @@ import { audio } from './audio.js';
 import { clock, disposeGroup } from './engine.js';
 import { SHAPES } from './airframes.js';
 import { buildJetOrGLTF } from './models.js';
-import { rival } from './rival.js';
+import { rival } from './enemies/rival.js';
 import {
   achEarned, ACHIEVEMENTS, buyJet, buyPatch, buyPerk, buySkin, buySlot2, EMBLEMS, emblemUnlocked, jetCost, jetPaint, jetUnlocked, meta, META_BY_ID,
   META_PERKS, perkCost, perkLevel, perkMaxed, perkUnlocked, resolveSkin, sanitizeCallsign, selectedSkin, setCallsign, setEmblem, setSkin, skinCost, skinOwned,

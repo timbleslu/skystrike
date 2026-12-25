@@ -65,7 +65,7 @@ for (const { level, mode, want } of runs) {
         nextKill = KILL_EVERY;
         const targets = enemies.filter(e => e.alive && !e.stealthThreat && !(mode === 'passive' && e.raid));
         const target = targets.find(e => e.raid) || targets[0];
-        if (target && (target.type === 'boss' || target.finalCap)) damageEnemy(target, target.maxHp * 0.12, undefined, true);
+        if (target && target.kind.boss) damageEnemy(target, target.maxHp * 0.12, undefined, true);
         else if (target) killEnemy(target, true);
       }
       stepFlight(DT);

@@ -84,7 +84,7 @@ const weekly = await page.evaluate(() => {
   const followers = enemies.filter(e => e.formation);
   return {
     plan: player._weeklyWavePlan && player._weeklyWavePlan.pattern[0],
-    fighters: enemies.filter(e => e.type === 'fighter' && !e.elite).length,
+    fighters: enemies.filter(e => e.kind.id === 'fighter').length,
     followers: followers.length, type: followers[0] && followers[0].formation.type,
   };
 });

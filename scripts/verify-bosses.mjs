@@ -19,7 +19,7 @@ const results = await page.evaluate(() => {
     player.execThresh = 0;
     const e = spawn();
     e.group.position.copy(player.group.position).add(new THREE.Vector3(0, 0, -400));
-    const seen = { name: e.callsign || e.type };
+    const seen = { name: e.callsign || e.kind.id };
     seen.strikeSent = awacsAction('strike'); seen.afterStrike = e.alive; seen.callsSpent = awacsUses.strike;
     if (!e.alive) return seen;
     player.reactive = 60; reactivePulse(); seen.pulse = e.hp === e.maxHp;
@@ -28,7 +28,7 @@ const results = await page.evaluate(() => {
     return seen;
   };
   const finals = OPERATIONS.flatMap(op => op.levels).filter(l => l.isBoss);
-  const bosses = [spawnBoss, ...finals.map(l => () => spawnCampaignBoss(l))].map(trial);
+  const bosses = [() => spawnEnemy('boss'), ...finals.map(l => () => spawnEnemy('campaignBoss', l.boss))].map(trial);
   const fighter = trial(() => createEnemy('fighter', player.group.position));
   clearArenaEntities();
   const prey = createEnemy('fighter', player.group.position.clone().add(new THREE.Vector3(0, 0, -400)));

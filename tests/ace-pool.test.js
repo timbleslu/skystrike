@@ -1,5 +1,5 @@
 import assert from 'node:assert';
-import { hostileAceFor } from '../js/rival.js';
+import { hostileAceFor } from '../js/enemies/aces.js';
 import { JETS, aceShapePool, jetNameForShape } from '../js/roster.js';
 
 const pool = aceShapePool();
@@ -14,17 +14,10 @@ console.log('ok - aceShapePool excludes STD and jetNameForShape maps shapes to n
 const COMBAT_SECTORS = ['FURBALL', 'INTERCEPT', 'STRIKE', 'ESCORT', 'DEFEND', 'ELITE'];
 COMBAT_SECTORS.forEach(function (s) {
   const entry = hostileAceFor(s);
-  assert.ok(entry !== null, 'pool has an entry for sector ' + s);
   assert.ok(typeof entry.callsign === 'string' && entry.callsign.length > 0, 'entry has a callsign (' + s + ')');
 });
 
-assert.strictEqual(hostileAceFor('DEPOT'), null, 'DEPOT has no hostile ace entry');
-assert.strictEqual(hostileAceFor('FINAL'), null, 'FINAL has no hostile ace entry');
-assert.strictEqual(hostileAceFor('UNKNOWN'), null, 'unknown sector returns null');
-
-COMBAT_SECTORS.forEach(function (s) {
-  assert.strictEqual(hostileAceFor(s).callsign, hostileAceFor(s).callsign, 'callsign is stable for ' + s);
-});
+assert.strictEqual(hostileAceFor('STEALTH').callsign, 'TALON', 'a sector without an ace of its own gets the furball ace');
 
 const callsigns = COMBAT_SECTORS.map(function (s) { return hostileAceFor(s).callsign; });
 const unique = callsigns.filter(function (c, i) { return callsigns.indexOf(c) === i; });

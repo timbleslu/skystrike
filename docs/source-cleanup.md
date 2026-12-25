@@ -9,7 +9,7 @@ The editable game now has **18,101 lines and 1,160,313 bytes**. That saves 147 l
 | Run entry, cleanup, records or rewards | `js/ui-flow.js` owns launch, `run.mode`, teardown and `settleRun`. Training uses `js/range.js` and bypasses settlement. | `node scripts/verify-runs.mjs` |
 | Campaign | Author content in `js/opmap.js`. See [level authoring](level-authoring.md). Screens and checkpoints live in `js/ui-campaign.js`, mission behavior in `js/missions.js`. | `node scripts/verify-campaign.mjs` |
 | Simulation timing | `stepFlight(dt)` in `js/main.js` advances the game. Rendering stays in `animate`. Player time and slowed world time are explicit. | Campaign checks and screenshots use this same step. |
-| Wingmen or aircraft | `js/wingmen.js` owns orders and AI. `js/models.js` builds the meshes. `js/entities.js` owns spawning and enemy behavior. | `node scripts/verify-wingman.mjs` and `node tests/flight-runtime.test.js` |
+| Wingmen or aircraft | `js/wingmen.js` owns orders and AI. `js/models.js` builds the meshes. `js/enemies/` has one file per enemy. | `node scripts/verify-wingman.mjs` and `node tests/flight-runtime.test.js` |
 | Research or armory | `js/upgrades.js` owns the 85 entries, prerequisites and effects. `js/ui-tech.js` owns the shop. | `node tests/upgrades.test.js` |
 | Settings | Add a `SETTINGS` row in `js/prefs.js` and a control with `data-setting="<id>"` in `index.html`. Saving and showing it need no code. If a change must take effect at once, add it to `AFTER_CHANGE` in `js/ui-settings.js`. | `node scripts/verify-settings.mjs` |
 | Text | Use `data-i18n` on static controls. Only bundled manual sections use `data-manual` for markup. Translations live in `js/lang/messages.js`. | `node scripts/i18n.mjs check` |

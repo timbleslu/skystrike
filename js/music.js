@@ -1,6 +1,5 @@
 /* SKYSTRIKE — music.js: the soundtrack. Picks the track that fits the moment, downloads it and blends it in.
    The files in assets/music come from scripts/audio/pack_music.py. */
-import { isBoss } from './core.js';
 import { settings } from './prefs.js';
 import { enemies, game, mission, player, run } from './state.js';
 import { audio } from './audio.js';
@@ -100,7 +99,7 @@ export function trackForFlight() {
   let contact = player.incoming;
   if (!rangeRun) for (const e of enemies) {
     if (!e.alive) continue;
-    if (isBoss(e) || e.rival) return 'boss';
+    if (e.kind.major) return 'boss';
     contact ||= e.group.position.distanceTo(player.group.position) < CONTACT_RANGE;
   }
   const hidden = mission?.type === 'stealth' && !game.stealthBlown;   // slipping past a patrol is not a fight yet

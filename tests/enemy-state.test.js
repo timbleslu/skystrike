@@ -1,4 +1,4 @@
-// Enemy tactical state — the evade/extend/engage decision + gun-run cadence updateEnemy runs each
+// Enemy tactical state — the evade/extend/engage decision + gun-run cadence the dogfight runs each
 import assert from 'node:assert';
 import { enemyTacticalState, gunRunCadence } from '../js/core.js';
 

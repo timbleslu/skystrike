@@ -2,8 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import {
   advanceLock, aimAssistCfg, aimAssistStep, AWACS_COOLDOWNS, AWACS_JAM_TIME, AWACS_USES_MAX, awacsResolve, awardHit, awardKill, clamp, damp, EVADE, heatStep,
-  isBoss, lerp, nextBossPhase, rand, randInt, resolveBossPhase, resolveDamage, STEER, steerCommand, streakStep, sweepHit, TERRAIN_MAX_H,
-  TWO_PI
+  lerp, rand, randInt, resolveDamage, STEER, steerCommand, streakStep, sweepHit, TERRAIN_MAX_H, TWO_PI
 } from './core.js';
 import { JETS } from './roster.js';
 import { DIFFS, settings } from './prefs.js';
@@ -13,21 +12,20 @@ import { refillAmmo } from './upgrades.js';
 import { jetText, t, tf } from './i18n.js';
 import { audio } from './audio.js';
 import {
-  applyWeather, ASSET, buildCrate, buildMissileMesh, camera, cloudPuffTex, despawnEnemy, despawnObject, detachFromScene, fireTex, glowTex,
+  ASSET, buildCrate, buildMissileMesh, camera, cloudPuffTex, despawnObject, detachFromScene, fireTex, glowTex,
   holoTint, inCloud, particles, particleSpark, particleSprite, releaseParticle, scene, SEA_LEVEL_Y, spawnMissileTrail, spawnShockwave, spawnTrail, terrainH
 } from './engine.js';
 import { playerRibbons, ribbonEmit } from './trails.js';
 import { FLIPBOOKS, flipReady, flipSprite, setFlipFrame } from './fx-flip.js';
 import { SHAPES } from './airframes.js';
 import { animEngines, buildJet } from './models.js';
-import { clearLocks } from './entities.js';
-import { rivalDefeated } from './rival.js';
-import { allyGroundY, missionKill, missionNotes, onStealthKill } from './missions.js';
+import { removeEnemy } from './enemies/common.js';
+import { allyGroundY, missionKill, onStealthKill } from './missions.js';
 import { spawnDamageNumber, spawnHitMarker } from './hud.js';
-import { pickGunTarget, radioKey, shakeCam, showBanner } from './ui-hud.js';
+import { pickGunTarget, shakeCam, showBanner } from './ui-hud.js';
 import { gameOver } from './ui-flow.js';
 import { down, flightInput, haptic, isTouchEnabled, motionInput, mouseFiring, touchBtns } from './controls.js';
-import { rangeRun, scoreRangeTarget } from './range.js';
+import { rangeRun } from './range.js';
 import { damageWingman, spawnCCA } from './wingmen.js';
 
 const eul = new THREE.Euler();
@@ -42,7 +40,8 @@ export const SPECIAL_CD = {
   'J-36': 20, 'F-47': 22, 'J-50': 16,
 };
 // Research points come only from damage, kills and assists the player deals in person, never from wingmen or drones.
-const TP = { dmg: 0.5, fighter: 55, drone: 12, ground: 28, bomber: 150, ace: 140, boss: 380, assistFrac: 0.4 };
+// Per point of damage, and the share of a kill's points for an assist. What a kill is worth is kind.rp.
+const RP_PER_DAMAGE = 0.5, RP_ASSIST_SHARE = 0.4;
 
 /* ---------------- bullets ---------------- */
 /** @type {Bullet[]} */
@@ -99,7 +98,6 @@ export function fireGun() {
   run.shots += offs.length;
 }
 
-function gunHitRadius(e) { return e.type === 'boss' ? 72 : e.type === 'ground' ? 17 : e.type === 'drone' ? 16 : 22; }
 const _roundStep = new THREE.Vector3(), _roundHit = new THREE.Vector3();
 export function updateBullets(dt, ts) {
   for (let i = bullets.length - 1; i >= 0; i--) {
@@ -130,13 +128,13 @@ function friendlyRoundHits(b, step) {
     let at = 2;
     for (const o of enemies) {
       if (!o.alive || (b.passed && b.passed.includes(o))) continue;
-      const t = sweepHit(b.mesh.position, step, o.group.position, gunHitRadius(o));
+      const t = sweepHit(b.mesh.position, step, o.group.position, o.kind.gunRadius);
       if (t >= 0 && t < at) { at = t; e = o; }
     }
     if (!e) return false;
     const pos = _roundHit.copy(b.mesh.position).addScaledVector(step, at);
     let dmg = b.dmg;
-    if (!b.ai) { e._lastPlayerWp = 'gun'; if (e.type === 'ground' && player.rktMul) dmg *= player.rktMul; }
+    if (!b.ai) { e._lastPlayerWp = 'gun'; if (e.kind.ground && player.rktMul) dmg *= player.rktMul; }
     damageEnemy(e, dmg, pos, !b.ai, b.byCCA);
     if (b.ai) return true;
     spawnHitMarker(); run.hits++;
@@ -261,17 +259,17 @@ export function updateMissiles(dt, ts) {
     } else {
       for (let k = 0; k < enemies.length; k++) {
         const e = enemies[k]; if (!e.alive) continue;
-        const r = e.type === 'boss' ? 130 : e.type === 'bomber' ? 95 : e.type === 'drone' ? 50 : 60;
+        const kind = e.kind, r = kind.missileRadius;
         if (m.mesh.position.distanceToSquared(e.group.position) < r * r) {
           if (!m.ai) e._lastPlayerWp = 'missile';
-          if (m.ambush && !isBoss(e)) { killEnemy(e, !m.ai, m.byCCA); }
-          else if (isBoss(e) || e.elite || e.type === 'bomber') { damageEnemy(e, m.dmg * 1.6, m.mesh.position, !m.ai, m.byCCA); }
-          else if (e.type === 'ground') {
-            let gDmg = m.dmg * 1.6;
-            if (!m.ai && player.agmMul) gDmg *= player.agmMul;
-            damageEnemy(e, gDmg, m.mesh.position, !m.ai, m.byCCA);
+          if (m.ambush && !kind.boss) killEnemy(e, !m.ai, m.byCCA);
+          else if (kind.missileKills) {
+            if (!m.ai) { player.combo++; player.comboTimer = 2.2; player.score += Math.round(60 * player.scoreMul); }
+            killEnemy(e, !m.ai, m.byCCA);
+          } else {
+            const groundMul = kind.ground && !m.ai && player.agmMul ? player.agmMul : 1;
+            damageEnemy(e, m.dmg * 1.6 * groundMul, m.mesh.position, !m.ai, m.byCCA);
           }
-          else { if (!m.ai) { player.combo++; player.comboTimer = 2.2; player.score += Math.round(60 * player.scoreMul); } killEnemy(e, !m.ai, m.byCCA); }
           if (!m.ai) spawnHitMarker();
           explode(m.mesh.position, true);
           if (!m.ai && m.splash) missileSplash(m.mesh.position, m.splashDmg, m.splash, e);
@@ -595,7 +593,7 @@ export function damagePlayer(amt, src) {
 export function blastEnemies(pos, r2, dmg, skip, spareBoss) {
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
-    if (e.alive && e !== skip && !(spareBoss && isBoss(e)) && pos.distanceToSquared(e.group.position) < r2) damageEnemy(e, dmg, e.group.position, true);
+    if (e.alive && e !== skip && !(spareBoss && e.kind.boss) && pos.distanceToSquared(e.group.position) < r2) damageEnemy(e, dmg, e.group.position, true);
   }
 }
 let chaining = false;
@@ -623,79 +621,42 @@ let lastCrit = false;   // set per hit by damageEnemy so the cannon can spawn an
 /** @param {Enemy} e */
 export function damageEnemy(e, amt, wp, byPlayer = true, byCCA = false) {
   const dr = resolveDamage(
-    { hp: e.hp, maxHp: e.maxHp, type: e.type, finalCap: e.finalCap, playerDmg: e.playerDmg },
+    { hp: e.hp, maxHp: e.maxHp, boss: e.kind.boss, playerDmg: e.playerDmg },
     { amt, byPlayer, rand: Math.random(),
       alphaMul: player.alphaMul, comboDmg: player.comboDmg, combo: player.combo,
       critChance: player.critChance, critMul: player.critMul,
-      execThresh: player.execThresh, rpMul: player.rpMul, tpDmg: TP.dmg }
+      execThresh: player.execThresh, rpMul: player.rpMul, tpDmg: RP_PER_DAMAGE }
   );
   amt = dr.amt; lastCrit = dr.crit;
   e.hp = dr.hp; e.hitFlash = 0.12;
   spawnDamageNumber(wp || e.group.position, Math.round(amt), lastCrit);
   const hr = awardHit({ combo: player.combo }, { amt, scoreMul: player.scoreMul });
   player.combo = hr.combo; player.comboTimer = hr.comboTimer; player.score += hr.score;
-  if (byPlayer) { e.playerDmg = dr.playerDmg; player.tp += dr.rp; e.lastHitT = run.time; }   // lastHitT: a raider you hit turns to fight (updateRaider)
+  if (byPlayer) { e.playerDmg = dr.playerDmg; player.tp += dr.rp; e.lastHitT = run.time; }   // lastHitT: a raider you hit turns to fight
   audio.hit();
   if (lastCrit) audio.blip(1700, 0.05, 'sine', 0.09, 1250);
   if (dr.executed) {
     spawnDamageNumber(e.group.position, '\u2620 ' + t('hud.execute'), true);
     if (player.execBlast) missileSplash(e.group.position, player.execBlast, 320, e);
   }
-  if ((e.type === 'boss' || e.campaignBoss) && e.hp > 0) {
-    // nextBossPhase only advances, so each transition fires once even if HP oscillates; a big hit may skip phases
-    const np = nextBossPhase(e.phase, e.hp / e.maxHp);
-    while (e.phase < np) bossEnterPhase(e, e.phase + 1);
-  }
+  if (e.hp > 0) e.kind.damaged?.(e);
   if (e.hp <= 0) killEnemy(e, byPlayer, byCCA);
   else if (byPlayer) haptic(6);
 }
 /** @param {Enemy} e */
-function bossEnterPhase(e, ph) {
-  e.phase = ph;
-  bossApplyPhase(e, ph);
-  game.empFlash = Math.max(game.empFlash, ph >= 3 ? 0.6 : 0.45);
-  if (e.group.userData.body) e.group.userData.body.emissiveIntensity = ph >= 3 ? 2.4 : 1.8;
-  if (e.group.userData.core) e.group.userData.core.material.emissiveIntensity = ph >= 3 ? 5.5 : 3.5;
-  if (ph >= 3) for (let i = 0; i < 6; i++) spawnSmoke(e.group.position, 0xff5a8a, 2.2);   // armor shed
-  showBanner(t(ph >= 3 ? 'banner.bossPhase3' : 'banner.bossPhase2'));
-  const pc = e._phaseCfg && e._phaseCfg[ph - 1];
-  if (pc && pc.say) radioKey('boss', 'comms.' + pc.say);
-  audio.power(); audio.warn();
-  haptic([40, 30, 60]);
-  shakeCam(ph >= 3 ? 1.0 : 0.8);
-}
-// No transition FX: also used by the lazy phase-1 init in entities.js updateEnemy. The boss's original turnRate
-// is captured once in phaseState.baseTurnRate so per-phase multipliers compose off the true base.
-/** @param {Enemy} e */
-export function bossApplyPhase(e, ph) {
-  const base = (e.phaseState && e.phaseState.baseTurnRate != null) ? e.phaseState.baseTurnRate : e.turnRate;
-  e.phaseState = resolveBossPhase(e._phaseCfg || null, ph, base);
-  e.turnRate = e.phaseState.turnRate;
-  const cfg = e._phaseCfg && e._phaseCfg[ph - 1];
-  if (cfg) {
-    if (cfg.weather) applyWeather(cfg.weather, true);
-  }
-}
-/** @param {Enemy} e */
-function tpBaseFor(e) {
-  return e.type === 'boss' ? TP.boss : e.type === 'bomber' ? TP.bomber : e.elite ? TP.ace
-       : e.type === 'ground' ? TP.ground : e.type === 'drone' ? TP.drone : TP.fighter;
-}
-/** @param {Enemy} e */
 export function killEnemy(e, byPlayer = true, byCCA = false) {
+  const kind = e.kind, big = kind.bigBlast;
   missionKill(mission, e);   // credit objectives before the entity is torn down
-  if (byPlayer && mission && mission.type === 'stealth') onStealthKill(e);
-  const big = e.type === 'boss' || e.type === 'bomber';
+  if (byPlayer && mission && mission.type === 'stealth') onStealthKill();
   e.alive = false; explode(e.group.position, big);
   if (byPlayer) { haptic(big ? [30, 30, 30] : 20); shakeCam(big ? 0.42 : 0.25); audio.killSfx(); game.killFlash = big ? 0.5 : 0.28; }
-  if (e.track) return scoreRangeTarget(e);
-  const pts = e.type === 'boss' ? 6000 : e.type === 'bomber' ? 3000 : e.elite ? 2500 : e.type === 'ground' ? 450 : e.type === 'drone' ? 250 : 1000;
+  if (kind.scoreKill) return kind.scoreKill(e);
   player.streak = streakStep(player.streak, 'kill', run.time);
   const kr = awardKill(
     { combo: player.combo, killStreak: player.killStreak },
-    { pts, scoreMul: player.scoreMul, byPlayer, byCCA,
-      tpBase: tpBaseFor(e), rpPerKill: player.rpPerKill, rpMul: player.rpMul,
-      assistFrac: TP.assistFrac, playerDmg: e.playerDmg || 0 }
+    { pts: kind.points, scoreMul: player.scoreMul, byPlayer, byCCA,
+      tpBase: kind.rp, rpPerKill: player.rpPerKill, rpMul: player.rpMul,
+      assistFrac: RP_ASSIST_SHARE, playerDmg: e.playerDmg || 0 }
   );
   player.score += Math.round(kr.score * player.streak.mult); player.tp += kr.rp;
   if (player.streak.tierUp) { showBanner(tf('banner.streak', { mult: player.streak.mult })); haptic([30, 40, 30]); }
@@ -723,27 +684,10 @@ export function killEnemy(e, byPlayer = true, byCCA = false) {
     for (let i = 0; i < enemies.length; i++) { const o = enemies[i]; if (!o.alive || o === e) continue; if (e.group.position.distanceToSquared(o.group.position) < br2) { o.burnT = player.burnTime; o.burnDps = player.burnDps; } }
   }
   if (byPlayer && player.frenzyOnKill) player.frenzy = Math.min(player.frenzyMax, player.frenzy + player.frenzyOnKill);
-  if (e.type === 'boss' || e.campaignBoss) { run.boss++; showBanner(e.campaignBoss ? tf('banner.aceDown', { name: e.callsign }) : t('banner.bossDestroyed')); game.empFlash = 0.5; }
-  if (e.campaignBoss) { /* counted as a boss above */ }
-  else if (e.rival) { const pay = rivalDefeated(game.wave); player.tp += pay; showBanner(tf('banner.rivalDown', { rp: pay })); run.kills++; }
-  else if (e.type === 'ground') {
-    run.ground++;
-    if (e.gkind === 'radar') showBanner(t('banner.radarDown'));
-    // Endless strike waves pay once the whole site is down. A campaign strike pays for its core (siteFlattened).
-    if (game.strikeWaveActive && !enemies.some(o => o.alive && o.type === 'ground')) {
-      const pay = Math.round((60 + game.wave * 6) * player.rpMul);
-      player.tp += pay; player.score += Math.round(1500 * player.scoreMul);
-      showBanner(tf('banner.siteFlattened', { rp: pay })); audio.power(); game.empFlash = Math.max(game.empFlash, 0.4);
-    }
-  }
-  else if (e.type === 'bomber') { run.kills++; showBanner(t('banner.bomberDown')); }
-  else run.kills++;
-  if (e.squadKey) radioKey('sable', 'comms.gen.squadDown', { name: e.callsign });
-  else if (e.turncoat && !missionNotes._houndDown) { missionNotes._houndDown = true; radioKey('pike', 'comms.gen.houndDown'); }
-  if (e.type === 'drone') { if (Math.random() < 0.12) spawnLoot(e.group.position); }
-  else if (e.type !== 'fighter' || e.elite || Math.random() < 0.5) spawnLoot(e.group.position);
-  despawnEnemy(e);
-  clearLocks(e);
+  for (const counter of kind.counts) run[counter]++;
+  kind.killed?.(e);
+  if (kind.loot === 1 || Math.random() < kind.loot) spawnLoot(e.group.position);
+  removeEnemy(e);
 
   player.killStreak = kr.killStreak;
   if (kr.streakReward) killStreakReward();
@@ -775,7 +719,7 @@ export function nearestEnemyInFront(coneDot) {
 function nearestNonBossEnemy() {
   let best = null, bd = Infinity;
   for (let i = 0; i < enemies.length; i++) {
-    const e = enemies[i]; if (!e.alive || isBoss(e)) continue;
+    const e = enemies[i]; if (!e.alive || e.kind.boss) continue;
     const d = e.group.position.distanceToSquared(player.group.position);
     if (d < bd) { bd = d; best = e; }
   }

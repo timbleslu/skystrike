@@ -1,7 +1,7 @@
 /* SKYSTRIKE — boot.js: starts the game. The page loads only this file. */
 import { loadSettings } from './prefs.js';
 import { initThree } from './engine.js';
-import { loadRival } from './rival.js';
+import { loadRival } from './enemies/rival.js';
 import { loadMeta } from './meta.js';
 import { installMenuKeys } from './nav.js';
 import { cacheEl } from './ui-hud.js';

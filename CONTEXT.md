@@ -14,7 +14,7 @@ Every file imports what it uses. `js/boot.js` starts the game, `js/state.js` hol
 
 ## Domain glossary
 - **Sector / wave** — a combat encounter; waves are spawn rounds within a sector.
-- **Ace** — a named enemy fighter flying a real airframe (vs. plain `STD` fodder). **Hostile ace** = one named antagonist per sector type (`rival.js` `HOSTILE_ACES`). **Rival** — the persistent nemesis that escalates across runs (`rival.js`).
+- **Ace** — a named enemy fighter flying a real airframe (vs. plain `STD` fodder). **Hostile ace** = one named antagonist per sector type (`js/enemies/aces.js`). **Rival** — the persistent nemesis that escalates across runs (`js/enemies/rival.js`).
 - **Roster (`JETS`)** — the playable airframes (`roster.js`): stats, ability, per-airframe paint colours.
 - **RP (`player.tp`)** — in-run currency for the tech tree. **SP** — persistent meta currency (`meta.js`) for jet/skin/perk unlocks. Separate pools.
 - **Act / mission** (code: operation / level) — the campaign war (`opmap.js` `OPERATIONS`): 4 acts × 4/5/5/4 authored missions, bounded waves, checkpoint economy. A mission row with `alt: true` is a **branch** alternative sharing a **slot** with the row before it; clearing either opens the next slot.

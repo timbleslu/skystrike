@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { store } from './storage.js';
 import {
-  campaignClearTarget, ceilingDelta, clamp, convoyStep, detectionDelta, escortOutcome, interceptDoomed, isBoss, nextObjectivePhase, pad2, rand, reconProgress,
+  campaignClearTarget, ceilingDelta, clamp, convoyStep, detectionDelta, escortOutcome, interceptDoomed, nextObjectivePhase, pad2, rand, reconProgress,
   reconWon, stealthWon, TWO_PI
 } from './core.js';
 import { enemies, game, mission, pendingSpawns, player, run, setMission, sortie } from './state.js';
@@ -11,14 +11,13 @@ import { t, tf } from './i18n.js';
 import { audio } from './audio.js';
 import { applyWeather, buildMissileMesh, despawnEnemy, scene, SEA_LEVEL_Y, surfaceH, terrainH } from './engine.js';
 import { animEngines, buildFriendlyTruck, buildOutpost, buildShip, buildTransport, friendlyMarker } from './models.js';
-import { clearLocks, createEnemy } from './entities.js';
+import { removeEnemy } from './enemies/common.js';
+import { groundAt } from './enemies/ground.js';
+import { createEnemy } from './enemies/index.js';
 import { snapshotRunCounters } from './meta.js';
 import { levelBlurbKey, sectorMission } from './opmap.js';
 import { damagePlayer, explode, spawnSmoke } from './combat.js';
-import {
-  currentCampaignLevel, queueFighterWave, queueStrikeSite, spawnAce, spawnBomber, spawnCampaignBoss, spawnCourier, spawnDroneSwarm, spawnFighter,
-  spawnGroundAt, spawnHostileAce, spawnInterceptTarget, spawnSquadronAce, spawnTurncoat
-} from './waves.js';
+import { currentCampaignLevel, queueEnemy, queueFighterWave, queueStrikeSite } from './waves.js';
 import { fireObjectiveCallout } from './hud.js';
 import { afterMissionIntro, radioKey, showBanner, showMissionCard } from './ui-hud.js';
 import { gameOver } from './ui-flow.js';
@@ -126,7 +125,7 @@ export const MISSIONS = {
   },
   boss: {
     setup: function (wave, rng) { return { target: 1, timer: 0, params: {} }; },
-    onKill: function (e, m) { if (e && isBoss(e)) m.progress++; },
+    onKill: function (e, m) { if (e.kind.boss) m.progress++; },
     winFail: targetOutcome,
   },
 };
@@ -370,15 +369,6 @@ export function landPoint(cx, cz, rMin, rMax, tries) {
   }
   return best;
 }
-/** @param {Ally} target */
-function raidSpawnPos(target) {
-  const c = target ? target.group.position : player.group.position;
-  const ang = rand(0, TWO_PI), r = rand(3400, 4400);
-  const x = c.x + Math.cos(ang) * r, z = c.z + Math.sin(ang) * r;
-  const gy = Math.max(terrainH(x, z), SEA_LEVEL_Y);
-  return new THREE.Vector3(x, clamp(Math.max(c.y, gy) + rand(500, 1000), gy + 500, 4200), z);
-}
-
 /** @param {Mission} m */
 export function objectiveText(m) {
   if (!m) return '';
@@ -446,52 +436,27 @@ function announceObjective(phase, total) {
 // turn the pure spawnRequests descriptors into real entities/props. Ordered props -> strikeSite ->
 // air budget. This is the ONLY place a phase's budget touches createEnemy / pendingSpawns / queueStrikeSite.
 function applySpawnRequests(reqs, m, wave) {
-  for (let i = 0; i < reqs.length; i++) {
-    const r = reqs[i];
+  const armEscape = () => pendingSpawns.push(() => { if (mission === m) m.params.spawnedAll = true; });   // an escape can only fail the mission once every target is in the air
+  for (const r of reqs) {
     if (r.kind === 'props') spawnMissionProps(r.verb, m, wave);
-    else if (r.kind === 'strikeSite') { queueStrikeSite(wave, r.size); }
-    else if (r.kind === 'fighters') {
-      if (r.raid) { for (let k = 0; k < r.n; k++) pendingSpawns.push(spawnRaider); }
-      else queueFighterWave(r.n);
-    }
-    else if (r.kind === 'aces') { for (let k = 0; k < r.n; k++) pendingSpawns.push(spawnAce); }
-    else if (r.kind === 'hostileAce') pendingSpawns.push(spawnHostileAce);
+    else if (r.kind === 'strikeSite') queueStrikeSite(wave, r.size);
+    else if (r.kind === 'fighters' && !r.raid) queueFighterWave(r.n);
+    else if (r.kind === 'fighters') queueEnemy('raider', r.n);
+    else if (r.kind === 'aces') queueEnemy('ace', r.n);
+    else if (r.kind === 'hostileAce') queueEnemy('hostileAce');
+    else if (r.kind === 'squadron') queueEnemy('squadronAce', r.n);
+    else if (r.kind === 'drones') queueEnemy('drone', 1, { n: r.n });   // one spawn brings the whole swarm
     else if (r.kind === 'bombers') {
-      for (let k = 0; k < r.n; k++) pendingSpawns.push(r.raid ? spawnRaidBomber : (r.verb === 'intercept' ? spawnInterceptTarget : spawnBomber));
-      if (r.verb === 'intercept') pendingSpawns.push(() => { if (mission === m) m.params.spawnedAll = true; });   // arm the early "bomber escaped" fail only once every target is airborne
-    }
-    else if (r.kind === 'drones') { const n = r.n; pendingSpawns.push(() => spawnDroneSwarm(n)); }
-    else if (r.kind === 'squadron') { for (let k = 0; k < r.n; k++) pendingSpawns.push(() => spawnSquadronAce()); }
-    else if (r.kind === 'courier') { if (m) m.params.courier = true; for (let k = 0; k < r.n; k++) pendingSpawns.push(() => { spawnCourier(); if (mission === m) m.params.spawnedAll = true; }); }
-    else if (r.kind === 'boss') {
-      pendingSpawns.push(() => {
-        const lvl = currentCampaignLevel();
-        spawnCampaignBoss(lvl);
-        radioKey('boss', lvl.boss.introKey);
-      });
-    }
+      const target = r.verb === 'intercept';
+      if (r.raid) queueEnemy('raidBomber', r.n);
+      else queueEnemy('bomber', r.n, { target });
+      if (target) armEscape();
+    } else if (r.kind === 'courier') {
+      if (m) m.params.courier = true;
+      queueEnemy('courier', r.n);
+      armEscape();
+    } else if (r.kind === 'boss') queueEnemy('campaignBoss', 1, currentCampaignLevel().boss);
   }
-}
-function spawnRaider() {
-  const tgt = pickRaidTarget(player.group.position);
-  const e = createEnemy('fighter', raidSpawnPos(tgt));
-  e.raid = tgt; e.raidMode = 'inbound';
-  if (tgt) { dirToQuat(t1.copy(tgt.group.position).sub(e.group.position).normalize(), e.logicQuat); e.group.quaternion.copy(e.logicQuat); }
-  if (!missionNotes._raidCall) { missionNotes._raidCall = true; radioKey('ovl', tgt && tgt.kind === 'outpost' ? 'comms.gen.raidersOutpost' : 'comms.gen.raidersConvoy'); }
-  return e;
-}
-function spawnRaidBomber() {
-  const tgt = pickRaidTarget(player.group.position);
-  const pos = raidSpawnPos(tgt); pos.y = clamp(pos.y + 300, 900, 4200);
-  const e = createEnemy('bomber', pos);
-  e.speed = 165; e.turnRate = 0.5; e.spawnPos = pos.clone();
-  e.raid = tgt; e.raidBomber = true;
-  e.escapeDir = new THREE.Vector3().copy(tgt ? tgt.group.position : player.group.position).sub(pos); e.escapeDir.y = 0; e.escapeDir.normalize();
-  dirToQuat(e.escapeDir, e.logicQuat); e.group.quaternion.copy(e.logicQuat);
-  e.marker.material.color.setHex(0xffb060);
-  showBanner(t('banner.bomberRun'));
-  radioKey('ovl', 'comms.gen.bomberRun');
-  return e;
 }
 
 function spawnMissionProps(verb, m, wave) {
@@ -524,7 +489,7 @@ function penetrateSpotted(m) {
   m.params.spotted = true; m.params.spot = 1;
   run.spotted = (run.spotted || 0) + 1;
   showBanner(t('banner.spotted')); radioKey('ovl', 'comms.gen.spotted'); audio.warn();
-  for (let k = 0; k < 2; k++) pendingSpawns.push(spawnFighter);
+  queueEnemy('fighter', 2);
 }
 
 // BARRAGE: every `every` s a warning shell is marked where the player WILL be in `delay` s (lead on the
@@ -650,22 +615,18 @@ function spawnStealthExtraction(m, wave) {
   for (let i = 0; i < nGround; i++) {
     const ringR = rand(720, 980);
     placeRing((i + 1) / (nGround + 1), (i % 2 ? 1 : -1), ringR, rand(140, 380), (cx, cz, rr) => {
-      const e = spawnGroundAt(i === 0 ? 'radar' : 'sam', cx, cz);
-      e.stealthThreat = true; e.detectR = rr; e.aggressive = false;
-      run.spawned = Math.max(0, (run.spawned || 0) - 1);
-      if (e.marker) e.marker.material.color.setHex(0xffa23a);
+      const e = groundAt(i === 0 ? 'radar' : 'sam', cx, cz);
+      e.stealthThreat = true; e.detectR = rr;
+      e.marker.material.color.setHex(0xffa23a);
+      run.spawned--;   // slipping past it is no missed kill
     });
   }
   for (let i = 0; i < 2; i++) {
     const ringR = rand(650, 850);
     const side = (i % 2 ? 1 : -1);
     placeRing((i + 0.5) / 2, side, ringR, rand(220, 500), (cx, cz, rr) => {
-      const alt = clamp(p.y + rand(-150, 250), 600, 2000);
-      const e = createEnemy('fighter', new THREE.Vector3(cx, alt, cz));
-      e.patrol = true; e.stealthThreat = true; e.detectR = rr; e.aggressive = false;
-      run.spawned = Math.max(0, (run.spawned || 0) - 1);
-      e.orbitSign = side; e.patrolAlt = alt; e.patrolSpeed = rand(260, 340);
-      if (e.marker) e.marker.material.color.setHex(0xffa23a);
+      createEnemy('patrol', new THREE.Vector3(cx, clamp(p.y + rand(-150, 250), 600, 2000), cz), { side, radius: rr });
+      run.spawned--;
     });
   }
 }
@@ -695,8 +656,8 @@ export function blowStealthCover() {
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
     if (!e.stealthThreat) continue;
-    e.patrol = false; e.aggressive = true; e.investigating = false; e.coneLOS = 0;
-    if (e.marker) e.marker.material.color.setHex(0xff4444);
+    e.aggressive = true; e.investigating = false; e.coneLOS = 0;
+    e.marker.material.color.setHex(0xff4444);
   }
   showBanner(t('mission.stealth.goLoud'));
   radioKey('ovl', 'comms.gen.goLoud');
@@ -706,11 +667,10 @@ export function blowStealthCover() {
 // A player kill during a stealth op blows cover AND spawns reinforcements — going loud escalates. The TOTAL
 // extra spawns are CAPPED (STEALTH_SPAWN_CAP, ADR-0006) so the hot escape stays hard but survivable; once the
 // cap is hit, kills still aggro but stop adding pressure. Called from combat.js killEnemy.
-/** @param {Enemy} e */
-export function onStealthKill(e) {
+export function onStealthKill() {
   if (!mission || mission.type !== 'stealth') return;
   blowStealthCover();
-  for (let k = 0; k < 2 && stealthExtraSpawns < STEALTH_SPAWN_CAP; k++) { pendingSpawns.push(spawnFighter); stealthExtraSpawns++; }
+  for (let k = 0; k < 2 && stealthExtraSpawns < STEALTH_SPAWN_CAP; k++) { queueEnemy('fighter'); stealthExtraSpawns++; }
 }
 
 function tickPhaseEvents() {
@@ -729,7 +689,7 @@ function tickPhaseEvents() {
     if (ev.banner) showBanner(t(ev.banner));
     if (ev.support === false) { sortie.noSupport = true; showBanner(t('banner.supportLost')); audio.warn(); }
     else if (ev.support === true) sortie.noSupport = false;
-    if (ev.turncoats) { for (let k = 0; k < ev.turncoats; k++) pendingSpawns.push(spawnTurncoat); if (mission && mission.type === 'sweep') mission.target += ev.turncoats; }
+    if (ev.turncoats) { queueEnemy('turncoat', ev.turncoats); if (mission && mission.type === 'sweep') mission.target += ev.turncoats; }
     sayLines(ev.say);
   }
 }
@@ -766,7 +726,7 @@ export function updateMission(dt) {
     // the site resolves when its CORE (radar/SAM/AAA) is flattened — evaluated every frame, so a fleeing
     // supply truck escaping (or a stray stealth SAM left over from an earlier phase) can never stall it.
     let core = 0;
-    for (let i = 0; i < enemies.length; i++) { const e = enemies[i]; if (e.alive && e.strikeSite && e.gkind !== 'truck') core++; }
+    for (let i = 0; i < enemies.length; i++) { const e = enemies[i]; if (e.alive && e.strikeSite && e.kind.holdsWave) core++; }
     mission.params.coreLeft = core;
     if (mission.params._armed && core === 0 && mission.params.siteUp) siteFlattened();
     if (core > 0) mission.params._armed = true;
@@ -860,11 +820,7 @@ function onMissionResolved(won, reason) {
 }
 
 function clearMissionLeftovers() {
-  for (let i = 0; i < enemies.length; i++) {
-    const e = enemies[i];
-    if (!e.alive) continue;
-    e.alive = false; despawnEnemy(e); clearLocks(e);
-  }
+  for (const e of enemies) if (e.alive) removeEnemy(e);
   pendingSpawns.length = 0;
   clearAllies();
 }

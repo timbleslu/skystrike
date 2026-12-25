@@ -5,7 +5,7 @@ import * as THREE from '../vendor/three.module.min.js';
 import { SHAPES } from '../js/airframes.js';
 import { cycleLock, recycleBullet, spawnBullet, updateLockOn } from '../js/combat.js';
 import { ASSET, buildAssets } from '../js/engine.js';
-import { nearestMissileSq } from '../js/entities.js';
+import { nearestMissileSq } from '../js/enemies/common.js';
 import { animEngines, buildJet, hullBatching } from '../js/models.js';
 import { settings } from '../js/prefs.js';
 import { bullets, enemies, missiles, setPlayer } from '../js/state.js';

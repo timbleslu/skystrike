@@ -347,8 +347,8 @@ export function renderFrame() {
 const GFX_CULL_FAR = 9000, GFX_CULL_JET = 6500;   // low-tier draw distances, well past radar reach
 // Draw-distance cull of distant enemy meshes. VISUAL-ONLY: toggles e.group.visible, NEVER
 // despawns (markers/locks/AI keep running on hidden foes). High tier forces everything visible (so toggling
-// quality high mid-run instantly restores draw). Inactive (non-boss, non-rival) jets hide sooner as a cheap
-// far-LOD; bosses/rivals stay drawn (they anchor the fight and are rarely beyond cull range).
+// quality high mid-run instantly restores draw). Jets hide sooner than ground units as a cheap far-LOD; bosses
+// and the rival (kind.major) stay drawn: they anchor the fight and are rarely beyond cull range.
 export function cullDistantEnemies() {
   if (!player || !player.group) return;
   const high = gfxTier !== 'low';
@@ -357,9 +357,8 @@ export function cullDistantEnemies() {
     const e = enemies[i];
     if (!e.alive || !e.group) continue;
     if (high) { if (!e.group.visible) e.group.visible = true; continue; }
-    if (e.type === 'boss' || e.campaignBoss || e.rival) { if (!e.group.visible) e.group.visible = true; continue; }
-    const inactiveJet = e.type !== 'ground';
-    const r = inactiveJet ? GFX_CULL_JET : GFX_CULL_FAR;
+    if (e.kind.major) { if (!e.group.visible) e.group.visible = true; continue; }
+    const r = e.kind.ground ? GFX_CULL_FAR : GFX_CULL_JET;
     const vis = e.group.position.distanceToSquared(px) <= r * r;
     if (e.group.visible !== vis) e.group.visible = vis;
   }
@@ -1150,8 +1149,7 @@ export function fireTex() {
   return FIRETEX;
 }
 
-export function makeMarker(type) {
-  const color = type === 'boss' ? 0xff39c8 : type === 'ground' ? 0xffa033 : 0xff4040;
+export function makeMarker(color) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, blending: THREE.AdditiveBlending, depthTest: true, depthWrite: false, transparent: true, opacity: 0.85 }));
   sp.scale.setScalar(60); return sp;
 }

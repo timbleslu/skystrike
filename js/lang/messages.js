@@ -356,7 +356,6 @@ I18N.KO = {
   message("hud.sec", "s", "秒", "s");
   message("hud.rtb", "RTB", "返航", "RTB");
   message("hud.exp", "EXP", "剩余", "EXP");
-  message("hud.ace", "ACE", "王牌", "ACE");
   message("hud.lv", "Lv", "等级", "Lv");
   message("hud.killRow", "Lv{lv} · W{wv}", "等级{lv} · 第{wv}波", "Lv{lv} · W{wv}");
   message("hud.hint", "W/S PITCH · Q/E ROLL · A/D YAW · SHIFT/CTRL THRUST · CTRL+S HIGH-G · SPACE GUN · G MISSILE · X FLARE · F LOCK · R SPECIAL · B SPECIAL-2 · T/Y FLIGHT CMD · C CAM · V LOOK-BACK · RMB TRACK", "W/S 俯仰 · Q/E 滚转 · A/D 偏航 · SHIFT/CTRL 油门 · CTRL+S 高过载 · SPACE 机炮 · G 导弹 · X 干扰弹 · F 锁定 · R 技能 · B 副技能 · T/Y 编队指令 · C 镜头 · V 后视 · 右键 跟踪", "W/S 피치 · Q/E 롤 · A/D 요 · SHIFT/CTRL 추력 · CTRL+S 고G · SPACE 기총 · G 미사일 · X 플레어 · F 잠금 · R 특수 · B 특수-2 · T/Y 편대 명령 · C 카메라 · V 후방 · RMB 추적");

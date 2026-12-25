@@ -16,8 +16,9 @@ import {
   radarCanvas, radarCtx, releaseParticle, removePlatform, scene, timeOfDay, W
 } from './engine.js';
 import { clearRibbons } from './trails.js';
-import { clearLocks, createPlayer } from './entities.js';
-import { rival } from './rival.js';
+import { createPlayer } from './player.js';
+import { clearLocks } from './enemies/common.js';
+import { rival } from './enemies/rival.js';
 import {
   applyMetaPerks, bankSP, bestStars, checkAchievements, evalStarsFor, gradeRun, jetCost, jetUnlocked, meta, recordWeeklyBest, runKills, saveMeta, spAward,
   spBalance, stampVeterancy, starCondMet, STARTER_JETS, weeklyBest

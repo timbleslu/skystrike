@@ -22,8 +22,10 @@ await page.evaluate(() => { startGame(settings.selectedJet); game.waveTimer = 99
 await playing('patrol');
 await page.waitForFunction(() => { stepFrames(); return MUSIC_FLIGHT.every(name => soundtrack.buffers[name]); });
 const flight = await page.evaluate(() => {
-  const near = createEnemy('fighter', player.group.position.clone().add(new THREE.Vector3(0, 0, -2000)));
+  const meet = kind => createEnemy(kind, player.group.position.clone().add(new THREE.Vector3(0, 0, -2000)));
   const hear = () => trackForFlight(), heard = {};
+  for (const kind of ['boss', 'campaignBoss', 'rival']) { const e = meet(kind); heard[kind] = hear(); removeEnemy(e); }
+  const near = meet('fighter');
   heard.fight = hear();
   const before = mission;
   setMission({ type: 'stealth', params: {} });
@@ -31,9 +33,7 @@ const flight = await page.evaluate(() => {
   heard.sneaking = hear();
   game.stealthBlown = true; heard.discovered = hear();
   game.stealthBlown = false; setMission(before);
-  near.finalCap = true; heard.boss = hear(); near.finalCap = false;
-  near.rival = true; heard.rival = hear(); near.rival = false;
-  despawnEnemy(near); enemies.length = 0;
+  removeEnemy(near); enemies.length = 0;
   run.time += 5; heard.justAfter = hear();
   run.time += 5; heard.calm = hear();
   return heard;
@@ -90,7 +90,7 @@ report('music', [
   ['patrol plays without contact, combat near a hostile: ' + [flight.calm, flight.fight], flight.calm === 'patrol' && flight.fight === 'combat'],
   ['combat music outlasts the fight by a few seconds', flight.justAfter === 'combat'],
   ['a stealth mission stays quiet until the cover is blown', flight.sneaking === 'patrol' && flight.discovered === 'combat'],
-  ['bosses and the rival get the boss track', flight.boss === 'boss' && flight.rival === 'boss'],
+  ['bosses and the rival get the boss track', [flight.boss, flight.campaignBoss, flight.rival].every(name => name === 'boss')],
   ['loop files have the length music.js expects', timing.lengths.length === 3 && Math.max(...timing.lengths) < 0.001],
   ['a change waits for the bar line: ' + timing.beforeEntry.toFixed(4), timing.beforeEntry < 0.002],
   ['the new loop starts on that bar line: ' + timing.afterEntry.toFixed(4), timing.afterEntry < 0.002],

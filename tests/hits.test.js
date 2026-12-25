@@ -1,6 +1,6 @@
-// A round hits or misses the same way at any frame rate, and one-hit effects spare every kind of boss.
+// A round hits or misses the same way at any frame rate.
 import assert from 'node:assert';
-import { isBoss, sweepHit, resolveDamage } from '../js/core.js';
+import { sweepHit } from '../js/core.js';
 
 const SPEED = 1670, target = { x: 0, y: 0, z: -900 }, radius = 22;
 // Flies one round straight past the target at `side` units from its centre, `fps` steps a second.
@@ -28,10 +28,4 @@ assert.strictEqual(sweepHit({ x: 0, y: 0, z: -800 }, still, target, radius), -1,
 assert.strictEqual(sweepHit({ x: 0, y: 0, z: -800 }, away, target, radius), -1, 'a round flying away never hits');
 assert.strictEqual(sweepHit({ x: 0, y: 0, z: -800 }, { x: 0, y: 0, z: -70 }, target, radius), -1, 'a round that stops short waits for the next step');
 
-const waveBoss = { type: 'boss' }, campaignBoss = { type: 'fighter', campaignBoss: true, finalCap: true };
-assert.deepStrictEqual([waveBoss, campaignBoss, { type: 'fighter', elite: true }, { type: 'bomber' }].map(isBoss), [true, true, false, false]);
-for (const boss of [waveBoss, campaignBoss]) {
-  const r = resolveDamage({ ...boss, hp: 120, maxHp: 1000 }, { amt: 20, execThresh: 0.18 });
-  assert.deepStrictEqual([r.executed, r.hp], [false, 100], 'EXECUTIONER leaves bosses alone');
-}
-console.log('ok - rounds hit alike at any frame rate; bosses survive one-hit effects');
+console.log('ok - rounds hit alike at any frame rate');

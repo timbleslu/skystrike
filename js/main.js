@@ -7,7 +7,7 @@ import {
   camera, clock, cullDistantEnemies, drawWeatherOverlay, h2d, platform, renderFrame, seaMat, updateClouds, updatePlayerShadow, updateSunRig, updateWeather
 } from './engine.js';
 import { updateRibbons } from './trails.js';
-import { tickEnemyStatus, updateEnemy } from './entities.js';
+import { updateEnemies } from './enemies/index.js';
 import { updateMission } from './missions.js';
 import { maybeSpawnCrate, updateBullets, updateDecoys, updateFlares, updateLoot, updateMissiles, updateParticles, updatePlayer } from './combat.js';
 import { handleBossRush, handleWaves } from './waves.js';
@@ -31,11 +31,7 @@ export function stepFlight(dt) {
   updateWeather(worldDt);
   if (!game.campaignEnd?.frozen) updatePlayer(dt);
   tickTutorial();
-  for (const enemy of enemies) {
-    if (!enemy.alive) continue;
-    tickEnemyStatus(enemy, worldDt);
-    if (enemy.alive) updateEnemy(enemy, worldDt);
-  }
+  updateEnemies(worldDt);
   cullDistantEnemies();
   updateWingmen(worldDt);
   updateBullets(dt, speed);

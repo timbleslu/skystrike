@@ -8,7 +8,7 @@ const uses = (pattern, among = Object.keys(source)) => among.filter(file => patt
 assert.deepEqual(uses(/localStorage/), ['storage.js'], 'only storage.js may touch localStorage; use store.get and store.set');
 
 // The real clock keeps running while the game is paused. In-flight rules read run.time.
-const RULES = ['core.js', 'combat.js', 'entities.js', 'missions.js', 'range.js', 'rival.js', 'waves.js', 'wingmen.js'];
+const RULES = ['core.js', 'combat.js', 'missions.js', 'player.js', 'range.js', 'waves.js', 'wingmen.js', ...Object.keys(source).filter(file => file.startsWith('enemies/'))];
 assert.deepEqual(uses(/performance\.now|Date\.now|new Date/, RULES), [], 'read run.time, not the real clock');
 
 assert.deepEqual(uses(/showBanner\(\s*['"`]/), [], 'banner text comes from t() or tf(), in all three languages');

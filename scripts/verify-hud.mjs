@@ -11,13 +11,8 @@ const r = await page.evaluate(() => {
   setMission(null);
   player.combo = 0; player.scoreMul = 1; player.killStreak = 0; player.streak = undefined;
   const kill = () => {
-    const group = new THREE.Group();
-    group.position.set(0, 220, -320);
-    scene.add(group);
-    const e = { type: 'fighter', alive: true, group, hp: 1, maxHp: 1, playerDmg: 0, _lastPlayerWp: 'gun' };
-    enemies.push(e);
     const before = player.score;
-    killEnemy(e, true);
+    killEnemy(createEnemy('fighter', new THREE.Vector3(0, 220, -320)), true);
     return player.score - before;
   };
   const points = [kill(), kill(), kill()], streak = { ...player.streak };

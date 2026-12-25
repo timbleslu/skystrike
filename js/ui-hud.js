@@ -372,8 +372,7 @@ export function updateDom(dt, hudView) {
   tog(el.wHighG, player.highG);
   tog(el.wPull, player.gpws);
   tog(el.wMissile, player.incoming);
-  let drone = false; for (let i = 0; i < enemies.length; i++) if (enemies[i].alive && enemies[i].type === 'drone') { drone = true; break; }
-  tog(el.wDrone, drone && !rangeRun);
+  tog(el.wDrone, enemies.some(e => e.alive && e.kind.id === 'drone'));
   const lockedNow = !!(player.lockedTarget && player.lockedTarget.alive && player.lockProgress >= 1);
   const acquiringNow = !lockedNow && player.lockTarget && player.lockTarget.alive && player.lockProgress > 0.02;
   tog(el.wLock, lockedNow || acquiringNow);
@@ -381,11 +380,10 @@ export function updateDom(dt, hudView) {
   else if (acquiringNow) { putText(el.wLock, t('hud.acquiring') + ' ' + Math.round(player.lockProgress * 100) + '%'); putStyle(el.wLock, 'color', '#ffe14d'); }
   el.hpbar.classList.toggle('low', lowHull());
 
-  let boss = null;
-  for (let i = 0; i < enemies.length; i++) { if (enemies[i].alive && (enemies[i].type === 'boss' || enemies[i].campaignBoss)) { boss = enemies[i]; break; } }
+  const boss = enemies.find(e => e.alive && e.kind.boss);
   if (boss) {
     el.bossbar.classList.add('show'); putStyle(el.bossfill, 'width', clamp(boss.hp / boss.maxHp * 100, 0, 100).toFixed(1) + '%');
-    const bl = el.bossLabel; if (bl) putText(bl, '◆ ' + (boss.campaignBoss ? boss.callsign + ' · ' + t('hud.phase') + ' ' + (boss.phase || 1) + '/3' : t('hud.boss')));
+    if (el.bossLabel) putText(el.bossLabel, boss.kind.label(boss));
   }
   else el.bossbar.classList.remove('show');
 

@@ -40,7 +40,6 @@ declare global {
   /* ---------------- aircraft ---------------- */
   type Jet = (typeof import('./roster.js').JETS)[number];
   type JetStats = ReturnType<typeof import('./roster.js').jetStats>;
-  type EnemyType = 'fighter' | 'bomber' | 'drone' | 'ground' | 'boss';
   interface SpecialSlot { id: string | null; cd: number; max: number }
 
   interface Player {
@@ -127,8 +126,84 @@ declare global {
     _brQuat0?: Quaternion; _brEnding?: boolean; _brSettle?: boolean;
   }
 
+  /** The name of an enemy: a key of KINDS in enemies/index.js. */
+  type KindId = import('./enemies/index.js').KindId;
+  /** A number, or a [low, high] pair to draw one from. */
+  type Draw = number | [number, number];
+
+  /** How a jet dogfights; dogfightNumbers in enemies/fighter.js has the usual numbers. */
+  interface Dogfight {
+    range: number; near: number;
+    cruise: number; gunRunSpeed: number;
+    gunRange: number; rounds: number; fireEvery: Draw; gunRunFireEvery: Draw;
+    missileRange: number; missileEvery: Draw; missileCap: number;
+    salvo(e: Enemy): number;     // missiles per launch
+  }
+
+  /** Everything that is the same for all enemies of one kind. Its file in enemies/ returns it. */
+  interface EnemyKind {
+    id: KindId;
+    // looks: a model of its own, or jet airframes to pick from
+    model?: 'boss' | 'bomber' | 'drone' | 'sam' | 'aaa' | 'radar' | 'truck';
+    shapes?(): string[];         // keys of SHAPES
+    hero?: boolean;              // flies the detailed jet model
+    paint: { body?: number; emissive: number; intensity: number; glow?: number; flame?: number };
+    marker?: number;             // colour of its light in the sky; none without it
+    markerScale?: number;
+    trail?: { color: number; opacity: number; every: number };
+
+    // starting numbers
+    hp(wave: number): number;
+    speed: Draw; turnRate: Draw; // units and radians per second
+    fireCd: Draw; missileCd: Draw; gunRunCd: Draw;             // seconds until the first shot, missile and gun run
+    bulletAmmo: number; missileAmmo: number; flareAmmo: number;
+    flares: Draw;                // flares it can spend on dodging, separate from flareAmmo
+    roundDmg: number;
+    dogfight?: Dogfight;
+
+    // being hit
+    gunRadius: number; missileRadius: number;
+    missileKills?: boolean;      // one missile is enough
+    boss?: boolean;              // has phases and a health bar; one-hit effects spare it
+    elite?: boolean;             // flares early and sprints when nearly down
+    ground?: boolean;
+    major?: boolean;             // boss music, never hidden by draw distance
+    bigBlast?: boolean;
+
+    // reward and progress
+    points: number; rp: number;
+    loot: number;                // chance of a drop, 1 = always
+    counts: ('kills' | 'ground' | 'boss')[];                   // run counters a kill adds to
+    holdsWave: boolean | 'strike';                             // must it die before the wave is clear? 'strike' = only on strike waves
+    wingWeight: number;          // wingmen take the lowest distance² × this
+    wingPriority?: boolean;      // wingmen send extra missiles
+
+    // HUD
+    color: string;               // a colour role of HUD (theme.js), or 'r,g,b'
+    blip: number;                // size on the radar
+    bracket?: 'diamond' | 'arcs';
+    hudSize?: number;
+    label?(e: Enemy): string | null;
+    quietLabel?: boolean;        // small text
+    raiding?(e: Enemy): boolean; // attacking a friendly unit right now
+    cone?: number;               // half angle of the search cone the HUD draws
+
+    // behaviour
+    spawn?(opts?: any): Enemy | void;                          // arrives in its own way: place, heading, announcement
+    setup?(e: Enemy, opts: any): void;                         // finishes a new one; must work at any place and without opts
+    update(e: Enemy, dt: number): unknown;
+    steer?(e: Enemy, dt: number, desired: Vector3, toP: Vector3, dist: number, locked: boolean): void;   // bends the dogfight's heading
+    damaged?(e: Enemy): void;    // after a hit it survived
+    killed?(e: Enemy): void;     // what a kill does beyond score and loot
+    scoreKill?(e: Enemy): void;  // replaces the usual reward
+  }
+  /** What a kind's file returns. It may leave out what USUAL in enemies/index.js covers. */
+  type KindSpec = Omit<EnemyKind, 'id' | UsualField> & Partial<Pick<EnemyKind, UsualField>>;
+  type UsualField = 'paint' | 'speed' | 'turnRate' | 'fireCd' | 'missileCd' | 'gunRunCd' | 'bulletAmmo' | 'missileAmmo' | 'flareAmmo' | 'flares'
+    | 'roundDmg' | 'missileRadius' | 'counts' | 'holdsWave' | 'wingWeight' | 'blip';
+
   interface Enemy {
-    type: EnemyType;
+    kind: EnemyKind;
     group: Group;
     alive: boolean;
     state: string;
@@ -141,14 +216,13 @@ declare global {
     marker: Sprite | null;
     callsign: string | null;
     shapeKey: string | null;     // fighter airframe, a key of SHAPES
-    gkind: 'sam' | 'aaa' | 'radar' | 'truck' | null;
     archetype: string;
     aggressive: boolean; aimingPlayer: boolean; isInCloud: boolean;
     orbitSign: number;
 
     fireCd: number; missileCd: number; flareCd: number;
-    bulletAmmo?: number; missileAmmo?: number; flareAmmo?: number;
-    flares?: number;             // evasive flares, separate from flareAmmo
+    bulletAmmo: number; missileAmmo: number; flareAmmo: number;
+    flares: number;              // evasive flares, separate from flareAmmo
     gunRun: number; gunRunCd: number;
     jinkCd: number;              // until the next juke off a lock
     _jinkT?: number;             // seconds left of a hard sideways break
@@ -162,14 +236,10 @@ declare global {
     stun?: number; stunSparkT?: number;
     burnT?: number; burnDps?: number; burnTickT?: number;
 
-    elite?: boolean;             // an ace
-    rival?: boolean;             // the named rival, who can flee and return
-    fleeing?: boolean;
+    fleeing?: boolean;           // the rival, breaking off to return in a later run
     rivalSpCd?: number; _volley?: number; _volleyT?: number; _ghostT?: number;
 
-    // bosses: the bomber-sized 'boss', or a campaign ace with campaignBoss set
-    campaignBoss?: boolean;
-    finalCap?: boolean;
+    // bosses
     phase?: number;
     phaseState?: any;
     _phaseCfg?: any[] | null;    // authored phases from the campaign level
@@ -182,18 +252,17 @@ declare global {
 
     // campaign and mission roles
     _missionTarget?: boolean; strikeSite?: boolean;
-    squadKey?: string; turncoat?: boolean; courier?: boolean; hostileAce?: boolean;
     aceName?: string;            // aircraft name shown for a named ace
     headhunter?: boolean; flareWall?: boolean;
     spawnPos?: Vector3; escapeDir?: Vector3;     // a bomber or courier runs from spawnPos along escapeDir
     raid?: Ally | null; raidMode?: string | null; raidExtendT?: number; raidFireCd?: number;
-    raidBomber?: boolean; raidDist?: number; bombed?: boolean;
-    convoy?: boolean; convoySpeed?: number; truckDir?: Vector3;
+    raidDist?: number; bombed?: boolean;
+    truckDir?: Vector3;
     wob?: number; droneLife?: number;
-    patrol?: boolean; stealthThreat?: boolean; detectR?: number; patrolSpeed?: number; patrolAlt?: number;
+    stealthThreat?: boolean; detectR?: number; patrolSpeed?: number; patrolAlt?: number;
     coneLOS?: number; suspicion?: number; lastSeen?: { x: number; y: number; z: number };
     investigating?: boolean; investigateT?: number;
-    track?: any;                 // training range target
+    path?: { base: Vector3; lane: number; right: Vector3; forward: Vector3 };   // training range target
   }
 
   /** A wingman, or a CCA drone (cca) that leaves after a while (temp). */

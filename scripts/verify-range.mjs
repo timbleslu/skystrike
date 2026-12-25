@@ -53,7 +53,7 @@ try {
     g('goHangar').click();
     g('launch').click(); g('modeEndless').click(); g('endlessStart').click();
     stepFrames(240);
-    return [best, rangeRun, game.state, game.wave, enemies.some(e => e.track), g('lblRd').textContent === t('hud.rd')];
+    return [best, rangeRun, game.state, game.wave, enemies.some(e => e.kind.id === 'rangeTarget'), g('lblRd').textContent === t('hud.rd')];
   }), ['400', null, 'playing', 1, false, true]);
   await page.evaluate(() => { abortMission(); g('launch').click(); });
   await page.locator('#modeBack').click({ trial: true });   // waits until the screen stops moving
