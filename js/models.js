@@ -578,47 +578,50 @@ function unitGLB(name, pitch) {
   const b = g.getObjectByName('barrels'); if (b && pitch) b.rotation.x += pitch;
   return g;
 }
+// The procedural units stay available while their GLBs load. A shared material
+// (e.g. the hull and bow) can be supplied in place of a flat material description.
+function unitPart(group, geometry, surface, x, y, z) {
+  const material = surface.isMaterial ? surface : new THREE.MeshStandardMaterial({ flatShading: true, ...surface });
+  const part = new THREE.Mesh(geometry, material);
+  part.position.set(x, y, z);
+  part.castShadow = true;
+  group.add(part);
+  return part;
+}
 function buildGround() {
-  const u = unitGLB('sam_launcher'); if (u) return u;
+  const model = unitGLB('sam_launcher');
+  if (model) return model;
   const g = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(7, 10, 6, 8), new THREE.MeshStandardMaterial({ color: 0x4a4030, flatShading: true, roughness: 1 }));
-  base.position.y = 3; g.add(base);
-  const turret = new THREE.Mesh(new THREE.BoxGeometry(6, 4, 6), new THREE.MeshStandardMaterial({ color: 0x7a5e2c, flatShading: true })); turret.position.y = 7; g.add(turret);
-  const rail = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.6, 11), new THREE.MeshStandardMaterial({ color: 0xff9a36, emissive: 0x331400, flatShading: true })); rail.position.set(0, 8, -3); g.add(rail);
-  g.userData.turret = turret;
-  markShadowCasters(g);
+  unitPart(g, new THREE.CylinderGeometry(7, 10, 6, 8), { color: 0x4a4030 }, 0, 3, 0);
+  g.userData.turret = unitPart(g, new THREE.BoxGeometry(6, 4, 6), { color: 0x7a5e2c }, 0, 7, 0);
+  unitPart(g, new THREE.BoxGeometry(1.6, 1.6, 11), { color: 0xff9a36, emissive: 0x331400 }, 0, 8, -3);
   return g;
 }
 function buildAAA() {
-  const u = unitGLB('aaa_gun', 0.5); if (u) return u;
+  const model = unitGLB('aaa_gun', 0.5);
+  if (model) return model;
   const g = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(8, 11, 5, 8), new THREE.MeshStandardMaterial({ color: 0x3c4434, flatShading: true, roughness: 1 }));
-  base.position.y = 2.5; g.add(base);
-  const barrels = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.2, 13), new THREE.MeshStandardMaterial({ color: 0x55603f, emissive: 0x1a2008, flatShading: true }));
-  barrels.position.set(0, 7, -2); barrels.rotation.x = -0.5; g.add(barrels);
-  g.userData.turret = barrels;
-  markShadowCasters(g);
+  unitPart(g, new THREE.CylinderGeometry(8, 11, 5, 8), { color: 0x3c4434 }, 0, 2.5, 0);
+  g.userData.turret = unitPart(g, new THREE.BoxGeometry(2.2, 2.2, 13), { color: 0x55603f, emissive: 0x1a2008 }, 0, 7, -2);
+  g.userData.turret.rotation.x = -0.5;
   return g;
 }
 function buildRadar() {
-  const u = unitGLB('radar_site'); if (u) return u;
+  const model = unitGLB('radar_site');
+  if (model) return model;
   const g = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.BoxGeometry(10, 8, 10), new THREE.MeshStandardMaterial({ color: 0x4a5258, flatShading: true, roughness: 1 }));
-  base.position.y = 4; g.add(base);
-  const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 7, 3, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0x8a98a0, emissive: 0x0a2a30, flatShading: true, side: THREE.DoubleSide }));
-  dish.position.y = 11; dish.rotation.z = Math.PI / 3; g.add(dish);
-  g.userData.dish = dish;
-  markShadowCasters(g);
+  unitPart(g, new THREE.BoxGeometry(10, 8, 10), { color: 0x4a5258 }, 0, 4, 0);
+  const surface = { color: 0x8a98a0, emissive: 0x0a2a30, side: THREE.DoubleSide };
+  g.userData.dish = unitPart(g, new THREE.CylinderGeometry(0.5, 7, 3, 12, 1, true), surface, 0, 11, 0);
+  g.userData.dish.rotation.z = Math.PI / 3;
   return g;
 }
 function buildTruck() {
-  const u = unitGLB('truck'); if (u) return u;
+  const model = unitGLB('truck');
+  if (model) return model;
   const g = new THREE.Group();
-  const bed = new THREE.Mesh(new THREE.BoxGeometry(5, 3.5, 11), new THREE.MeshStandardMaterial({ color: 0x5a4a30, flatShading: true, roughness: 1 }));
-  bed.position.y = 2.6; g.add(bed);
-  const cab = new THREE.Mesh(new THREE.BoxGeometry(5, 3, 3.5), new THREE.MeshStandardMaterial({ color: 0x6a5a3a, flatShading: true }));
-  cab.position.set(0, 4.6, -4.6); g.add(cab);
-  markShadowCasters(g);
+  unitPart(g, new THREE.BoxGeometry(5, 3.5, 11), { color: 0x5a4a30 }, 0, 2.6, 0);
+  unitPart(g, new THREE.BoxGeometry(5, 3, 3.5), { color: 0x6a5a3a }, 0, 4.6, -4.6);
   return g;
 }
 
@@ -652,15 +655,15 @@ function buildShip() {
   const u = unitModel('ship_frigate', 1.2);
   if (u) { allyBeacon(u, 22, 0, 52, 4, 0.9); return u; }
   const g = new THREE.Group();
-  const hullM = new THREE.MeshStandardMaterial({ color: 0x5d6770, flatShading: true, roughness: 0.8 });
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(22, 12, 120), hullM); hull.position.y = 4; g.add(hull);
-  const bow = new THREE.Mesh(new THREE.ConeGeometry(11, 26, 4), hullM); bow.rotation.x = -Math.PI / 2; bow.rotation.y = Math.PI / 4; bow.position.set(0, 4, -72); g.add(bow);
-  const sup = new THREE.Mesh(new THREE.BoxGeometry(16, 16, 34), new THREE.MeshStandardMaterial({ color: 0x7a848c, flatShading: true })); sup.position.set(0, 18, 8); g.add(sup);
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.4, 22, 6), hullM); mast.position.set(0, 36, 4); g.add(mast);
-  const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 6, 2.5, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0x9aa6ae, side: THREE.DoubleSide, flatShading: true }));
-  dish.position.set(0, 48, 4); dish.rotation.z = Math.PI / 3; g.add(dish); g.userData.dish = dish;
+  const hull = unitPart(g, new THREE.BoxGeometry(22, 12, 120), { color: 0x5d6770, roughness: 0.8 }, 0, 4, 0);
+  const bow = unitPart(g, new THREE.ConeGeometry(11, 26, 4), hull.material, 0, 4, -72);
+  bow.rotation.set(-Math.PI / 2, Math.PI / 4, 0);
+  unitPart(g, new THREE.BoxGeometry(16, 16, 34), { color: 0x7a848c }, 0, 18, 8);
+  unitPart(g, new THREE.CylinderGeometry(1, 1.4, 22, 6), hull.material, 0, 36, 4);
+  const surface = { color: 0x9aa6ae, side: THREE.DoubleSide };
+  g.userData.dish = unitPart(g, new THREE.CylinderGeometry(0.5, 6, 2.5, 12, 1, true), surface, 0, 48, 4);
+  g.userData.dish.rotation.z = Math.PI / 3;
   allyBeacon(g, 22, 0, 52, 4, 0.9);
-  markShadowCasters(g);
   return g;
 }
 function buildTransport() {
@@ -684,19 +687,17 @@ function buildOutpost() {
     return u;
   }
   const g = new THREE.Group();
-  const conc = new THREE.MeshStandardMaterial({ color: 0x6b7068, flatShading: true, roughness: 1 });
-  const pad = new THREE.Mesh(new THREE.BoxGeometry(120, 2, 90), conc); pad.position.y = 1; g.add(pad);
+  unitPart(g, new THREE.BoxGeometry(120, 2, 90), { color: 0x6b7068 }, 0, 1, 0);
   const radar = buildRadar(); radar.scale.setScalar(2.2); radar.position.set(-28, 2, -10); g.add(radar);
   g.userData.dish = radar.userData.dish;
   const hangarMat = new THREE.MeshStandardMaterial({ color: 0x55604c, flatShading: true, roughness: 0.9 });
   for (let i = 0; i < 2; i++) {
-    const h = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 34, 10, 1, false, 0, Math.PI), hangarMat);
-    h.rotation.z = Math.PI / 2; h.rotation.y = Math.PI / 2; h.position.set(18 + i * 30, 2, 18); g.add(h);
+    const roof = new THREE.CylinderGeometry(14, 14, 34, 10, 1, false, 0, Math.PI);
+    const h = unitPart(g, roof, hangarMat, 18 + i * 30, 2, 18);
+    h.rotation.set(0, Math.PI / 2, Math.PI / 2);
   }
-  const tank = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 14, 12), new THREE.MeshStandardMaterial({ color: 0x8d8f86, flatShading: true }));
-  tank.position.set(30, 9, -24); g.add(tank);
+  unitPart(g, new THREE.CylinderGeometry(7, 7, 14, 12), { color: 0x8d8f86 }, 30, 9, -24);
   allyBeacon(g, 26, -28, 40, -10, 0.9);
-  markShadowCasters(g);
   return g;
 }
 function buildFriendlyTruck() {
