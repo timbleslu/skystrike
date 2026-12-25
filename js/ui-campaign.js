@@ -57,7 +57,7 @@ function freshSortie(p) {
   p.invuln = 0; p.jammer = 0; p.slow = 0; p.overdrive = 0; p.empBurst = 0; p.stealthField = 0;
   p.lockedTarget = null; p.lockTarget = null; p.lockProgress = 0; p.combo = 0; p.comboTimer = 0;
   p.hp = p.maxHp; if (p.maxShield) p.shield = p.maxShield;
-  p.missiles = p.maxMissiles; p.flares = p.maxFlares; p.bullets = p.maxBullets;
+  refillAmmo(p);
   barrelRollCooldown = 0; barrelRollAnim = 0; barrelRollRequest = false;
   resetAwacs();
   stealthBlown = false;

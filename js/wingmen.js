@@ -1,6 +1,18 @@
 const WING_NAMES = ['VIPER', 'GHOST', 'RAZOR', 'TALON', 'JESTER', 'COBRA', 'MAVERICK'];
 const WING_TEAL = 0x2dffb0;
 function wingShape(temp, explicit) { return explicit || (temp ? 'CCAJET' : 'STD'); }
+function permWingmen() {
+  let count = 0;
+  for (const w of wingmen) if (!w.temp) count++;
+  return count;
+}
+function buffFlight(extra) {
+  for (const w of wingmen) {
+    w.maxHp += extra;
+    if (w.alive) w.hp = w.maxHp;
+    else w.rtb = Math.min(w.rtb, 1.5);
+  }
+}
 function firstAliveWingman() { for (let i = 0; i < wingmen.length; i++) if (wingmen[i].alive) return wingmen[i]; return null; }
 function buildWingman(cca, shape) {
   const body = cca ? 0x2a4c7a : 0x1f7d68, accent = cca ? 0x49b6ff : WING_TEAL, emis = cca ? 0x0a2347 : 0x05322a;

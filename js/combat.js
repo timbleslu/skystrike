@@ -732,9 +732,7 @@ function awacsAction(key) {
     if (tgt) { explode(tgt.group.position, true); killEnemy(tgt, true); }
     empFlash = Math.max(empFlash, 0.45);
   } else if (res.effect === 'resupply') {
-    player.bullets = player.maxBullets;
-    player.flares = player.maxFlares;
-    player.missiles = player.maxMissiles;
+    refillAmmo(player);
   } else if (res.effect === 'jam') {
     player.jammer = Math.max(player.jammer, AWACS_JAM_TIME);   // reuses the SPECTRA jam path in updateMissiles
   }
