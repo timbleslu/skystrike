@@ -56,36 +56,51 @@ function fireGun() {
   run.shots += offs.length;
 }
 
+function gunHitRadius(e) { return e.type === 'boss' ? 72 : e.type === 'ground' ? 17 : e.type === 'drone' ? 16 : 22; }
+const _roundStep = new THREE.Vector3(), _roundHit = new THREE.Vector3();
 function updateBullets(dt, ts) {
   for (let i = bullets.length - 1; i >= 0; i--) {
     const b = bullets[i]; const sdt = b.enemy ? dt * ts : dt;
     if (!b.oriented) { b.oriented = true; dirToQuat(t3.copy(b.vel).normalize(), b.mesh.quaternion); }
-    b.life -= sdt; b.mesh.position.addScaledVector(b.vel, sdt);
-    let dead = b.life <= 0;
-    if (!dead) {
-      if (b.enemy) {
-        if (player.invuln <= 0 && b.mesh.position.distanceToSquared(player.group.position) < 576) { damagePlayer(b.dmg, b.mesh.position); dead = true; }
-        else { for (let k = 0; k < wingmen.length; k++) { const w = wingmen[k]; if (w.alive && b.mesh.position.distanceToSquared(w.group.position) < 900) { damageWingman(w, b.dmg); dead = true; break; } } }
-      } else {
-        for (let k = 0; k < enemies.length; k++) {
-          const e = enemies[k]; if (!e.alive) continue;
-          if (b.passed && b.passed.indexOf(e) >= 0) continue;   // AP round already punched through this one
-          const r = e.type === 'boss' ? 72 : e.type === 'ground' ? 17 : e.type === 'drone' ? 16 : 22;
-          if (b.mesh.position.distanceToSquared(e.group.position) < r * r) {
-            let bDmg = b.dmg;
-            if (!b.ai) { e._lastPlayerWp = 'gun'; if (e.type === 'ground' && player.rktMul) bDmg *= player.rktMul; }
-            damageEnemy(e, bDmg, b.mesh.position, !b.ai, b.byCCA);
-            if (!b.ai) { spawnHitMarker(); run.hits++; if (lastCrit && player.critChain) critBlast(b.mesh.position); }
-            if (!b.ai && player.burnDps && e.alive) { e.burnT = player.burnTime; e.burnDps = player.burnDps; }
-            if (!b.ai && b.pierce > 0) { b.pierce--; (b.passed || (b.passed = [])).push(e); }
-            else dead = true;
-            break;
-          }
-        }
-      }
-    }
+    b.life -= sdt;
+    const step = _roundStep.copy(b.vel).multiplyScalar(sdt);
+    let dead = b.life <= 0 || (b.enemy ? hostileRoundHits(b, step) : friendlyRoundHits(b, step));
+    b.mesh.position.add(step);
     if (!dead && hitsTerrain(b.mesh.position)) dead = true;
     if (dead) { recycleBullet(b); bullets.splice(i, 1); }
+  }
+}
+/** @param {Bullet} b */
+function hostileRoundHits(b, step) {
+  const from = b.mesh.position;
+  if (player.invuln <= 0 && sweepHit(from, step, player.group.position, 24) >= 0) { damagePlayer(b.dmg, from); return true; }
+  const w = wingmen.find(w => w.alive && sweepHit(from, step, w.group.position, 30) >= 0);
+  if (w) damageWingman(w, b.dmg);
+  return !!w;
+}
+// Nearest target first. An AP round carries on to the next one until its pierces run out.
+/** @param {Bullet} b */
+function friendlyRoundHits(b, step) {
+  for (;;) {
+    /** @type {Enemy | null} */
+    let e = null;
+    let at = 2;
+    for (const o of enemies) {
+      if (!o.alive || (b.passed && b.passed.includes(o))) continue;
+      const t = sweepHit(b.mesh.position, step, o.group.position, gunHitRadius(o));
+      if (t >= 0 && t < at) { at = t; e = o; }
+    }
+    if (!e) return false;
+    const pos = _roundHit.copy(b.mesh.position).addScaledVector(step, at);
+    let dmg = b.dmg;
+    if (!b.ai) { e._lastPlayerWp = 'gun'; if (e.type === 'ground' && player.rktMul) dmg *= player.rktMul; }
+    damageEnemy(e, dmg, pos, !b.ai, b.byCCA);
+    if (b.ai) return true;
+    spawnHitMarker(); run.hits++;
+    if (lastCrit && player.critChain) critBlast(pos);
+    if (player.burnDps && e.alive) { e.burnT = player.burnTime; e.burnDps = player.burnDps; }
+    if (!(b.pierce > 0)) return true;
+    b.pierce--; (b.passed || (b.passed = [])).push(e);
   }
 }
 
@@ -131,6 +146,16 @@ function spawnMissile(pos, dir, target, enemy, dmgMul) {
   missiles.push(obj);
   return obj;
 }
+// Each decoy or flare gets one chance to fool a given missile: the first moment it is within reach.
+/** @param {Missile} m */
+function lureFor(m, lures, reachSq, chance, owner = undefined) {
+  for (const lure of lures) {
+    if (lure.owner !== owner || lure.life <= 0 || (m.resisted && m.resisted.includes(lure)) || m.mesh.position.distanceToSquared(lure.mesh.position) >= reachSq) continue;
+    if (Math.random() < chance) return lure;
+    (m.resisted || (m.resisted = [])).push(lure);
+  }
+  return null;
+}
 function updateMissiles(dt, ts) {
   for (let i = missiles.length - 1; i >= 0; i--) {
     const m = missiles[i];
@@ -140,20 +165,17 @@ function updateMissiles(dt, ts) {
     if (m.enemy) {
       const ev = player.mslEvade;
       if (player.jammer > 0) { m.decoyed = true; if (m.maxSpeed > 600) m.maxSpeed = 600; }
-      if (!m.decoyed && !m.holo && decoys.length) {
-        for (let k = 0; k < decoys.length; k++) { const d = decoys[k]; if (d.life > 0 && m.mesh.position.distanceToSquared(d.mesh.position) < 250000 && Math.random() < 0.9) { m.holo = d; m.decoyed = true; break; } }
-      }
+      if (!m.decoyed && !m.holo && (m.holo = lureFor(m, decoys, 250000, 0.9))) m.decoyed = true;
       if (!m.decoyed && !m.decoy) {
-        const pr = clamp(0.82 + ev * 0.4 + (player.flarePro ? 0.12 : 0), 0, 0.99);
-        for (let k = 0; k < flares.length; k++) { const f = flares[k]; if (f.owner !== 'enemy' && m.mesh.position.distanceToSquared(f.mesh.position) < 144400 && Math.random() < pr) { m.decoy = f; m.decoyed = true; break; } }
+        m.decoy = lureFor(m, flares, 144400, clamp(0.82 + ev * 0.4 + (player.flarePro ? 0.12 : 0), 0, 0.99), 'player');
+        if (m.decoy) m.decoyed = true;
       }
       if (m.holo && m.holo.life > 0) tgtPos = m.holo.mesh.position;
       else if (m.decoy && m.decoy.life > 0) tgtPos = m.decoy.mesh.position;
       else if (m.decoyed) tgtPos = null;        // spoofed/jammed: fly ballistic, never reacquire
       else if (!player.stealth) tgtPos = player.group.position;
     } else {
-      // enemy flares spoof player missiles
-      if (!m.decoy) { for (let k = 0; k < flares.length; k++) { const f = flares[k]; if (f.owner === 'enemy' && m.mesh.position.distanceToSquared(f.mesh.position) < 67600 && Math.random() < EVADE.flareSpoofChance) { m.decoy = f; break; } } }
+      if (!m.decoy) m.decoy = lureFor(m, flares, 67600, EVADE.flareSpoofChance, 'enemy');
       if (m.decoy && m.decoy.life > 0) tgtPos = m.decoy.mesh.position;
       else if (m.target && m.target.alive && !m.target.isInCloud) tgtPos = m.target.group.position;
     }
@@ -199,8 +221,8 @@ function updateMissiles(dt, ts) {
         const r = e.type === 'boss' ? 130 : e.type === 'bomber' ? 95 : e.type === 'drone' ? 50 : 60;
         if (m.mesh.position.distanceToSquared(e.group.position) < r * r) {
           if (!m.ai) e._lastPlayerWp = 'missile';
-          if (m.ambush && e.type !== 'boss') { killEnemy(e, !m.ai, m.byCCA); }
-          else if (e.type === 'boss' || e.elite || e.type === 'bomber') { damageEnemy(e, m.dmg * 1.6, m.mesh.position, !m.ai, m.byCCA); }
+          if (m.ambush && !isBoss(e)) { killEnemy(e, !m.ai, m.byCCA); }
+          else if (isBoss(e) || e.elite || e.type === 'bomber') { damageEnemy(e, m.dmg * 1.6, m.mesh.position, !m.ai, m.byCCA); }
           else if (e.type === 'ground') {
             let gDmg = m.dmg * 1.6;
             if (!m.ai && player.agmMul) gDmg *= player.agmMul;
@@ -281,14 +303,13 @@ function spawnDecoys(n) {
   }
 }
 function updateDecoys(dt) {
-  const now = performance.now();
   for (let i = decoys.length - 1; i >= 0; i--) {
     const d = decoys[i]; d.life -= dt;
     d.mesh.position.addScaledVector(d.vel, dt);
     d.vel.multiplyScalar(1 - 0.25 * dt);
     d.bobT += dt; d.mesh.position.y += Math.sin(d.bobT * 3) * 6 * dt;
     d.mesh.rotation.z += d.spin * dt;
-    const op = 0.42 * Math.min(1, d.life / 1.0) * (0.72 + 0.28 * Math.sin(now * 0.02 + i));
+    const op = 0.42 * Math.min(1, d.life / 1.0) * (0.72 + 0.28 * Math.sin(simTime * 20 + i));
     d.mesh.traverse(o => { if (o.isMesh && o.material) o.material.opacity = op; });
     if (d.life <= 0) { despawnObject(d.mesh); decoys.splice(i, 1); }   // frees the per-decoy holo material clones
   }
@@ -338,19 +359,18 @@ function collectLoot(l) {
 }
 
 function updateLoot(dt) {
-  const now = performance.now();
   for (let i = loots.length - 1; i >= 0; i--) {
     const l = loots[i]; l.life -= dt; l.t += dt;
     if (l.kind === 'crate') {
       const u = l.mesh.userData;
-      l.mesh.position.y += Math.sin(now * 0.002 + l.t) * 8 * dt;
+      l.mesh.position.y += Math.sin(simTime * 2 + l.t) * 8 * dt;
       if (u.box) u.box.rotation.y += dt * 0.8;
       if (u.ring) u.ring.rotation.z += dt * 1.6;
-      if (u.beacon) u.beacon.material.opacity = 0.6 + 0.4 * Math.sin(now * 0.006);
-      if (u.edges) u.edges.material.opacity = (l.life < 5 && Math.sin(now * 0.02) < 0) ? 0.25 : 1;
+      if (u.beacon) u.beacon.material.opacity = 0.6 + 0.4 * Math.sin(simTime * 6);
+      if (u.edges) u.edges.material.opacity = (l.life < 5 && Math.sin(simTime * 20) < 0) ? 0.25 : 1;
     } else {
       l.mesh.rotation.y += dt * 2; l.mesh.rotation.x += dt * 1.3;
-      l.mesh.position.y += Math.sin(now * 0.003 + l.t) * 6 * dt;
+      l.mesh.position.y += Math.sin(simTime * 3 + l.t) * 6 * dt;
     }
     // TRACTOR FIELD: draw small pickups toward the player
     if (player.lootMagnet && l.kind === 'drop') {
@@ -533,7 +553,7 @@ function damagePlayer(amt, src) {
 function blastEnemies(pos, r2, dmg, skip, spareBoss) {
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
-    if (e.alive && e !== skip && !(spareBoss && e.type === 'boss') && pos.distanceToSquared(e.group.position) < r2) damageEnemy(e, dmg, e.group.position, true);
+    if (e.alive && e !== skip && !(spareBoss && isBoss(e)) && pos.distanceToSquared(e.group.position) < r2) damageEnemy(e, dmg, e.group.position, true);
   }
 }
 let chaining = false;
@@ -561,7 +581,7 @@ let lastCrit = false;   // set per hit by damageEnemy so the cannon can spawn an
 /** @param {Enemy} e */
 function damageEnemy(e, amt, wp, byPlayer = true, byCCA = false) {
   const dr = resolveDamage(
-    { hp: e.hp, maxHp: e.maxHp, type: e.type, playerDmg: e.playerDmg },
+    { hp: e.hp, maxHp: e.maxHp, type: e.type, finalCap: e.finalCap, playerDmg: e.playerDmg },
     { amt, byPlayer, rand: Math.random(),
       alphaMul: player.alphaMul, comboDmg: player.comboDmg, combo: player.combo,
       critChance: player.critChance, critMul: player.critMul,
@@ -572,11 +592,11 @@ function damageEnemy(e, amt, wp, byPlayer = true, byCCA = false) {
   spawnDamageNumber(wp || e.group.position, Math.round(amt), lastCrit);
   const hr = awardHit({ combo: player.combo }, { amt, scoreMul: player.scoreMul });
   player.combo = hr.combo; player.comboTimer = hr.comboTimer; player.score += hr.score;
-  if (byPlayer) { e.playerDmg = dr.playerDmg; player.tp += dr.rp; e.lastHitT = performance.now(); }   // lastHitT: a raider you hit turns to fight (updateRaider)
+  if (byPlayer) { e.playerDmg = dr.playerDmg; player.tp += dr.rp; e.lastHitT = simTime; }   // lastHitT: a raider you hit turns to fight (updateRaider)
   audio.hit();
   if (lastCrit) audio.blip(1700, 0.05, 'sine', 0.09, 1250);
   if (dr.executed) {
-    spawnDamageNumber(e.group.position, '\u2620 EXECUTE', true);
+    spawnDamageNumber(e.group.position, '\u2620 ' + t('hud.execute'), true);
     if (player.execBlast) missileSplash(e.group.position, player.execBlast, 320, e);
   }
   if ((e.type === 'boss' || e.campaignBoss) && e.hp > 0) {
@@ -631,7 +651,7 @@ function killEnemy(e, byPlayer = true, byCCA = false) {
   if (byPlayer) { haptic(big ? [30, 30, 30] : 20); shakeCam(big ? 0.42 : 0.25); audio.killSfx(); killFlash = big ? 0.5 : 0.28; }
   if (e.track) return scoreRangeTarget(e);
   const pts = e.type === 'boss' ? 6000 : e.type === 'bomber' ? 3000 : e.elite ? 2500 : e.type === 'ground' ? 450 : e.type === 'drone' ? 250 : 1000;
-  player.streak = streakStep(player.streak, 'kill', performance.now() / 1000);
+  player.streak = streakStep(player.streak, 'kill', simTime);
   const kr = awardKill(
     { combo: player.combo, killStreak: player.killStreak },
     { pts, scoreMul: player.scoreMul, byPlayer, byCCA,
@@ -712,11 +732,11 @@ function nearestEnemyInFront(coneDot) {
   }
   return best;
 }
-// nearest live non-boss enemy in any direction (AWACS strike target; bosses are immune)
+// AWACS strike target, in any direction
 function nearestNonBossEnemy() {
   let best = null, bd = Infinity;
   for (let i = 0; i < enemies.length; i++) {
-    const e = enemies[i]; if (!e.alive || e.type === 'boss') continue;
+    const e = enemies[i]; if (!e.alive || isBoss(e)) continue;
     const d = e.group.position.distanceToSquared(player.group.position);
     if (d < bd) { bd = d; best = e; }
   }
@@ -731,17 +751,17 @@ function aliveByDistance(pos) {
 function awacsAction(key) {
   if (!player || rangeRun) return false;
   if (campaignMode && sortie.noSupport) { showBanner(t('banner.noSupport')); audio.warn(); return false; }
-  const now = performance.now() / 1000;
-  const res = awacsResolve({ uses: awacsUses, last: awacsLast }, AWACS_COOLDOWNS, AWACS_USES_MAX, key, now);
+  const res = awacsResolve({ uses: awacsUses, last: awacsLast }, AWACS_COOLDOWNS, AWACS_USES_MAX, key, simTime);
   if (!res.ok) {
     if (res.banner) { showBanner(t(res.banner)); audio.warn(); }   // cooldown / empty
     else audio.ui();                                               // unknown key
     return false;
   }
+  const tgt = res.effect === 'strike' ? nearestNonBossEnemy() : null;
+  if (res.effect === 'strike' && !tgt) { showBanner(t('awacs.noTarget')); audio.warn(); return false; }   // the call is not spent
   awacsUses = res.uses; awacsLast = res.last;
-  if (res.effect === 'strike') {
-    const tgt = nearestNonBossEnemy();
-    if (tgt) { explode(tgt.group.position, true); killEnemy(tgt, true); }
+  if (tgt) {
+    explode(tgt.group.position, true); killEnemy(tgt, true);
     empFlash = Math.max(empFlash, 0.45);
   } else if (res.effect === 'resupply') {
     refillAmmo(player);
@@ -842,49 +862,49 @@ function missileBarrage(shooter, n, yaw, yLo, yHi, damage) {
 
 // Keyed purely on the ability id (not player.jet), so slot 2 can run another jet's ability.
 function applySpecialEffect(id) {
-  const pp = player.group.position;
+  const pp = player.group.position, name = jetText(JETS.find(j => j.id === id), 'ability');
 
   if (id === 'F-22') {   // OVERDRIVE: +speed, +gun dmg, 4-round spread cannon (fireGun)
-    player.overdrive = 6; showBanner('OVERDRIVE'); empFlash = 0.3;
+    player.overdrive = 6; showBanner(name); empFlash = 0.3;
 
   } else if (id === 'SU-57') {   // COBRA: post-stall reversal + close-range shockwave
     player.speed *= 0.2; player.pitchRate = player.stats.turnRate * 3.6; player.invuln = 1.5;
     spawnShockwave(pp); explode(pp, true);
     blastEnemies(pp, 102400, 120, null, true);
     for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy && m.mesh.position.distanceToSquared(pp) < 490000) { m.decoyed = true; if (Math.random() < 0.85) m.life = 0.05; } }
-    showBanner('COBRA');
+    showBanner(name);
 
   } else if (id === 'J-20') {   // EMP PULSE: kills nearby missiles + free instant lock (no gun)
     player.empBurst = 6; empFlash = 0.85;
     for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy && m.mesh.position.distanceToSquared(pp) < 2890000) { explode(m.mesh.position, false); m.life = 0; } }
     const near = nearestEnemyInFront(0.4) || aliveByDistance(pp)[0];
     if (near) { player.lockTarget = near; player.lockProgress = 1; player.lockedTarget = near; }
-    showBanner('EMP PULSE');
+    showBanner(name);
 
   } else if (id === 'F-35') {   // STEALTH FIELD: missiles fired while cloaked are ambush kills (fireMissile)
     player.stealthField = 7; showBanner(t('banner.cloakAmbush'));
 
   } else if (id === 'EFT') {   // MISSILE SALVO; SWARM RACK / HYDRA multiply it like a normal launch
     missileBarrage(player, 6 * (1 + player.mslSwarm), 0.4, -0.1, 0.18, 1.4 * player.missileDmgMul);
-    showBanner('MISSILE SALVO');
+    showBanner(name);
 
   } else if (id === 'RAFALE') {   // SPECTRA JAMMER: incoming go blind, enemies can't launch
     player.jammer = 6; empFlash = 0.4;
     for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy) { m.decoyed = true; if (m.maxSpeed > 600) m.maxSpeed = 600; } }
-    showBanner('SPECTRA JAMMER');
+    showBanner(name);
 
   } else if (id === 'TEJAS') {   // HOLO-DECOYS draw fire and pull current missiles off you
     spawnDecoys(3);
     for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy && !m.decoyed && decoys.length) { m.holo = decoys[(Math.random() * decoys.length) | 0]; m.decoyed = true; } }
-    showBanner('HOLO-DECOYS'); empFlash = 0.25;
+    showBanner(name); empFlash = 0.25;
 
   } else if (id === 'FA18') {   // COMBAT TRANCE: the world drops to 40% speed, you don't
-    player.slow = 4; empFlash = 0.3; showBanner('COMBAT TRANCE');
+    player.slow = 4; empFlash = 0.3; showBanner(name);
 
   } else if (id === 'J-36') {   // ORDNANCE STORM: saturation barrage + ablative over-shield
     missileBarrage(player, 10 * (1 + player.mslSwarm), 0.55, -0.12, 0.22, 1.55 * player.missileDmgMul);
     player.shield = Math.max(player.shield, player.maxShield) + 90; player.shieldT = 6;
-    empFlash = 0.4; showBanner('ORDNANCE STORM');
+    empFlash = 0.4; showBanner(name);
 
   } else if (id === 'F-47') {   // CCA SWARM far ahead; SWARM RACK / HYDRA add ranks (3 / 6 / 9)
     const fwd = fwdOf(player.group, new THREE.Vector3()), right = rightOf(player.group, new THREE.Vector3());
@@ -914,7 +934,7 @@ function applySpecialEffect(id) {
   } else if (id === 'J-50') {   // VECTOR SURGE: agility + thrust, missiles lose lock, plasma wake (updatePlayer)
     player.vectorSurge = 6; player.invuln = 0.4; empFlash = 0.3;
     for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy) { m.decoyed = true; if (m.maxSpeed > 640) m.maxSpeed = 640; } }
-    showBanner('VECTOR SURGE');
+    showBanner(name);
   }
 }
 

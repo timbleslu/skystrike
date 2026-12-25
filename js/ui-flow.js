@@ -15,7 +15,8 @@ function resetRunWorld(mode, seed = randomSeed()) {
   buildGroundObjects();
   resetDraftState();
   resetAwacs();
-  run = freshRun(performance.now(), mode);
+  simTime = 0;
+  run = freshRun(mode);
 }
 const randomSeed = () => (Math.random() * 0x7fffffff) | 0;
 // THE per-arena entity teardown (enemies, projectiles, particles, decoys, wingmen + spawn/HUD queues),
@@ -98,7 +99,7 @@ function startGame(i, mode = opMode ? 'campaign' : 'endless', challenge) {
   closeUpgrade();
   resetRunWorld(mode, challenge?.seed);
   noDamageWave = false;
-  bossRushIndex = 0; bossRushT0 = performance.now();
+  bossRushIndex = 0;
   showScreen('playing');
   audio.ui('launch');
   if (training) {
@@ -157,7 +158,7 @@ function settleRun(win, result) {
 
   run.waveReached = wave;
   run.rivalLevel = rival?.level || 0;
-  run.timeSecs = Math.max(0, Math.round((performance.now() - run.t0) / 1000));
+  run.timeSecs = Math.round(simTime);
   const grade = gradeRun(run, player);
   const earned = Math.round(spAward(run, player) * grade.mult);
   const achievements = checkAchievements(run, player);
@@ -226,7 +227,7 @@ function startBossRush() {
 }
 function bossRushComplete() {
   if (state !== 'playing') return;
-  const secs = Math.max(0, Math.round((performance.now() - bossRushT0) / 1000));
+  const secs = Math.round(simTime);
   if (meta) { meta.bossRushBest = betterTime(meta.bossRushBest || 0, secs); saveMeta(); }
   player.score += 8000;
   showBanner(tf('bossrush.cleared', { t: fmtClock(secs) }));

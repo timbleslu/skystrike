@@ -120,7 +120,7 @@ const MISSIONS = {
   },
   boss: {
     setup: function (wave, rng) { return { target: 1, timer: 0, params: {} }; },
-    onKill: function (e, m) { if (e && (e.type === 'boss' || e.finalCap)) m.progress++; },
+    onKill: function (e, m) { if (e && isBoss(e)) m.progress++; },
     winFail: targetOutcome,
   },
 };
@@ -268,7 +268,7 @@ function spawnAlly(kind, x, z, opts) {
 function damageAlly(a, amt) {
   if (!a || !a.alive || amt <= 0) return;
   a.hp = Math.max(0, a.hp - amt); a.hitFlash = 0.15;
-  const now = performance.now() / 1000;
+  const now = simTime;
   // radio: throttle "taking fire" calls to one every ~9s per mission so a strafing run doesn't spam
   if (now - (missionNotes._allyHitT || -99) > 9) {
     missionNotes._allyHitT = now;
@@ -330,7 +330,7 @@ function updateAllies(dt) {
     if (a.air) { const want = allyGroundY(pos.x, pos.z) + ALLY_AIR_AGL; pos.y += clamp(want - pos.y, -90 * dt, 90 * dt); if (a.group.userData.engines) animEngines(a.group, 0.6); }
     else pos.y = allyGroundY(pos.x, pos.z) + (a.kind === 'ship' ? 2 : 0);
     if (a.group.userData.dish) a.group.userData.dish.rotation.y += dt * 1.2;
-    if (a.group.userData.beacon) a.group.userData.beacon.material.opacity = 0.55 + 0.4 * Math.abs(Math.sin(performance.now() / 380 + i));
+    if (a.group.userData.beacon) a.group.userData.beacon.material.opacity = 0.55 + 0.4 * Math.abs(Math.sin(simTime * 2.6 + i));
     const frac = a.hp / a.maxHp;
     if (frac < 0.7) { a.smokeT -= dt; if (a.smokeT <= 0) { spawnSmoke(t1.copy(pos).setY(pos.y + 8), frac < 0.35 ? 0x1a1c20 : 0x55585c, frac < 0.35 ? 2.2 : 1.4); a.smokeT = frac < 0.35 ? 0.16 : 0.35; } }
     if (a.hitFlash > 0) a.hitFlash -= dt;

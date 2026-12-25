@@ -235,6 +235,7 @@ declare global {
     enemy: boolean;
     target: Enemy | null;
     hardHome: boolean; ambush: boolean;
+    resisted?: (Flare | Decoy)[];  // lures that had their one chance and failed
     decoy: Flare | null; holo?: Decoy; decoyed: boolean;
     splash?: number; splashDmg?: number;
     ai?: boolean; byCCA?: boolean; fromGround?: boolean;

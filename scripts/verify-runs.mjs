@@ -42,7 +42,20 @@ try {
 
     startBossRush();
     records.rush = [run.mode, player._weeklyMods == null, player.jet.id === STARTER_JETS[0]];
-    bossRushT0 = performance.now() - 21000;
+    // A minute in the pause menu must not count: not for the run time, a cooldown or a kill streak.
+    simTime = 18;
+    awacsAction('jam');
+    player.streak = streakStep(player.streak, 'kill', simTime);
+    const now = performance.now.bind(performance), wait = () => { updateDom(0, hudViewState()); return g('awacsCostJam').textContent; };
+    stepFrames(130);
+    const cooldown = wait();
+    openManual();
+    stepFrames(60);
+    performance.now = () => now() + 60000;
+    closeManual();
+    records.pause = [cooldown, wait(), streakStep(player.streak, 'kill', simTime).count];
+    stepFrames(60);
+    performance.now = now;
     bossRushComplete();
     records.victory = [state, player.score, saved().bossRushBest, document.activeElement.id];
     returnToHangar();
@@ -100,6 +113,7 @@ try {
     locked: 'hangar',
     weekly: ['dead', 'goHangar', '0%', 'none', true, 718],
     rush: ['bossRush', true, true],
+    pause: ['16s', '16s', 2],
     victory: ['dead', 8000, 21, 'goHangar'],
     down: ['playing', 'shotDown', true, false],
     failure: ['dead', 0, 0, true],

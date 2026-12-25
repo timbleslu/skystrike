@@ -43,7 +43,6 @@ let weatherSeed = 1;
 const FOG_BASE = 0.000058;   // neutral FogExp2 density; weather.fogMul scales from this (matches scene init)
 let rangeRun = null;
 let bossRushIndex = 0;       // bosses DEFEATED so far this run (0..BOSS_RUSH_TOTAL)
-let bossRushT0 = 0;          // performance.now() at run start, for the timed leaderboard
 let W = innerWidth, H = innerHeight;
 /** @type {CanvasRenderingContext2D} */
 let h2d;
@@ -58,6 +57,8 @@ let tutorial = { active: false, step: 0, done: false, prevShots: 0, prevMissiles
 // Captured before boot writes skystrike_settings (cacheEl -> selectJet -> saveSettings), so initOnboarding's
 // first-run check isn't fooled by settings saved during this same boot.
 const isReturningPlayer = !!(store.get('skystrike_onboarded') || store.get('skystrike_settings'));
+// Seconds flown this run. Pausing stops it, so rules and in-flight timers read this and never the real clock.
+let simTime = 0;
 let lastDt = 0.016, empFlash = 0;
 let selectedJet, previewJet = null, platform = null;
 // Hangar 3D preview. `skin` is a transient UI-only skin (owned OR not), never persisted or read by gameplay
@@ -132,8 +133,8 @@ const DIFFS = [
   { key: 'VETERAN', dmg: 1.0, fire: 1.0,  missile: 1.0, count: 0,  hp: 1.0,  desc: 'The intended challenge.' },
   { key: 'ACE',     dmg: 1.5, fire: 0.72, missile: 0.7, count: 1,  hp: 0.85, desc: 'Lethal — more foes, faster guns, fragile hull.' },
 ];
-function freshRun(t0, mode = 'endless') { return { mode, shots: 0, hits: 0, missiles: 0, kills: 0, ground: 0, boss: 0, missions: 0, t0, escortKills: 0, pMissiles: 0, pGunKills: 0, pFlares: 0, lastRivalWave: 0, damageTaken: 0, sectorAceSpawned: {}, cleanWaves: 0 }; }
-let run = freshRun(0);
+function freshRun(mode = 'endless') { return { mode, shots: 0, hits: 0, missiles: 0, kills: 0, ground: 0, boss: 0, missions: 0, escortKills: 0, pMissiles: 0, pGunKills: 0, pFlares: 0, lastRivalWave: 0, damageTaken: 0, sectorAceSpawned: {}, cleanWaves: 0 }; }
+let run = freshRun();
 let noDamageWave = false;   // set at wave start, cleared in damagePlayer; a wave cleared while true bumps run.cleanWaves
 
 const SPECIAL_CD = {   // seconds
@@ -188,7 +189,7 @@ function applySkin(id) {
   store.set('skystrike_skin', id);
 }
 
-// AWACS calls are cooldown-gated: awacsUses = calls spent this sector; awacsLast = sec-clock of each key's last call.
+// AWACS calls are cooldown-gated: awacsUses = calls spent this sector; awacsLast = simTime of each key's last call.
 let awacsUses = { strike: 0, resupply: 0, jam: 0 };
 let awacsLast = { strike: 0, resupply: 0, jam: 0 };
 function resetAwacs() { awacsUses = { strike: 0, resupply: 0, jam: 0 }; awacsLast = { strike: 0, resupply: 0, jam: 0 }; }

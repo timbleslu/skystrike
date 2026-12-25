@@ -2,7 +2,8 @@
 
 One line per release, newest first. Detail lives in `git log`.
 
-- **Unreleased** — Shared model textures, directional combat audio, distinct cues for 11 abilities and 15 menu actions, focused game modules and a single flight simulation step. See [cleanup and checks](source-cleanup.md).
+- **v1.9.1** — Bosses survive the AWACS strike, cloaked missiles and EXECUTIONER. Guns hit alike at any frame rate. Boss Rush time, cooldowns and kill streaks stop with the pause menu. The red low-hull edge shows. Each flare gets one try per missile (45% for enemy flares, as designed; before, repeated tries made it nearly certain). Ability names in ZH/KO. Type checking, unit tests (1 s) and browser gates (45 s) run on every push.
+- **2026-12-25** — Shared model textures, directional combat audio, distinct cues for 11 abilities and 15 menu actions, focused game modules and a single flight simulation step. See [cleanup and checks](source-cleanup.md).
 - **2026-12 asset wiring** — Blender SAM/AAA/radar/truck units (turrets track, dishes spin), frigate, outpost and friendly convoy models, painted AAM missiles, rendered smoke, flak and water-splash flipbooks.
 - **2026-12 graphics overhaul** — physical sky + height fog, textured terrain (CC0 photo detail, baked AO and sun shadows, erosion, land-use patchwork), rewritten sea, volumetric clouds, continuous contrail/wingtip ribbons, afterburner nozzle heat, sun lens flare, Blender-built trees/rocks/villages, explosion flipbooks and panel-detailed jets.
 - **2026-12 graphics pass** — overcast skies + storm cloud ceiling + lightning that lights the world, sunlight/sea follow the weather, lit cumulus clouds, vapour/contrails as condensation (not glow balls), fading afterburner plumes, high-tier colour grade + vignette.

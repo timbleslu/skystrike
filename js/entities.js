@@ -47,7 +47,7 @@ function createPlayer(idx) {
     slowOnKill: 0,                                    // seconds of bullet-time per kill
     flakFlares: 0,                                    // flare burnout damage
     execBlast: 0,                                     // execution detonation damage
-    cheatDeath: false, _cheatUsed: false,             // survive one lethal blow per wave
+    cheatDeath: false, _cheatUsed: false,             // survive one lethal blow per run
     tp: 0, tech: ['core'], techRepeat: {}, rpMul: 1,
     special: { id: j.ability ? j.id : null, cd: 0, max: SPECIAL_CD[j.id] || 15 },   // slot 1: native special (null on FT-1)
     special2: { id: null, cd: 0, max: 15 },            // slot 2: startGame fills from the saved equip
@@ -162,7 +162,7 @@ function updateMarker(e) {
   const md = e.group.position.distanceTo(player.group.position);
   let ms = clamp(md * 0.055, 26, 300); if (e.type === 'boss') ms *= 1.7;
   const locked = player.lockedTarget === e;
-  if (locked) ms *= 1 + 0.22 * Math.sin(performance.now() * 0.012);
+  if (locked) ms *= 1 + 0.22 * Math.sin(simTime * 12);
   e.marker.scale.setScalar(ms);
   e.marker.material.opacity = e.isInCloud ? 0.22 : (locked ? 1.0 : 0.8);
 }
@@ -246,7 +246,7 @@ function updateRivalFlee(e, dt) {
     despawnEnemy(e);
     clearLocks(e);
     rivalEscaped({ missiles: run.pMissiles, gunKills: run.pGunKills, flares: run.pFlares, wingmen: wingmen.length });
-    showBanner('☠ ' + e.callsign + ' WITHDRAWS — HE WILL RETURN STRONGER ☠');
+    showBanner(tf('banner.rivalWithdraws', { name: e.callsign }));
     return true;
   }
   return false;
@@ -301,7 +301,7 @@ function updateRaider(e, dt) {
   const tp = tg.group.position, ep = e.group.position;
   const dx = tp.x - ep.x, dz = tp.z - ep.z, dT = Math.hypot(dx, dz);
   const dP = ep.distanceTo(player.group.position);
-  const hitAgo = e.lastHitT ? (performance.now() - e.lastHitT) / 1000 : 99;
+  const hitAgo = e.lastHitT == null ? 99 : simTime - e.lastHitT;
   const pf = fwdOf(player.group, t4);   // player's nose on this raider? (~22° cone)
   const threatened = dP > 1 && ((ep.x - player.group.position.x) * pf.x + (ep.y - player.group.position.y) * pf.y + (ep.z - player.group.position.z) * pf.z) / dP > 0.93;
   const r = raidMode(e.raidMode || 'inbound', { dTarget: dT, dPlayer: dP, hitAgo: hitAgo, threatened: threatened, extendT: e.raidExtendT, dt: dt });
@@ -413,7 +413,7 @@ function updateEnemy(e, dt) {
   let missileSq = nearestMissileSq(e);
   const incoming = missileSq < 640000;
   if (e.elite && !e.desprintUsed && e.hp / e.maxHp < 0.3) { e.desprintUsed = true; e.sprintTimer = 2.5; e.orbitSign *= -1; }
-  if (e.rival && !e.noFlee && !e.fleeing && e.hp / e.maxHp < 0.2) { e.fleeing = true; e.sprintTimer = 9; showBanner('☠ ' + e.callsign + ' IS BREAKING OFF ☠'); }
+  if (e.rival && !e.noFlee && !e.fleeing && e.hp / e.maxHp < 0.2) { e.fleeing = true; e.sprintTimer = 9; showBanner(tf('banner.rivalBreaksOff', { name: e.callsign })); }
   if (e.rival && e.fleeing) {
     if (updateRivalFlee(e, dt)) return;
     missileSq = nearestMissileSq(e);   // flee moved the aircraft
@@ -701,7 +701,7 @@ function updateDrone(e, dt) {
   let desired = t2;
   if (canSee) {
     desired.copy(toP);
-    const wob = Math.sin(performance.now() * 0.004 + (e.wob || 0)) * 0.14;   // light weave so a swarm fans out
+    const wob = Math.sin(simTime * 4 + (e.wob || 0)) * 0.14;   // light weave so a swarm fans out
     t5.copy(toP).cross(UPV).multiplyScalar(wob); desired.add(t5).normalize();
   } else {
     desired.copy(fwdQ(e.logicQuat, t3)); desired.y += 0.02;
@@ -719,7 +719,7 @@ function updateDrone(e, dt) {
   e.trailT -= dt;
   if (e.trailT <= 0 && !e.isInCloud) { spawnTrail(e.group.position, 0xff5a3a, 0.5); e.trailT = 0.04; }
   if (u.shell) u.shell.rotation.y += dt * 5;
-  const pulse = Math.sin(performance.now() * 0.02 + (e.wob || 0));   // core + glow throb in phase
+  const pulse = Math.sin(simTime * 20 + (e.wob || 0));   // core + glow throb in phase
   if (u.core) u.core.material.emissiveIntensity = 1.2 + 0.6 * pulse;
   if (u.glow) u.glow.material.opacity = 0.6 + 0.35 * pulse;
   tickHitFlash(e, dt, 0.2);
@@ -775,7 +775,7 @@ function applyEvade(e, dt, missileSq = nearestMissileSq(e)) {
   const lockProgress = (player.lockedTarget === e) ? 1 : (player.lockTarget === e ? (player.lockProgress || 0) : 0);
   _evadeState.lastEvade = e._evadeLast; _evadeState.flares = e.flares;
   _evadeThreat.lockProgress = lockProgress; _evadeThreat.missileDist = Math.sqrt(missileSq);
-  const res = evadeDecision(_evadeState, _evadeThreat, performance.now() / 1000);
+  const res = evadeDecision(_evadeState, _evadeThreat, simTime);
   e._evadeLast = res.state.lastEvade;
   e.flares = res.state.flares;
   if (res.action === 'break') {

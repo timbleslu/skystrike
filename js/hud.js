@@ -30,15 +30,15 @@ function diamondPath(ctx, x, y, s) {
   ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath();
 }
 
-// Big centre flash on every objective transition (fired by missions.js); wall-clock timed so it needs no dt.
+// Big centre flash on every objective transition (fired by missions.js).
 let objectiveCallout = { text: '', phase: 0, total: 1, t0: -1e9 };
 const OBJ_CALLOUT_DUR = 3.0, OBJ_CALLOUT_FADE = 0.6;
 function fireObjectiveCallout(text, phase, total) {
-  objectiveCallout = { text: text || '', phase: phase || 0, total: total || 1, t0: performance.now() };
+  objectiveCallout = { text: text || '', phase: phase || 0, total: total || 1, t0: simTime };
 }
 function drawObjectiveCallout(ctx, cx, cy, k) {
   if (!objectiveCallout.text) return;
-  const el = (performance.now() - objectiveCallout.t0) / 1000;
+  const el = simTime - objectiveCallout.t0;
   if (el < 0 || el > OBJ_CALLOUT_DUR) return;
   const a = el > OBJ_CALLOUT_DUR - OBJ_CALLOUT_FADE ? Math.max(0, (OBJ_CALLOUT_DUR - el) / OBJ_CALLOUT_FADE) : 1;
   const yc = cy - 96 * k, bigFont = 'bold ' + (36 * k) + 'px ' + HUDFONT;
@@ -438,7 +438,7 @@ function drawAlly(ctx, a, cx, cy, k) {
   const pos = a.group.position;
   const p = projectPoint(pos, _spEnemy);
   const dist = player.group.position.distanceTo(pos);
-  const hurt = (performance.now() / 1000 - (a.lastHitT || -99)) < 0.6;
+  const hurt = simTime - a.lastHitT < 0.6;
   const col = a.delivered ? HUD.dim : hurt ? HUD.warn : HUD.ok;
   if (hudOnScreen(p)) {
     const s = clamp(70000 / Math.max(dist, 1), 10, 34) * (a.kind === 'outpost' ? 1.6 : 1), x = p.x, y = p.y;

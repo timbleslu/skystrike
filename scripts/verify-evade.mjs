@@ -23,12 +23,15 @@ const flare = await page.evaluate(() => {
   };
   foe.flares = 3; foe._evadeLast = undefined; foe._evadeBreakT = 0;
   let dropped = false, fooled = false;
+  const roll = Math.random;
+  Math.random = () => 0.3;   // under the 45% chance that a flare works
   for (let i = 0; i < 240 && !fooled; i++) {
     const missile = threaten();
     stepFlight(1 / 60);
     dropped ||= flares.some(f => f.owner === 'enemy');
     fooled = missile.decoy?.owner === 'enemy';
   }
+  Math.random = roll;
   stepFrames(1);
   return { stock, dropped, fooled, left: foe.flares };
 });

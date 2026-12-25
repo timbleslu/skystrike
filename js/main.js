@@ -313,7 +313,7 @@ function updateBossSpecials(e, dt, dist) {
   if (e.attack) {
     e.tele -= dt;
     const f = 1 - clamp(e.tele / e.teleMax, 0, 1);
-    if (u.core) u.core.material.emissiveIntensity = 1.2 + f * 4.8 + Math.sin(performance.now() * 0.03) * 0.6;
+    if (u.core) u.core.material.emissiveIntensity = 1.2 + f * 4.8 + Math.sin(simTime * 30) * 0.6;
     if (u.ring) u.ring.scale.setScalar(1 + f * 0.55);
     if (e.tele <= 0) {
       fireBossAttack(e, dist);
@@ -526,6 +526,7 @@ window.addEventListener('touchstart', function firstTouch() {
 // One simulation step for live flight, campaign checks and screenshot tooling.
 // Combat Trance slows the world. Controls, campaign outro timers and friendly shots use real dt.
 function stepFlight(dt) {
+  simTime += dt;
   const speed = player?.slow > 0 ? 0.4 : 1;
   const worldDt = dt * speed;
   readFlightInput();

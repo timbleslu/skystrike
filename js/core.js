@@ -199,8 +199,24 @@ function resolveBossPhase(phaseCfg, phase, baseTurnRate) {
   return { turnRate: turnRate, fireMul: 1, extraMissiles: 0, pattern: null, flags: [], baseTurnRate: baseTurnRate };
 }
 
-/* ---------------- damage resolution ---------------- */
-// state = { hp, maxHp, type, playerDmg }; hit = { amt, byPlayer, rand (crit roll, injected),
+/* ---------------- hits and damage ---------------- */
+// A wave boss, or the enemy a campaign finale ends on. One-hit effects must spare both.
+function isBoss(e) { return e.type === 'boss' || !!e.finalCap; }
+
+// Fraction (0..1) of the step `d` from `from` at which a round first comes within `r` of `at`, or -1.
+// Checking the whole step means a slow frame cannot carry a round past its target.
+function sweepHit(from, d, at, r) {
+  const x = from.x - at.x, y = from.y - at.y, z = from.z - at.z;
+  const gap = x * x + y * y + z * z - r * r;
+  if (gap <= 0) return 0;
+  const closing = x * d.x + y * d.y + z * d.z;
+  const disc = closing * closing - (d.x * d.x + d.y * d.y + d.z * d.z) * gap;
+  if (closing >= 0 || disc < 0) return -1;
+  const t = gap / (Math.sqrt(disc) - closing);
+  return t <= 1 ? t : -1;
+}
+
+// state = { hp, maxHp, type, finalCap, playerDmg }; hit = { amt, byPlayer, rand (crit roll, injected),
 // alphaMul, comboDmg, combo, critChance, critMul, execThresh, rpMul, tpDmg }.
 // hpDelta == amt unless EXECUTE forced the rest; rp is the RP award for player-dealt damage.
 function resolveDamage(state, hit) {
@@ -217,7 +233,7 @@ function resolveDamage(state, hit) {
   let rp = 0;
   if (byPlayer) { playerDmg += amt; rp = amt * (hit.tpDmg || 0) * (hit.rpMul || 1); }
   let executed = false;
-  if (byPlayer && hit.execThresh && state.type !== 'boss' && hp > 0 && hp <= state.maxHp * hit.execThresh) {
+  if (byPlayer && hit.execThresh && !isBoss(state) && hp > 0 && hp <= state.maxHp * hit.execThresh) {
     hp = 0; executed = true;
   }
   const hpDelta = state.hp - hp;
@@ -1528,7 +1544,7 @@ if (typeof module !== 'undefined' && module.exports) {
     TWO_PI, DEG, clamp, lerp, rand, randInt, damp,
     NIGHT_RADAR_MUL, WEATHER, resolveWeather, rollWeather,
     BOSS_PHASE2_HP, BOSS_PHASE3_HP, bossPhaseFor, nextBossPhase, resolveBossPhase,
-    resolveDamage,
+    isBoss, sweepHit, resolveDamage,
     BOSS_RUSH_POOL, BOSS_RUSH_TOTAL, bossRushNext, bossRushDone, betterTime,
     TUTORIAL_STEPS, TUTORIAL_DONE, TUTORIAL_EVENT_FOR_STEP, tutorialNext,
     makeRng, dailySeedFor,

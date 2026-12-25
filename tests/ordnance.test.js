@@ -20,7 +20,7 @@ const ctx = vm.createContext({
   scene: new THREE.Scene(), ASSET: { flareGeo: new THREE.BoxGeometry(), flareMat: new THREE.MeshBasicMaterial() },
   t1: new V(), t2: new V(), UPV: new V(0, 1, 0), clamp: THREE.MathUtils.clamp,
   buildMissileMesh: () => new THREE.Group(), audio: { special: noop, flare: noop, missile: noop },
-  addEventListener: noop, window: { addEventListener: noop }, showBanner: noop
+  addEventListener: noop, window: { addEventListener: noop }, showBanner: noop, jetText: noop
 });
 const source = name => fs.readFileSync(path.join(__dirname, '../js', name + '.js'), 'utf8');
 vm.runInContext(source('core') + '\nMath.random = makeRng(183);', ctx);
@@ -49,6 +49,18 @@ for (const [i, m] of missiles.slice(1).entries()) {
   assert.equal(m.hardHome, true);
   assert.equal(m.dmg, 34 * (i >= 6 ? 0.9 * 1.4 : 1.4 * 1.3));
 }
+// A flare gets one chance to fool a missile, however many frames the missile spends near it.
+const chances = vm.runInContext(`(() => {
+  const roll = Math.random, near = { mesh: new THREE.Group(), life: 3, owner: 'enemy' }, m = { mesh: new THREE.Group() };
+  Math.random = () => 0.99;
+  const first = lureFor(m, [near], 100, 0.45, 'enemy');
+  Math.random = () => 0;
+  const again = lureFor(m, [near], 100, 0.45, 'enemy'), next = lureFor(m, [near, { ...near }], 100, 0.45, 'enemy');
+  const own = lureFor({ mesh: m.mesh }, [near], 100, 0.45, 'player');
+  Math.random = roll;
+  return [first, again, !!next, own];
+})()`, ctx);
+assert.equal(JSON.stringify(chances), '[null,null,true,null]');
 enemies.length = 0;
 ctx.applySpecialEffect('EFT');
 assert.ok(missiles.slice(-6).every(m => !m.target && !m.hardHome));

@@ -331,12 +331,11 @@ function updateAwacsHud() {
   const show = state === 'playing' && !paused && !rangeRun;
   putStyle(box, 'display', show ? 'flex' : 'none');
   if (!show) return;
-  const now = performance.now() / 1000;
   for (const [key, id] of AWACS_CHIPS) {
     const rem = Math.max(0, (AWACS_USES_MAX[key] || 0) - (awacsUses[key] || 0));
     const c = g('awacsUses' + id); if (c) putText(c, '×' + rem);
     const cd = AWACS_COOLDOWNS[key] || 0, last = awacsLast[key] || 0;
-    const left = last > 0 ? Math.max(0, cd - (now - last)) : 0;
+    const left = last > 0 ? Math.max(0, cd - (simTime - last)) : 0;
     const k = g('awacsCost' + id); if (k) putText(k, left > 0 ? Math.ceil(left) + 's' : cd + 's');
   }
 }

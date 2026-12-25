@@ -70,6 +70,8 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 ## Conventions (the non-obvious ones)
 - **New fields:** add any new field on a player, enemy, missile, mission or level to `types.d.ts` with a short note. A function that takes one says so: `/** @param {Enemy} e */`.
 - **Allies vs enemies:** friendly mission units live in `allies` (missions.js), never in `enemies` — enemies are anything lockable/shootable.
+- **Time:** in-flight rules and timers read `simTime` (seconds flown this run, stops while paused), never the real clock (test-enforced for rule files).
+- **Bosses:** use `isBoss(e)` (core.js), not `e.type === 'boss'`. Campaign bosses are fighters with `finalCap`.
 - **Scratch vectors:** `t1…tA`/`q1/q2` are shared; a hot function that needs scratch while callers may pass one of those as an argument gets its OWN file-local scratch (`explode` → `_xpV`). Reused output objects (`hudViewState`, `projectPoint(pos, out)`) are same-frame only.
 - **Per-frame DOM writes** go through change-guarded `putText`/`putStyle`/`putVar` (ui-hud.js); anything else writing those nodes must too.
 - **Disposal:** `disposeGroup` skips `userData.shared` geometry/materials (tag anything shared); particles come from and return to the pool (`particleSprite`/`releaseParticle`); enemy death/despawn calls `clearLocks(e)`.
