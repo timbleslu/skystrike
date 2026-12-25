@@ -6,8 +6,8 @@
   "description": "SKYSTRIKE // ACE PROTOCOL — arcade jet combat (Three.js)",
   "scripts": {
     "start": "node scripts/serve.mjs",
-    "test": "tsc -p . && node scripts/run-tests.mjs",
-    "typecheck": "tsc -p .",
+    "test": "node scripts/typecheck.mjs && node scripts/run-tests.mjs",
+    "typecheck": "node scripts/typecheck.mjs",
     "verify": "node scripts/run-gates.mjs",
     "verify:campaign": "node scripts/verify-campaign.mjs",
     "check": "npm test && npm run verify",

@@ -75,6 +75,7 @@ export function propBuckets(list, keys, salt) {
 
 /* Ground and mission units (assets/models/units), and the missile. Loaded at boot; the build* functions in
    models.js use unitModel() and keep their box-model fallback while loading. */
+/** By name; empty until loaded. `aam` is the missile, the others are whole units. @type {Record<string, any>} */
 export const UNIT_MODELS = {};
 export const UNIT_NAMES = ['sam_launcher', 'aaa_gun', 'radar_site', 'truck', 'truck_friendly', 'transport', 'ship_frigate', 'ship_cargo', 'outpost'];
 export function loadUnitModels() {

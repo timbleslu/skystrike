@@ -159,12 +159,14 @@ export function hudViewState() {
   return v;
 }
 
-export let el = {};
+/** The elements of the flight display, by short name. */
+export let el = /** @type {ReturnType<typeof findElements>} */ ({});
+export function cacheEl() { el = findElements(); }
 /** @returns {PageElement | null} */
 export function g(id) { return /** @type {PageElement} */ (document.getElementById(id)); }
 export function isShown(id) { const e = g(id); return !!e && e.classList.contains('show'); }
-export function cacheEl() {
-  el = {
+function findElements() {
+  return {
     hudRoot: g('hud'), hp: g('hpfill'), thr: g('thrfill'), shd: g('shfill'), spd: g('spd'), alt: g('alt'),
     score: g('score'), wave: g('wave'), combo: g('combo'), tp: g('tp'),
     flares: g('flares'), missiles: g('missiles'), bullets: g('bullets'), special: g('special'), special2: g('special2'),
@@ -187,6 +189,7 @@ export function putStyle(e, p, v) { const k = '_s_' + p; if (e[k] !== v) { e[k] 
 function putVar(e, p, v) { const k = '_v' + p; if (e[k] !== v) { e[k] = v; e.style.setProperty(p, v); } }
 
 let bannerT = 0;
+let comboShown = 0;
 // restart a CSS animation: drop the class, force a reflow, re-add it
 export function replayClass(e, cls) { e.classList.remove(cls); void e.offsetWidth; e.classList.add(cls); }
 export function showBanner(txt) { el.banner.textContent = txt; replayClass(el.banner, 'show'); bannerT = 2.0; }
@@ -308,8 +311,8 @@ export function updateDom(dt, hudView) {
   const comboTxt = player.combo > 1 ? 'x' + player.combo : '';
   if (comboTxt !== el.combo.textContent) {
     el.combo.textContent = comboTxt;
-    if (player.combo > 1 && player.combo > (el._comboShown || 0)) replayClass(el.combo, 'pop');
-    el._comboShown = player.combo;
+    if (player.combo > 1 && player.combo > comboShown) replayClass(el.combo, 'pop');
+    comboShown = player.combo;
   }
   putText(el.flares, player.flares);
   putText(el.missiles, player.missiles);

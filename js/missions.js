@@ -214,10 +214,13 @@ function budgetRequests(out, spawn, raid, bomberVerb) {
 function raidsAllies(verb, flag) { return (verb === 'escort' || verb === 'defend') ? flag !== false : !!flag; }
 export function sweepKills(spawn) { return (spawn.fighters || 0) + (spawn.aces || 0) + (spawn.hostileAce ? 1 : 0) + (spawn.squadron || 0); }
 
+/** The beats of the level being flown. @type {ReturnType<typeof missionSequence> | null} */
 export let missionSeq = null;
 let phaseClock = 0;
 let phaseEvents = null;
-export let missionNotes = {};
+/* What has been said over the radio in this beat, so that it is said once. */
+function freshNotes() { return { raidCalled: false, houndDown: false, barrageCalled: false, half: false, last: false, t30: false, allyHitAt: -99 }; }
+export let missionNotes = freshNotes();
 let phaseBarrage = null;
 const barrageShells = [];
 
@@ -248,12 +251,12 @@ export function damageAlly(a, amt) {
   a.hp = Math.max(0, a.hp - amt); a.hitFlash = 0.15;
   const now = run.time;
   // radio: throttle "taking fire" calls to one every ~9s per mission so a strafing run doesn't spam
-  if (now - (missionNotes._allyHitT || -99) > 9) {
-    missionNotes._allyHitT = now;
+  if (now - missionNotes.allyHitAt > 9) {
+    missionNotes.allyHitAt = now;
     if (a.static) cue.radio('ally', a.hp / a.maxHp < 0.35 ? 'comms.gen.assetCritical' : 'comms.gen.assetHit', { hp: Math.ceil(a.hp / a.maxHp * 100) });
     else cue.radio('ally', a.air ? (a.hp / a.maxHp < 0.4 ? 'comms.gen.transportCritical' : 'comms.gen.transportHit') : 'comms.gen.convoyHit');
   }
-  if (a.static && a.hp / a.maxHp < 0.5 && !a._halfLoss) { a._halfLoss = true; run.allyLosses = (run.allyLosses || 0) + 1; }
+  if (a.static && a.hp / a.maxHp < 0.5 && !a._halfLoss) { a._halfLoss = true; run.allyLosses++; }
   a.lastHitT = now;
   if (a.hp <= 0) destroyAlly(a);
 }
@@ -263,7 +266,7 @@ function destroyAlly(a) {
   a.alive = false;
   cue.explode(a.group.position.clone().setY(a.group.position.y + 6), true);
   if (a.air) for (let k = 0; k < 4; k++) cue.smoke(a.group.position, 0x1a1c20, 2.4);
-  if (!a.static) run.allyLosses = (run.allyLosses || 0) + 1;
+  if (!a.static) run.allyLosses++;
   despawnEnemy(a);
   if (a.static) cue.radio('ally', 'comms.gen.assetLost');
   else {
@@ -405,7 +408,7 @@ export function startObjectives(objectives, wave) {
 function startMissionPhase(seq, wave, isFirst) {
   const plan = planPhase(sequenceDescriptor(seq), wave);
   setMission(plan.mission);
-  phaseClock = 0; missionNotes = {};
+  phaseClock = 0; missionNotes = freshNotes();
   phaseEvents = plan.events ? plan.events.map(ev => Object.assign({ _fired: false }, ev)) : null;
   // Snapshot before spawning this phase so retries never double-count its enemies.
   if (plan.checkpoint && !isFirst) {
@@ -476,7 +479,7 @@ export function playerAGL() { const p = player.group.position; return p.y - ally
 /** @param {Mission} m */
 function penetrateSpotted(m) {
   m.params.spotted = true; m.params.spot = 1;
-  run.spotted = (run.spotted || 0) + 1;
+  run.spotted++;
   cue.banner('banner.spotted'); cue.radio('ovl', 'comms.gen.spotted'); sound.warn();
   queueEnemy('fighter', 2);
 }
@@ -493,7 +496,7 @@ function tickBarrage(dt) {
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(b.radius, 14, 10), new THREE.MeshBasicMaterial({ color: 0xff3a2a, wireframe: true, transparent: true, opacity: 0.5, depthWrite: false }));
       mesh.position.copy(at); scene.add(mesh);
       barrageShells.push({ mesh, t: b.delay, radius: b.radius, dmg: b.dmg });
-      if (!missionNotes._barrageCall) { missionNotes._barrageCall = true; cue.radio('ovl', 'comms.gen.barrage'); }
+      if (!missionNotes.barrageCalled) { missionNotes.barrageCalled = true; cue.radio('ovl', 'comms.gen.barrage'); }
       cue.banner('banner.barrage'); sound.warn();
     }
   }
@@ -504,7 +507,7 @@ function tickBarrage(dt) {
     sh.mesh.rotation.y += dt * 1.5;
     if (sh.t > 0) continue;
     cue.explode(sh.mesh.position, true);
-    if (player.group.position.distanceTo(sh.mesh.position) < sh.radius) { run.barrageHits = (run.barrageHits || 0) + 1; damagePlayer(sh.dmg, sh.mesh.position); }
+    if (player.group.position.distanceTo(sh.mesh.position) < sh.radius) { run.barrageHits++; damagePlayer(sh.dmg, sh.mesh.position); }
     scene.remove(sh.mesh); sh.mesh.geometry.dispose(); sh.mesh.material.dispose();
     barrageShells.splice(i, 1);
   }
@@ -641,7 +644,7 @@ function stealthProximity() {
 export function blowStealthCover() {
   if (game.stealthBlown) return;
   game.stealthBlown = true;
-  run.coverBlown = (run.coverBlown || 0) + 1;
+  run.coverBlown++;
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
     if (!e.stealthThreat) continue;

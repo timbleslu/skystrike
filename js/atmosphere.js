@@ -123,13 +123,15 @@ function _linHex(rgb, k) {
 }
 function _norm1(rgb) { const m = Math.max(rgb[0], rgb[1], rgb[2]) || 1; return [rgb[0] / m, rgb[1] / m, rgb[2] / m]; }
 export function todSunDir(T, out) { return (out || new THREE.Vector3()).set(0.5, T.sunY, 0.35).normalize(); }
+/** The sky by time of day. @type {Record<string, ReturnType<typeof skyPalette>>} */
+const skies = {};
 // fills each TOD's colour fields from the atmosphere (night: moon-lit, mostly the hand palette)
 export function deriveTodColors() {
   for (let i = 0; i < TODS.length; i++) {
     const T = TODS[i], B = _todBase[i], s = todSunDir(T).toArray();
     const night = T.key === 'NIGHT';
     const P = skyPalette(s, night ? ATMO.sunI * 0.004 : ATMO.sunI);
-    T.atmo = P;
+    skies[T.key] = P;
     if (night) continue;
     const k = SKY_EXPOSURE;
     T.top = _linHex(P.zenith, k);
@@ -158,7 +160,7 @@ export function applyAtmosphere(T) {
   skyMat.uniforms.sunDir.value.copy(sd);
   skyMat.uniforms.nightFloor.value = night ? 1 : 0;
   skyMat.uniforms.sunDisc.value = night ? 0.08 : 1;
-  const P = T.atmo;
+  const P = skies[T.key];
   if (P && !night) {
     const k = SKY_EXPOSURE;
     const w = SKY_WB;

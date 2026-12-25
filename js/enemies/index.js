@@ -85,7 +85,7 @@ export function createEnemy(id, pos, opts) {
     flares: Array.isArray(kind.flares) ? randInt(kind.flares[0], kind.flares[1]) : kind.flares,
   };
   if (e.marker) scene.add(e.marker);
-  run.spawned = (run.spawned || 0) + 1;   // kill-efficiency star denominator
+  run.spawned++;
   enemies.push(e);
   kind.setup?.(e, opts);
   return e;

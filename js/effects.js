@@ -16,6 +16,7 @@ export const particles = [];             // everything in the air that nobody ca
 /* Particle recycling. Each particle keeps its OWN material (updateParticles fades opacity / spins rotation
    per instance), so materials can't be shared; instead an expired sprite/spark goes back to a free list keyed
    by texture/blend/fog and is re-armed on the next spawn. Lists are bounded by the live-particle cap (~620). */
+/** @type {Record<string, any[]>} */
 export const PARTICLE_POOL = {};
 export function particleSprite(tex, additive, fog, color, op, rot) {
   const key = tex.id + (additive ? ':add' : ':nrm') + (fog ? ':fog' : '');
@@ -41,7 +42,9 @@ export function releaseParticle(mesh) {
   if (k) (PARTICLE_POOL[k] || (PARTICLE_POOL[k] = [])).push(mesh);
 }
 export function makePuff() {
-  return { position: new THREE.Vector3(), scale: new THREE.Vector3(), material: { color: new THREE.Color(), rotation: 0 }, userData: {} };
+  /** @type {Record<string, any>} */
+  const userData = {};
+  return { position: new THREE.Vector3(), scale: new THREE.Vector3(), material: { color: new THREE.Color(), rotation: 0, opacity: 1 }, userData };
 }
 function getPuff(key, color, opacity, rotation = 0) {
   const p = PARTICLE_POOL[key]?.pop() || makePuff();

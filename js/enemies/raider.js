@@ -28,7 +28,7 @@ export function raiderKind() {
     spawn() {
       const target = pickRaidTarget(player.group.position);
       const e = createEnemy('raider', raidPoint(target), { target });
-      if (!missionNotes._raidCall) { missionNotes._raidCall = true; cue.radio('ovl', target && target.kind === 'outpost' ? 'comms.gen.raidersOutpost' : 'comms.gen.raidersConvoy'); }
+      if (!missionNotes.raidCalled) { missionNotes.raidCalled = true; cue.radio('ovl', target && target.kind === 'outpost' ? 'comms.gen.raidersOutpost' : 'comms.gen.raidersConvoy'); }
       return e;
     },
     update(e, dt) { if (!(e.raid && raid(e, dt))) dogfight(e, dt); },

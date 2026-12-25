@@ -9,6 +9,7 @@ import { OPERATIONS } from './opmap.js';
 
 export const META_KEY = 'skystrike_meta';
 export const META_VERSION = 1;
+/** @type {Meta | null} */
 export let meta = null;
 
 export const STARTER_JETS = ['FT-1'];
@@ -156,8 +157,10 @@ export function snapshotRunCounters(run) {
   for (var i = 0; i < RUN_DELTA_KEYS.length; i++) s[RUN_DELTA_KEYS[i]] = run[RUN_DELTA_KEYS[i]] || 0;
   return s;
 }
+/** What one level added to the run. @returns {LevelResult} */
 export function levelRunDelta(run, base) {
   run = run || {}; base = base || {};
+  /** @type {LevelResult} */
   var d = {};
   for (var i = 0; i < RUN_DELTA_KEYS.length; i++) {
     d[RUN_DELTA_KEYS[i]] = Math.max(0, (run[RUN_DELTA_KEYS[i]] || 0) - (base[RUN_DELTA_KEYS[i]] || 0));
@@ -364,7 +367,9 @@ export function setCallsign(str) {
   saveMeta();
 }
 
+/** @returns {Meta} */
 export function freshMeta() {
+  /** @type {Meta['jets']} */
   const jets = {};
   for (var i = 0; i < STARTER_JETS.length; i++) jets[STARTER_JETS[i]] = true;
   return { v: META_VERSION, sp: 0, jets: jets, skins: {}, perks: {}, ach: {}, stars: {}, campaign: {}, veterancy: {}, weekly: {}, callsign: '', emblem: 'wings', patches: {}, slot2: false, bossRushUnlocked: false, bossRushBest: 0 };

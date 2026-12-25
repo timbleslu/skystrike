@@ -353,6 +353,21 @@ declare global {
     raid?: boolean;
     size?: string;
   }
+  /** What the player keeps from run to run (meta.js). The lists are by id: of a jet, a perk, an achievement, an operation ... */
+  interface Meta {
+    v: number;                   // META_VERSION it was saved with
+    sp: number;                  // Strategic Points to spend
+    jets: Record<string, boolean>; perks: Record<string, number>; ach: Record<string, boolean>;
+    skins: Record<string, any>;
+    sel?: Record<string, string>;                    // the skin each jet wears
+    patches: Record<string, any>; veterancy: Record<string, any>;
+    campaign: Record<string, any>; stars: Record<string, any>; weekly: Record<string, any>;
+    callsign: string; emblem: string;
+    slot2: boolean;              // a second special may be fitted
+    bossRushUnlocked: boolean; bossRushBest: number;
+  }
+  /** The run's counters for one level alone (levelRunDelta), and what stars are measured against. */
+  type LevelResult = Partial<typeof import('./state.js').run> & { expectedKills?: number };
   /** One attempt at a campaign level. */
   interface Sortie {
     snapshot: { rp: number; score: number } | null;   // what a failed attempt goes back to

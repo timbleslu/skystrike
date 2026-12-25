@@ -121,7 +121,7 @@ export function makePostPass(frag, uniforms) {
 }
 function buildPostFX() {
   const rtOpts = { type: THREE.HalfFloatType, depthBuffer: false };
-  const P = { mips: [], tmps: [], quad: null, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), scene: new THREE.Scene() };
+  const P = { rt: null, bright: null, blur: null, composite: null, mips: [], tmps: [], quad: null, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), scene: new THREE.Scene() };
   P.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
   if (renderer.capabilities.isWebGL2) P.rt.depthTexture = new THREE.DepthTexture(1, 1);   // volumetric clouds stop at the scene
   for (let i = 0; i < BLOOM.levels; i++) { P.mips.push(new THREE.WebGLRenderTarget(1, 1, rtOpts)); P.tmps.push(new THREE.WebGLRenderTarget(1, 1, rtOpts)); }
@@ -433,7 +433,7 @@ export function applyTimeOfDay(tod) {
    DECK (fog thins as you climb out of it), storm buffets and the fading of lightning. drawWeatherOverlay draws the
    rain, snow or sand of the biome. */
 export const _wx = { t: 1, d0: 0, d1: 0, c0: null, c1: null, s0: 1, s1: 1, density: 0, buffetT: 0,
-  ov0: 0, ov1: 0, dk0: 0, dk1: 0, l0: 1, l1: 1, ov: 0, deck: 0, light: 1, flash: 0 };
+  ov0: 0, ov1: 0, dk0: 0, dk1: 0, l0: 1, l1: 1, ov: 0, deck: 0, deckDrift: 0, light: 1, flash: 0 };
 function _weatherTargets(type) {
   const T = TODS[timeOfDay];
   const fc = new THREE.Color(T.fog), night = T.stars;
@@ -543,7 +543,7 @@ function updateCloudDeck(dt) {
   if (!cloudDeck || !cloudDeck.visible || !camera) return;
   cloudDeck.position.x = camera.position.x; cloudDeck.position.z = camera.position.z;
   const m = cloudDeck.material.map, rep = m.repeat.x;
-  _wx.deckDrift = (_wx.deckDrift || 0) + dt * 22;   // the ceiling crawls with the wind
+  _wx.deckDrift += dt * 22;   // the ceiling crawls with the wind
   m.offset.set(((camera.position.x + _wx.deckDrift) / CLOUD_DECK_SIZE) * rep % 1, (-camera.position.z / CLOUD_DECK_SIZE) * rep % 1);
 }
 const RAIN_MAX = 240;
@@ -620,7 +620,7 @@ export function drawWeather(dt) {
 }
 
 export let groundObjGroup = null;
-const GOBJ_TPL = {};
+const GOBJ_TPL = { rockGeo: null, mat: null, trunkGeo: null, coniferGeo: null, broadleafGeo: null, wallGeo: null, gableGeo: null, flatRoofGeo: null, roadMat: null };
 function groundObjTemplates() {
   if (GOBJ_TPL.rockGeo) return GOBJ_TPL;
   const shared = (o) => { o.userData.shared = true; return o; };
@@ -814,6 +814,7 @@ export function removePlatform() {
   platform = null;
 }
 
+/** Shapes and materials that many things share; initThree fills it. @type {Record<string, any>} */
 export const ASSET = {};
 
 function mergeGeos(geos) {
@@ -873,7 +874,7 @@ export function buildAssets() {
       const f = missileFinGeo(0.85, 2.3, 2.9, 1.65, 7.7); f.rotateZ(a); fins.push(f);
       const c = missileFinGeo(0.85, 1.35, 1.5, 0.95, -5.4); c.rotateZ(a); fins.push(c);
     }
-    ASSET.missileHullGeo = mergeGeos([nose, body, tail].concat(fins));
+    ASSET.missileHullGeo = mergeGeos([nose, body, tail, ...fins]);
     const seeker = new THREE.SphereGeometry(0.36, 14, 10); seeker.translate(0, 0, -11.75);
     const band = z => { const b = new THREE.CylinderGeometry(R + 0.045, R + 0.045, 0.55, 24, 1, true); b.rotateX(Math.PI / 2); b.translate(0, 0, z); return b; };
     const exDisc = new THREE.CircleGeometry(0.62, 16); exDisc.translate(0, 0, 11.22);

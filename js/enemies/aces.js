@@ -102,6 +102,6 @@ export function turncoatKind() {
       cue.banner('banner.betrayal'); sound.warn();
       return e;
     },
-    killed() { if (!missionNotes._houndDown) { missionNotes._houndDown = true; cue.radio('pike', 'comms.gen.houndDown'); } },
+    killed() { if (!missionNotes.houndDown) { missionNotes.houndDown = true; cue.radio('pike', 'comms.gen.houndDown'); } },
   };
 }

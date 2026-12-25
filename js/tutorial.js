@@ -49,10 +49,7 @@ export function startTutorial() {
   tutorial.prevMissiles = run.missiles || 0;
   if (el.tutSkip) {
     el.tutSkip.textContent = t('tut.skip');
-    if (!el.tutSkip._wired) {
-      el.tutSkip._wired = true;
-      el.tutSkip.addEventListener('click', skipTutorial);
-    }
+    el.tutSkip.addEventListener('click', skipTutorial);   // the same function twice still counts once
   }
   renderTutorial();
 }

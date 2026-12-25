@@ -58,6 +58,9 @@ function freshRun(mode = 'endless', seed = 1, rules = SHARED_RULES) {
     time: 0,                     // seconds flown. Pausing stops it, so rules and in-flight timers read this, never the real clock
     shots: 0, hits: 0, missiles: 0, kills: 0, ground: 0, boss: 0, missions: 0, escortKills: 0,
     pMissiles: 0, pGunKills: 0, pFlares: 0, lastRivalWave: 0, damageTaken: 0, cleanWaves: 0,
+    spawned: 0,                  // enemies that came, for the star that asks how many of them fell
+    allyLosses: 0, spotted: 0, barrageHits: 0, coverBlown: 0,
+    waveReached: 0, rivalLevel: 0, timeSecs: 0,      // filled in when the run is over
   };
 }
 export let run = freshRun();

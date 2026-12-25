@@ -28,6 +28,7 @@ const PITCH_VARIATION = [0, -0.04, 0.025, -0.015, 0.04, 0.01];
 export class AudioEngine {
   constructor() {
     this.on = false;
+    /** What each channel played last, and when it may play again. @type {Record<string, { next: number, take: number }>} */
     this.voices = {};
   }
   init() {
@@ -47,6 +48,7 @@ export class AudioEngine {
     for (const type of ['click', 'keydown']) addEventListener(type, () => this.resume());
     document.addEventListener('visibilitychange', () => document.hidden ? this.ctx.suspend() : this.resume());
     this.startEngine();
+    /** @type {Record<string, AudioBuffer>} */
     this.effects = {};
     for (const name of EFFECT_FILES) this.loadEffect(name);
     this.resume();

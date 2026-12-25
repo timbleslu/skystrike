@@ -19,6 +19,7 @@ import { createEnemy } from './index.js';
 
 const RIVAL_NAMES = ['VULTURE', 'HAVOC', 'WIDOWMAKER', 'CERBERUS', 'MANTIS', 'JACKAL', 'BARON', 'WRAITH', 'KESTREL', 'OMEN'];
 const RIVAL_KEY = 'skystrike_rival';
+/** @type {ReturnType<typeof genRival> | null} */
 export let rival = null;
 
 export function rivalDue(wave, lastRivalWave, enabled) {
