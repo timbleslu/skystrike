@@ -1,4 +1,4 @@
-/* Dev-only: build each roster jet as the game does (buildJetOrGLTF player path → afterburner),
+/* Dev-only: build each roster jet as the game does (buildHeroJet, afterburner),
    throttle the engines up, and render a rear-3/4 grid with the game's env lighting — one screenshot
    to verify per-jet FLAMES (count/position) + COLOUR/texture + orientation. Usage: node scripts/jets-sheet.mjs [out.png] */
 import { launchGame } from './lib/boot.mjs';
@@ -10,7 +10,7 @@ const skinId = process.argv[5] || '';
 
 const { page, boot, root, close } = await launchGame({ draw: true, viewport: { width: 1500, height: 1150 } });
 await boot();
-await page.waitForFunction(() => Object.keys(jetGLTF).length >= 13, { timeout: 20000 }).catch(() => {});
+await page.evaluate(() => Promise.all(Object.keys(JET_MODELS).map(shape => new Promise(done => loadJetModel(shape, done)))));
 
 const dataUrl = await page.evaluate(({ view, shapesArg, skinId }) => {
   const ALL = ['F22', 'SU57', 'J20', 'F35', 'EFT', 'TEJAS', 'RAFALE', 'FA18', 'J36', 'F47', 'J50', 'STD', 'BOMBER'];
@@ -35,7 +35,7 @@ const dataUrl = await page.evaluate(({ view, shapesArg, skinId }) => {
       if (/^[0-2]$/.test(skinId) && list && list[+skinId]) paint = resolveSkin(jet, list[+skinId].id);
       else paint = resolveSkin(jet, skinId);
     } else paint = jet ? jetPaint(jet) : { color: 0xdfe4ea, accent: 0xff7a2a };
-    const clone = buildJetOrGLTF(paint.color, paint.accent, SHAPES[id], true, { skin: paint });
+    const clone = buildHeroJet(paint.color, paint.accent, SHAPES[id], { skin: paint });
     if (clone.userData.engines) animEngines(clone, 0.95);
     const gx = ((k % cols) - (cols - 1) / 2) * cell;
     const gr = (Math.floor(k / cols) - (rows - 1) / 2) * cell;

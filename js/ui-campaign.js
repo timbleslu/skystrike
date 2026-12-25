@@ -17,6 +17,8 @@ import { levelBlurbKey, OPERATIONS } from './opmap.js';
 import { allyGroundY, fmtClock, sweepKills } from './missions.js';
 import { resetAwacs } from './combat.js';
 import { currentCampaignLevel } from './waves.js';
+import { loadJetModel } from './models.js';
+import { loadProps } from './props.js';
 import { showScreen } from './nav.js';
 import {
   clearComms, dismissMissionCard, g, hideLoading, hideOutroStamp, radioKey, showBanner, showLoading, showMissionIntro, showOutroStamp
@@ -288,6 +290,7 @@ function renderSortieCard(op, idx, states) {
 export function openBriefing(opId, idx) {
   const op = opById(opId); if (!op) return;
   const lvl = op.levels[idx]; if (!lvl) return;
+  loadProps(op.biome); loadJetModel(lvl.boss?.shape);   // on their way while the player reads
   const ov = g('briefing'); if (!ov) return;
   setTxt('briefTitle', slotLabel(op, idx) + '  ' + t(lvl.nameKey));
   const bc = g('briefCond'); if (bc) bc.innerHTML = '<span>' + cwEsc(t(op.nameKey)) + '</span>' + condLabel(lvl).map(c => '<span>' + cwEsc(c) + '</span>').join('');

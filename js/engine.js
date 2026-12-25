@@ -16,7 +16,6 @@ import { buildSeaMat } from './sea.js';
 import { cloudVolSupported, renderCloudVol, sizeCloudVol } from './clouds-vol.js';
 import { loadFlipbooks } from './fx-flip.js';
 import { BIOME_BLDS, BIOME_TREES, loadProps, loadUnitModels, PROP_WORLD_SCALE, propBuckets, PROPS, UNIT_MODELS } from './props.js';
-import { loadJetModels } from './models.js';
 import { OPERATIONS } from './opmap.js';
 import { g, shakeCam, showBanner } from './ui-hud.js';
 import { initTouchControls, isTouchEnabled } from './controls.js';
@@ -370,7 +369,6 @@ const GFX_SHADOW = {
 };
 export function applyGfxQuality() {
   if (!sun) return;
-  loadJetModels();
   const s = GFX_SHADOW[gfxTier] || GFX_SHADOW.high;
   sun.shadow.mapSize.set(s.map, s.map);
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }   // force realloc at the new resolution
@@ -879,24 +877,23 @@ export function buildGroundObjects() {
   if (!plan.length) return;
   const tpl = groundObjTemplates();
   const cast = gfxTier === 'high';
-  loadProps();   // first call starts the background load; ready families replace placeholders on rebuild
+  loadProps(arenaBiome);   // what is not here yet has a placeholder, and calls this again when it arrives
   const tintToward = (hex, k) => _gobjC.setHex(hex).lerp(_gobjW, k).getHex();
-  const rocks = [], trees = [], blds = [], roads = [];
+  const rocks = [], trees = [], blds = [], roads = [], props = PROPS[arenaBiome];
   for (const o of plan) {
     o.y = surfaceH(o.x, o.z);
     (o.type === 'rock' ? rocks : o.type === 'tree' ? trees : o.type === 'building' ? blds : roads).push(o);
   }
   const shade = (hex, o, k, amt) => _gobjC.setHex(hex).multiplyScalar(1 - amt + _gj(o, k) * amt * 2).getHex();
   groundObjGroup = new THREE.Group();
-  if (rocks.length && PROPS.rocks && PROPS.rocks.length) {
-    for (const [r, objs] of propBuckets(rocks, PROPS.rocks, 12))
+  if (rocks.length && props) {
+    for (const [r, objs] of propBuckets(rocks, props.rocks, 12))
       groundObjGroup.add(makeInstanced(r.geo, r.mat, objs, cast, (o, i, s) => { s.sx = s.sy = s.sz = o.scale * 0.6; return tintToward(shade(B.rock, o, 1, 0.18), 0.35); }));
   } else if (rocks.length) groundObjGroup.add(makeInstanced(tpl.rockGeo, tpl.mat, rocks, cast, (o) => shade(B.rock, o, 1, 0.18)));
-  const treeKinds = (BIOME_TREES[arenaBiome] || BIOME_TREES.temperate).filter(k => PROPS.veg && PROPS.veg[k]);
-  if (trees.length && treeKinds.length) {
+  if (trees.length && props) {
     // real trees: uniform scale with the plan's size jitter, canopy tint softened (the atlas is already green)
-    for (const [k, objs] of propBuckets(trees, treeKinds, 11))
-      groundObjGroup.add(makeInstanced(PROPS.veg[k].geo, PROPS.veg[k].mat, objs, cast,
+    for (const [k, objs] of propBuckets(trees, BIOME_TREES[arenaBiome], 11))
+      groundObjGroup.add(makeInstanced(props.trees[k].geo, props.trees[k].mat, objs, cast,
         (o, i, s) => { s.sx = s.sy = s.sz = 1.3 * PROP_WORLD_SCALE * o.scale * (0.8 + _gj(o, 2) * 0.6); return tintToward(shade(B.canopy, o, 3, 0.22), 0.2); }));
   } else if (trees.length) {
     const tall = (o, i, s) => { s.sy = o.scale * (0.85 + _gj(o, 2) * 0.6); };
@@ -904,10 +901,9 @@ export function buildGroundObjects() {
     groundObjGroup.add(makeInstanced(B.tree === 'broadleaf' ? tpl.broadleafGeo : tpl.coniferGeo, tpl.mat, trees, cast,
       (o, i, s) => { tall(o, i, s); return shade(B.canopy, o, 3, 0.22); }));
   }
-  const town = PROPS.town[arenaBiome], bldKinds = town ? BIOME_BLDS.filter(k => town[k]) : [];
-  if (blds.length && bldKinds.length) {
-    for (const [k, objs] of propBuckets(blds, bldKinds, 10))
-      groundObjGroup.add(makeInstanced(town[k].geo, town[k].mat, objs, cast,
+  if (blds.length && props) {
+    for (const [k, objs] of propBuckets(blds, BIOME_BLDS, 10))
+      groundObjGroup.add(makeInstanced(props.town[k].geo, props.town[k].mat, objs, cast,
         (o, i, s) => { s.sx = s.sy = s.sz = PROP_WORLD_SCALE * (0.9 + _gj(o, 4) * 0.3); return tintToward(B.walls[Math.floor(_gj(o, 8) * B.walls.length)], 0.55); }));
   } else if (blds.length) {
     const dims = (o, i, s) => {

@@ -5,14 +5,14 @@ import { DIFFS, settings } from './prefs.js';
 import { player, setPlayer } from './state.js';
 import { glowTex, scene, terrainH } from './engine.js';
 import { SHAPES } from './airframes.js';
-import { buildJetOrGLTF } from './models.js';
+import { buildHeroJet } from './models.js';
 import { jetPaint } from './meta.js';
 import { SPECIALS, specialSlot } from './specials.js';
 
 export function createPlayer(idx) {
   const j = JETS[idx], st = jetStats(j);
   const paint = jetPaint(j);   // OWNED skin only — an unowned hangar preview must never reach gameplay
-  const mesh = buildJetOrGLTF(paint.color, paint.accent, SHAPES[j.shape], true, { skin: paint }); scene.add(mesh);
+  const mesh = buildHeroJet(paint.color, paint.accent, SHAPES[j.shape], { skin: paint }); scene.add(mesh);
   // muzzle flash: one persistent sprite, blinked on by fireGun
   const muzzle = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffd76a, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
   muzzle.position.set(0, 0, -14); muzzle.scale.setScalar(14); muzzle.visible = false; mesh.add(muzzle);

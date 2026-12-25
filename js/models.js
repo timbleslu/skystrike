@@ -1,14 +1,11 @@
 /* SKYSTRIKE — models.js: builds every jet, vehicle and ship, and loads the Blender jets. */
 import * as THREE from '../vendor/three.module.min.js';
 import { clamp, lerp, TWO_PI } from './core.js';
-import { JETS } from './roster.js';
-import { settings } from './prefs.js';
-import { gfxTier, glowTex, makeMarker, scene } from './engine.js';
+import { disposeGroup, gfxTier, glowTex, makeMarker, scene } from './engine.js';
 import { atmoUniforms } from './atmosphere.js';
 import { unitModel } from './props.js';
-import { gltfLoader } from './gltf.js';
+import { loadModel } from './gltf.js';
 import { SHAPES } from './airframes.js';
-import { previewJet, selectJet } from './ui-hangar.js';
 
 /* Jet geometry is deterministic per key, so build it once and share it (per-spawn triangulation
    caused the wave-start freeze). Tagged userData.shared so disposeGroup never frees geometry still
@@ -406,90 +403,74 @@ export function buildJet(color, accent, cfg, hero) {
   addBurner(g, { xs, y: 0, z, rad: rR, flat }, accent, !!hero);
   g.userData.heatMat = nozIn;
   g.userData.body = body;
-  g.userData.cfg = cfg;
+  g.userData.span = cfg.wingspan;
   markShadowCasters(g);
   return g;
 }
 
-/* glTF hero models (High tier; buildJet until loaded / on Low): loaded once, centred, oriented and
-   scaled, then cloned per spawn. All exports point their nose at -Z. len = target max dimension. */
-const JET_MODELS = {
-  F22:    { file: 'f22.glb',    rotY: 0, len: 26 },
-  SU57:   { file: 'su57.glb',   rotY: 0, len: 26 },
-  RAFALE: { file: 'rafale.glb', rotY: 0, len: 26 },
-  EFT:    { file: 'eft.glb',    rotY: 0, len: 26 },
-  FA18:   { file: 'fa18.glb',   rotY: 0, len: 26 },
-  J20:    { file: 'j20.glb',    rotY: 0, len: 26 },
-  J36:    { file: 'j36.glb',    rotY: 0, len: 28 },
-  F35:    { file: 'f35.glb',    rotY: 0, len: 26 },
-  F47:    { file: 'f47.glb',    rotY: 0, len: 26 },
-  J50:    { file: 'j50.glb',    rotY: 0, len: 26 },
-  TEJAS:  { file: 'tejas.glb',  rotY: 0, len: 24 },
-  STD:    { file: 'std.glb',    rotY: 0, len: 26 },
-  BOMBER: { file: 'bomber.glb', rotY: 0, len: 44 },
+/* Detailed jet models: assets/jets/<shape in lower case>.glb, nose at -Z. `len` is the longest side in game units.
+   `painted`: has skins, so applyPaint colours it; the others keep the colours of their file.
+   Burner, tuned by eye against the nozzles: xw = half the gap between twin nozzles, dy = up(+)/down(-), dz = aft(+)/forward(-). */
+export const JET_MODELS = {
+  F22:    { len: 26, xw: 1.4, dy: -1.1, dz: -0.9 },
+  SU57:   { len: 26, xw: 2.4, dy: -0.45, dz: -1.05 },
+  RAFALE: { len: 26, xw: 1.55, dy: -1.1, dz: 0.45 },
+  EFT:    { len: 26, xw: 1.4, dy: -1.2, dz: 0.45, painted: true },
+  FA18:   { len: 26, xw: 1.4, dy: -1, dz: -0.1, painted: true },
+  J20:    { len: 26, xw: 1.1, dy: -0.55, dz: 0.45, painted: true },
+  J36:    { len: 28, xw: 1.1, dy: 0.25, dz: -0.65, painted: true },
+  F35:    { len: 26, dy: -0.7, dz: -0.75 },
+  F47:    { len: 26, xw: 1.55, dy: 0, dz: 0.45, painted: true },
+  J50:    { len: 26, xw: 1.45, dy: 0.3, dz: 0.1, painted: true },
+  TEJAS:  { len: 24, dy: -1, dz: 0.45 },
+  STD:    { len: 26, dy: -0.85, dz: -0.1, painted: true },
+  BOMBER: { len: 44, xw: 2.85, dy: 0.3, dz: -3 },
 };
-/* afterburner anchor tweaks, tuned visually against the model nozzles: xw = half twin-nozzle spacing
-   (default 1.1), dy = plume up(+)/down(-), dz = plume aft(+)/forward(-) */
-const BURN_OVERRIDE = {
-  F22:    { dy: -1.1, dz: -0.9, xw: 1.4 },
-  SU57:   { dy: -0.45, dz: -1.05, xw: 2.4 },
-  RAFALE: { dy: -1.1, dz: 0.45, xw: 1.55 },
-  EFT:    { dy: -1.2, dz: 0.45, xw: 1.4 },
-  FA18:   { dy: -1, dz: -0.1, xw: 1.4 },
-  J20:    { dy: -0.55, dz: 0.45 },
-  J36:    { dy: 0.25, dz: -0.65 },
-  F35:    { dy: -0.7, dz: -0.75 },
-  F47:    { dz: 0.45, xw: 1.55 },
-  J50:    { dy: 0.3, dz: 0.1, xw: 1.45 },
-  TEJAS:  { dy: -1, dz: 0.45 },
-  STD:    { dy: -0.85, dz: -0.1 },
-  BOMBER: { dy: 0.3, dz: -3, xw: 2.85 },
-};
-/* Only jets with selectable skins use applyPaint. The others keep their exported material colours. */
-const SKINNABLE_SHAPES = { F47: 1, J20: 1, J36: 1, J50: 1, STD: 1, EFT: 1, FA18: 1 };
-let jetModelsStarted = false;
-export const jetGLTF = {};   // loaded models by shape, cloned for each jet
-export function loadJetModels() {
-  if (gfxTier === 'low' || jetModelsStarted) return;
-  jetModelsStarted = true;   // one batch, including when switching up from Low
-  Object.keys(JET_MODELS).forEach(id => {
-    const spec = JET_MODELS[id];
-    gltfLoader().load('assets/jets/' + spec.file, (gl) => {
-      const obj = gl.scene;
-      const box = new THREE.Box3().setFromObject(obj);
-      obj.position.sub(box.getCenter(new THREE.Vector3()));
-      const wrap = new THREE.Group(); wrap.add(obj);
-      wrap.rotation.y = spec.rotY;
-      const size = box.getSize(new THREE.Vector3());
-      wrap.scale.setScalar(spec.len / Math.max(size.x, size.y, size.z));
-      wrap.traverse(o => {                                      // shared template — disposeGroup must never free it
-        if (o.isMesh) {
-          if (o.geometry) o.geometry.userData.shared = true;
-          const m = o.material; (Array.isArray(m) ? m : [m]).forEach(mm => { if (mm) mm.userData.shared = true; });
-          if (!o.material || !o.material.transparent) o.castShadow = true;
-        }
-      });
-      wrap.userData.skinnable = !!SKINNABLE_SHAPES[id];
-      // afterburner anchors from the oriented bbox: just inside the tail (+Z), slightly below centre
-      const bb = new THREE.Box3().setFromObject(wrap);
-      const bs = bb.getSize(new THREE.Vector3()), bc = bb.getCenter(new THREE.Vector3());
-      const sp = SHAPES[id], cnt = sp.engines;
-      const tw = BURN_OVERRIDE[id] || {};
-      const xw = tw.xw != null ? tw.xw : 1.1;
-      wrap.userData.burn = {
-        z: bb.max.z - 0.5 + (tw.dz || 0),
-        y: bc.y - bs.y * 0.12 + (tw.dy || 0),
-        xs: cnt === 1 ? [0] : cnt === 3 ? [-2 * xw, 0, 2 * xw] : [-xw, xw],
-        rad: sp.flyingWing ? 0.5 : 1,   // subtle flying-wing exhaust
-      };
-      jetGLTF[id] = wrap;
-      // hangar previewing this shape → re-select so the model swaps in
-      if (previewJet && JETS[settings.selectedJet].shape === id) selectJet(settings.selectedJet);
-    }, undefined, err => console.warn('jet glTF load failed:', spec.file, err));
+export const jetModelUrl = shape => 'assets/jets/' + shape.toLowerCase() + '.glb';
+/** Models that have arrived, by shape. Each jet is a clone of one. */
+export const jetGLTF = {};
+/** Per shape on its way: what to do when it is here. @type {Record<string, (() => void)[]>} */
+const waiting = {};
+/* Fetches a jet's model the first time somebody asks for it. After a failed download the next request tries again. */
+export function loadJetModel(shape, ready = () => {}) {
+  if (gfxTier === 'low' || !JET_MODELS[shape]) return;
+  if (jetGLTF[shape]) { ready(); return; }
+  if (waiting[shape]) { waiting[shape].push(ready); return; }
+  const queue = waiting[shape] = [ready];
+  loadModel(jetModelUrl(shape), gltf => {
+    jetGLTF[shape] = jetTemplate(shape, gltf.scene);
+    delete waiting[shape];
+    for (const go of queue) go();
+  }, err => {
+    delete waiting[shape];
+    console.warn('jet model failed to load:', shape, err);
   });
 }
+/* centred, at game scale, with its measurements */
+function jetTemplate(shape, model) {
+  const { len, xw = 0, dy, dz } = JET_MODELS[shape], { engines, flyingWing } = SHAPES[shape];
+  const box = new THREE.Box3().setFromObject(model), size = box.getSize(new THREE.Vector3());
+  model.position.sub(box.getCenter(new THREE.Vector3()));
+  const template = new THREE.Group(); template.add(model);
+  template.scale.setScalar(len / Math.max(size.x, size.y, size.z));
+  template.traverse(o => {   // disposeGroup must never free it
+    if (!o.isMesh) return;
+    o.geometry.userData.shared = true;
+    for (const m of [o.material].flat()) m.userData.shared = true;
+    if (!o.material.transparent) o.castShadow = true;
+  });
+  const out = new THREE.Box3().setFromObject(template);
+  template.userData.span = out.max.x;
+  template.userData.burn = {   // just inside the tail (+Z), slightly below the centre
+    z: out.max.z - 0.5 + dz,
+    y: (out.min.y + out.max.y) / 2 - (out.max.y - out.min.y) * 0.12 + dy,
+    xs: engines === 1 ? [0] : engines === 3 ? [-2 * xw, 0, 2 * xw] : [-xw, xw],
+    rad: flyingWing ? 0.5 : 1,   // subtle flying-wing exhaust
+  };
+  return template;
+}
 
-/* afterburner plume on the game-space clone group at burn = { z, y, xs[], rad } (see loadJetModels);
+/* afterburner plume on the game-space clone group at burn = { z, y, xs[], rad } (see jetTemplate);
    builds the userData.engines contract animEngines drives. Geometry is cached per radius; materials
    are per-instance so disposeGroup frees them. */
 function addBurner(g, burn, accent, detailed = true) {
@@ -554,39 +535,56 @@ function applyPaint(obj, paint) {
 
 /* clone a loaded template; the scaled model nests in an outer game-space group so the burner
    attaches in un-scaled game coords */
-function cloneJetGLTF(id, color, accent, opts) {
-  const inner = jetGLTF[id].clone(true);
-  const g = new THREE.Group();
-  g.add(inner);
-  if (jetGLTF[id].userData.skinnable && (opts.skin || typeof color === 'number')) applyPaint(inner, opts.skin || color);
-  else if (opts.enemy) applyFoeTint(inner);
-  const burn = jetGLTF[id].userData.burn;
-  if (burn) addBurner(g, burn, accent);
-  g.userData.gltf = true;
+/** @param {{ skin?: any, enemy?: boolean }} opts */
+function cloneJetModel(shape, color, accent, opts) {
+  const { span, burn } = jetGLTF[shape].userData, model = jetGLTF[shape].clone(true), g = new THREE.Group();
+  g.add(model);
+  if (JET_MODELS[shape].painted) applyPaint(model, opts.skin || color);
+  else if (opts.enemy) applyFoeTint(model);
+  addBurner(g, burn, accent);
+  g.userData.span = span;
   return g;
 }
 
-/* hero jets use the glTF model on High tier once loaded */
-export function buildJetOrGLTF(color, accent, cfg, hero, opts) {
-  if (hero && jetGLTF[cfg.id] && gfxTier !== 'low') return cloneJetGLTF(cfg.id, color, accent, opts);
-  return buildJet(color, accent, cfg, hero);
+/* A jet in full detail. While its model is on the way (always on Low) it flies in its drawn form, then the model
+   takes over. `dress` recolours either of them. What the drawn form has in userData and the model lacks goes away. */
+/** @param {{ skin?: any, enemy?: boolean, dress?: (form: any) => void }} [opts] */
+export function buildHeroJet(color, accent, cfg, opts = {}) {
+  const jet = new THREE.Group();
+  const wear = form => {
+    opts.dress?.(form);
+    const old = jet.userData.form;
+    if (old) { jet.remove(old); disposeGroup(old); }
+    jet.add(form);
+    Object.assign(jet.userData, { body: null, heatMat: null, ...form.userData, form });
+  };
+  const model = () => cloneJetModel(cfg.id, color, accent, opts);
+  if (jetGLTF[cfg.id] && gfxTier !== 'low') wear(model());
+  else {
+    const drawn = buildJet(color, accent, cfg, true);
+    drawn.scale.setScalar(cfg.drawnScale || 1);
+    wear(drawn);
+    loadJetModel(cfg.id, () => { if (jet.parent) wear(model()); });
+  }
+  return jet;
 }
-function buildBomber() {
-  const g = buildJetOrGLTF(0x8a9468, 0xffb060, SHAPES.BOMBER, true, { enemy: true });
-  if (!g.userData.gltf) g.scale.setScalar(1.7);   // glTF is pre-scaled
-  return g;
-}
+const buildBomber = () => buildHeroJet(0x8a9468, 0xffb060, SHAPES.BOMBER, { enemy: true });
 const ENEMY_MODELS = { boss: buildBoss, bomber: buildBomber, drone: buildDrone, sam: buildGround, aaa: buildAAA, radar: buildRadar, truck: buildTruck };
 /* The model of an enemy: its own, or a jet with the airframe `shapeKey`, in the kind's paint. */
 /** @param {EnemyKind} kind @param {string | null} shapeKey */
 export function buildEnemy(kind, shapeKey) {
-  const g = shapeKey ? buildJetOrGLTF(0xff5a5a, 0xff2a2a, SHAPES[shapeKey] || SHAPES.ENEMY, !!kind.hero, { enemy: true }) : ENEMY_MODELS[kind.model]();
-  const { body, engines = [] } = g.userData, paint = kind.paint;
-  if (body) {
-    if (paint.body != null) body.color.setHex(paint.body);
-    body.emissive = new THREE.Color(paint.emissive); body.emissiveIntensity = paint.intensity;
-  }
-  if (paint.glow != null) for (const engine of engines) { engine.glow.material.color.setHex(paint.glow); engine.flame.material.color.setHex(paint.flame); }
+  const paint = kind.paint, cfg = SHAPES[shapeKey] || SHAPES.ENEMY;
+  const dress = form => {
+    const { body, engines = [] } = form.userData;
+    if (body) {
+      if (paint.body != null) body.color.setHex(paint.body);
+      body.emissive = new THREE.Color(paint.emissive); body.emissiveIntensity = paint.intensity;
+    }
+    if (paint.glow != null) for (const engine of engines) { engine.glow.material.color.setHex(paint.glow); engine.flame.material.color.setHex(paint.flame); }
+  };
+  if (shapeKey && kind.hero) return buildHeroJet(0xff5a5a, 0xff2a2a, cfg, { enemy: true, dress });
+  const g = shapeKey ? buildJet(0xff5a5a, 0xff2a2a, cfg) : ENEMY_MODELS[kind.model]();
+  dress(g);
   return g;
 }
 function buildBoss() {
@@ -698,8 +696,7 @@ export function buildShip() {
   return g;
 }
 export function buildTransport() {
-  const g = buildJetOrGLTF(0x8f9c94, 0x46ff8c, SHAPES.BOMBER, true, {});
-  if (!g.userData.gltf) g.scale.setScalar(1.7);
+  const g = buildHeroJet(0x8f9c94, 0x46ff8c, SHAPES.BOMBER);
   allyBeacon(g, 18, 0, 9, 6, 0.85);
   return g;
 }

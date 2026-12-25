@@ -1,5 +1,5 @@
-/* A page where every element exists and does nothing, for tests of files that also paint, show or play something.
-   Import it before those files. */
+/* A page where every element exists and does nothing, and where no download ever arrives. For tests of files that
+   also paint, show, play or load something. Import it before those files. */
 const blank = new Proxy(function () {}, {
   get: (_, key) => key === Symbol.toPrimitive ? () => 0
     : key === Symbol.iterator ? Array.prototype.values.bind([])
@@ -8,3 +8,5 @@ const blank = new Proxy(function () {}, {
   apply: () => blank,
 });
 globalThis.document = blank;
+globalThis.Request = blank;
+globalThis.fetch = () => new Promise(() => {});

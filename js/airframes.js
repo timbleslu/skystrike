@@ -88,7 +88,7 @@ export const SHAPES = {
           vtail:{type:'twin', base:1.8, tip:0.6, h:2.2, sweep:1.2, x:0.9, z:3.6, cant:0.7},
           lerx:false, engines:1, gap:0, intake:'dorsal', wingspan:6.8,
           clean:true, noCanopy:true, facetNose:true },
-  BOMBER:{ len:21, noseLen:4, frontR:2.2, rearR:1.7, flat:0.5,
+  BOMBER:{ len:21, noseLen:4, frontR:2.2, rearR:1.7, flat:0.5, drawnScale:1.7,
           wing:[[2.0,-8.0],[15,2.0],[15,3.8],[10.5,0.8],[6.0,5.2],[2.2,1.6]],
           wingY:0, wingThick:1.15,
           lerx:false, engines:2, gap:5.0, intake:'none', wingspan:15,

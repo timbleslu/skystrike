@@ -977,7 +977,7 @@ export function updatePlayer(dt) {
   {
     const pull = (player.highG || Math.abs(player.pitchRate) > tb * 0.8) && player.speed > 240;
     rb.tipK += ((pull ? 1 : 0) - rb.tipK) * Math.min(1, dt * 6);
-    const span = (player.group.userData.cfg && player.group.userData.cfg.wingspan) || 9;
+    const { span } = player.group.userData;
     ribbonEmit(rb.tipL, t4.copy(pos).addScaledVector(rgt, -span), rb.tipK);
     ribbonEmit(rb.tipR, t4.copy(pos).addScaledVector(rgt, span), rb.tipK);
   }

@@ -10,7 +10,7 @@ import { spBalance } from './meta.js';
 import { el, g, isShown, putText, replayClass } from './ui-hud.js';
 import { renderTutorial, tutorial } from './tutorial.js';
 import { renderArmory, renderDraftBar, renderTechTree, techTab } from './ui-tech.js';
-import { refreshLaunchSub, renderJetCard, renderKillBoard, renderMetaScreen } from './ui-hangar.js';
+import { previewJet, refreshLaunchSub, renderJetCard, renderKillBoard, renderMetaScreen, selectJet } from './ui-hangar.js';
 import { refreshBossRushEntry, refreshDailyEntry, refreshWeeklyEntry } from './ui-flow.js';
 import { applyButtonStyle, haptic, recenterMotion, requestMotionPermission, stopMotion } from './controls.js';
 
@@ -79,7 +79,7 @@ const AFTER_CHANGE = {
   unitSystem: applyUnitLabels,
   hudScale: applyHudScale,
   uiScale: applyUiScale,
-  gfxQuality() { refreshGfxTier(); applyGfxQuality(); },
+  gfxQuality() { refreshGfxTier(); applyGfxQuality(); if (previewJet) selectJet(settings.selectedJet); },
   buttonOpacity: applyButtonStyle,
   buttonLayout: applyButtonStyle,
   async mobileControl() {

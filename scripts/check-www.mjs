@@ -6,7 +6,8 @@ import { GLTFLoader } from '../www/vendor/GLTFLoader.js';
 import { EFFECT_FILES } from '../www/js/audio.js';
 import { loadFlipbooks } from '../www/js/fx-flip.js';
 import { loadTerrainPhotos } from '../www/js/gfx-textures.js';
-import { loadJetModels } from '../www/js/models.js';
+import { BIOMES } from '../www/js/core.js';
+import { JET_MODELS, jetModelUrl } from '../www/js/models.js';
 import { MUSIC_FLIGHT, MUSIC_MENU } from '../www/js/music.js';
 import { loadProps, loadUnitModels } from '../www/js/props.js';
 
@@ -19,11 +20,12 @@ for (const [, id] of html.matchAll(/\sid="([^"]+)"/g)) {
 
 const requests = new Set();
 TextureLoader.prototype.load = GLTFLoader.prototype.load = url => { requests.add(url); return { userData: {} }; };
-for (const load of [loadTerrainPhotos, loadFlipbooks, loadProps, loadUnitModels, loadJetModels]) {
+for (const load of [loadTerrainPhotos, loadFlipbooks, loadUnitModels, ...Object.keys(BIOMES).map(biome => () => loadProps(biome))]) {
   const before = requests.size;
   load();
-  if (requests.size === before) throw Error(load.name + ' made no asset requests');
+  if (requests.size === before) throw Error((load.name || load) + ' made no asset requests');
 }
+for (const shape of Object.keys(JET_MODELS)) requests.add(jetModelUrl(shape));
 for (const name of EFFECT_FILES) requests.add('assets/audio/' + name + '.wav');
 for (const name of [...MUSIC_MENU, ...MUSIC_FLIGHT]) requests.add('assets/music/' + name + '.mp3');
 for (const url of requests) {

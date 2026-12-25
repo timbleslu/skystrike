@@ -9,7 +9,7 @@ import { genText, jetText, metaText, t, tf } from './i18n.js';
 import { audio } from './audio.js';
 import { clock, disposeGroup } from './engine.js';
 import { SHAPES } from './airframes.js';
-import { buildJetOrGLTF } from './models.js';
+import { buildHeroJet, loadJetModel } from './models.js';
 import { rival } from './enemies/rival.js';
 import {
   achEarned, ACHIEVEMENTS, buyJet, buyPatch, buyPerk, buySkin, buySlot2, EMBLEMS, emblemUnlocked, jetCost, jetPaint, jetUnlocked, meta, META_BY_ID,
@@ -22,6 +22,7 @@ import { bindTechControls } from './ui-tech.js';
 import { redeployRun, returnToHangar, startBossRush, startDaily, startGame, startWeekly } from './ui-flow.js';
 import { openOperationsSelect } from './ui-campaign.js';
 import { isTouchEnabled } from './controls.js';
+import { tutorial } from './tutorial.js';
 import { applyLang, bindSettings, changeSetting, setTxt, updateBest, updateSpHud } from './ui-settings.js';
 import { startRange } from './range.js';
 
@@ -443,7 +444,8 @@ export function selectJet(i) {
   ensurePreviewRenderer();
   dropPreviewJet();
   const paint = previewPaint(JETS[i]);
-  previewJet = buildJetOrGLTF(paint.color, paint.accent, SHAPES[JETS[i].shape], true, { skin: paint });
+  previewJet = buildHeroJet(paint.color, paint.accent, SHAPES[JETS[i].shape], { skin: paint });
+  if (isReturningPlayer || tutorial.done) for (const step of [1, JETS.length - 1]) loadJetModel(JETS[(i + step) % JETS.length].shape);   // likely the next one looked at
   previewJet.position.set(0, 0, 0);
   previewJet.rotation.set(hangarPreview.pitch, hangarPreview.yaw, 0);
   if (previewScene) previewScene.add(previewJet);   // → isolated preview scene, NEVER the shared game scene

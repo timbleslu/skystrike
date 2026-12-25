@@ -364,7 +364,7 @@ def shaded(extent=24):
 
 
 def burner_report(low, game_length, engines):
-    """Measure rim centroids in the same centred and scaled frame as loadJetModels."""
+    """Measure rim centroids in the same centred and scaled frame as jetTemplate in js/models.js."""
     points = np.asarray([tuple(v.co) for v in low.data.vertices])
     size = points.max(axis=0) - points.min(axis=0)
     center = (points.max(axis=0) + points.min(axis=0)) / 2

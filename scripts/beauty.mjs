@@ -12,7 +12,8 @@ const thr = process.argv[6] != null ? +process.argv[6] : 0.95;
 
 const { page, boot, close } = await launchGame({ draw: true, live: true });
 await boot();
-await page.waitForLoadState('networkidle');   // the jet's model
+await page.evaluate(j => new Promise(done => loadJetModel(JETS[j].shape, done)), jetIdx);
+await page.waitForLoadState('networkidle');
 
 await page.addStyleTag({ content: 'body > *:not(canvas){display:none!important}' });
 await page.evaluate(({ j, t, thr, zoom }) => {
