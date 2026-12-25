@@ -69,6 +69,7 @@ function spawnWingman(temp, explicit) {
   }));
   if (!temp) { showBanner(tf('banner.onStation', { name: wingmen[wingmen.length - 1].name })); audio.radio(); }
 }
+/** @param {Wingman} w */
 function damageWingman(w, amt) {
   if (!w.alive) return;
   w.hp -= amt; w.hitFlash = 0.1;
@@ -78,6 +79,7 @@ function damageWingman(w, amt) {
     showBanner(tf('banner.down', { name: w.name })); audio.warn();
   }
 }
+/** @param {Wingman} w */
 function reviveWingman(w) {
   if (!player) return;
   const mesh = buildWingman(false, w.shape);
@@ -90,6 +92,7 @@ function reviveWingman(w) {
   w.flares = 3; w.sprintT = 0; w.priorityCd = 0; w.flareCd = 0; w.forced = null; w.defend = 0;
   showBanner(tf('banner.onStation', { name: w.name })); audio.radio();
 }
+/** @param {Wingman} w */
 function nearestEnemyForWingman(w, cover = false) {
   let best = null, bestScore = Infinity, threat = null, nearestThreat = Infinity;
   for (let i = 0; i < enemies.length; i++) {
@@ -115,12 +118,14 @@ function wingCommand(kind) {
     showBanner(t('banner.wingRegroup')); audio.command('REGROUP');
   }
 }
+/** @param {Wingman} w */
 function wingHoldStation(w, desired, dt) {
   wingmanSlot(w.side, t1);
   const toS = t5.copy(t1).sub(w.group.position); const sd = toS.length();
   if (sd > 14) desired.copy(toS).normalize(); else desired.copy(fwdOf(player.group, t4));
   w._spd = lerp(w._spd, clamp((player.speed || 300) * (sd > 240 ? 1.45 : 1.0), 230, 920), 2 * dt);
 }
+/** @param {Wingman} w */
 function flyWingman(w, desired, turnRate, dt) {
   const agl = w.group.position.y - terrainH(w.group.position.x, w.group.position.z);
   if (agl < 180) desired.y = Math.max(desired.y, 0.35);
@@ -144,6 +149,7 @@ function flyWingman(w, desired, turnRate, dt) {
   if (w.hitFlash > 0) { w.hitFlash -= dt; w.group.scale.setScalar(w.baseScale * (1 + (w.hitFlash > 0 ? 0.12 : 0))); }
   else w.group.scale.setScalar(w.baseScale);
 }
+/** @param {Wingman} w */
 function updateWingTarget(w, dt) {
   w.retargetCd -= dt;
   if (!w.cca && w.defend > 0) w.defend -= dt;
@@ -162,6 +168,7 @@ function updateWingTarget(w, dt) {
     w.retargetCd = w.cca ? 0.4 : 0.5;
   }
 }
+/** @param {Wingman} w */
 function updateCCA(w, dt) {
   updateWingTarget(w, dt);
   const terminal = w.expire <= 1.5 || w.hp <= 10;
@@ -222,6 +229,7 @@ function updateWingmen(dt) {
     updateWingman(w, dt);
   }
 }
+/** @param {Wingman} w */
 function updateWingman(w, dt) {
   updateWingTarget(w, dt);
   let desired = t2, engaging = false, aimGood = false, td = Infinity;
@@ -276,6 +284,7 @@ function updateWingman(w, dt) {
     }
   }
 }
+/** @param {Wingman} w */
 function wingmanFireGun(w) {
   const fwd = fwdQ(w.logicQuat, t1);
   let dir;
@@ -289,12 +298,14 @@ function wingmanFireGun(w) {
   b.vel.addScaledVector(w.vel, 0.4);
   if (Math.random() < 0.5) audio.blip(900, 0.035, 'square', 0.04, 560);
 }
+/** @param {Wingman} w */
 function wingmanFireMissile(w) {
   const dir = fwdQ(w.logicQuat, t1);
   const m = spawnMissile(w.group.position, dir, (w.target && w.target.alive) ? w.target : null, false, 0.9 * wingDmgMul);
   if (m) { m.ai = true; m.byCCA = !!w.cca; m.trailColor = 0xdfe2e6; }
   audio.blip(320, 0.4, 'sawtooth', 0.06, 80);
 }
+/** @param {Wingman} w */
 function wingmanDeployFlares(w) {
   if (w.flares <= 0) return;
   w.flares--; w.flareCd = 1.2;
@@ -302,6 +313,7 @@ function wingmanDeployFlares(w) {
   audio.flare(w.group.position);
 }
 const WING_BURST = { 'F-35': 3, EFT: 4, 'J-36': 6, 'J-50': 3, 'F-22': 3 };
+/** @param {Wingman} w */
 function wingmanSpecial(w) {
   if (!w.target || !w.target.alive) return;
   const pos = w.group.position;

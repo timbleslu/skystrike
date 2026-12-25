@@ -136,6 +136,7 @@ function starsForType(type) {
   var c = STAR_TYPE_CONDS[type];
   return c ? [c[0], c[1]] : [{ type: 'kills' }, { type: 'clean' }];
 }
+/** @param {Level} lvl */
 function levelConds(lvl) {
   if (!lvl) return STAR_DEFAULT_CONDS;
   if (Array.isArray(lvl.stars) && lvl.stars.length) return lvl.stars.slice(0, 3);
@@ -361,7 +362,7 @@ function setCallsign(str) {
 
 // Node tests require meta.js without prefs.js; in the browser loadHealed is already a global.
 if (typeof loadHealed === 'undefined' && typeof require === 'function') {
-  try { loadHealed = require('./prefs.js').loadHealed; } catch (e) {}
+  try { globalThis.loadHealed = require('./prefs.js').loadHealed; } catch (e) {}
 }
 function freshMeta() {
   const jets = {};

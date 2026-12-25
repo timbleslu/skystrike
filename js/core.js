@@ -1305,7 +1305,7 @@ function wkWeeksInYear(y) {
   return (p(y) === 4 || p(y - 1) === 3) ? 53 : 52;
 }
 function isoWeekParts(dateStr) {
-  var s = String(dateStr).split('-');
+  var s = String(dateStr).split('-').map(Number);
   var y = s[0] | 0, m = s[1] | 0, d = s[2] | 0;
   var ord = wkDayOfYear(y, m, d), dow = wkIsoDow(y, m, d);
   var week = Math.floor((ord - dow + 10) / 7);

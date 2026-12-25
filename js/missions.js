@@ -23,6 +23,7 @@ function missionForSector(type) { return phaseVerb(type, 'sweep'); }
 function countDown(dt, m) { m.timer -= dt; }
 function targetOutcome(m) { return m.progress >= m.target ? 'won' : 'active'; }
 
+/** @type {Record<string, MissionRules>} */
 const MISSIONS = {
   sweep: {
     setup: function (wave, rng) {
@@ -124,17 +125,20 @@ const MISSIONS = {
   },
 };
 
+/** @returns {Mission} */
 function startMission(type, wave, rng) {
   const def = MISSIONS[type];
   const { target = 0, timer = 0, params = {} } = def ? def.setup(wave, rng || Math.random) : {};
   return { type, target, progress: 0, timer, status: 'active', params };
 }
 
+/** @param {Mission} m @param {Enemy} e */
 function missionKill(m, e) {
   if (!m || m.status !== 'active') return;
   MISSIONS[m.type]?.onKill?.(e, m);
 }
 
+/** @param {Mission} m */
 function tickMission(m, dt) {
   if (!m || m.status !== 'active') return m;
   const def = MISSIONS[m.type];
@@ -178,6 +182,7 @@ function planPhase(desc, wave, phase, total, isFirst) {
     mission.params.escortKind = d.escort === 'transport' ? 'transport' : 'truck'; mission.params.allyLabel = d.label || null;
   }
   if (verb === 'defend') { mission.params.assetKind = d.asset === 'ship' ? 'ship' : 'outpost'; mission.params.allyLabel = d.label || null; }
+  /** @type {SpawnRequest[]} */
   const spawnRequests = [{ kind: 'props', verb: verb }];
   if (verb === 'strike') spawnRequests.push(d.site ? { kind: 'strikeSite', size: d.site } : { kind: 'strikeSite' });
   if (spawn) budgetRequests(spawnRequests, spawn, raidsAllies(verb, d.raid), verb);
@@ -229,7 +234,8 @@ function budgetRequests(out, spawn, raid, bomberVerb) {
 function raidsAllies(verb, flag) { return (verb === 'escort' || verb === 'defend') ? flag !== false : !!flag; }
 function sweepKills(spawn) { return (spawn.fighters || 0) + (spawn.aces || 0) + (spawn.hostileAce ? 1 : 0) + (spawn.squadron || 0); }
 
-let mission = null;          // active mission state, or null (observable — hud.js/combat.js/main.js read it)
+/** The active mission, or null. hud.js, combat.js and main.js read it. @type {Mission | null} */
+let mission = null;
 let missionSeq = null;
 let phaseClock = 0;
 let phaseEvents = null;
@@ -237,6 +243,7 @@ let missionNotes = {};
 let phaseBarrage = null;
 const barrageShells = [];
 
+/** @type {Ally[]} */
 let allies = [];
 let bombs = [];
 function allyGroundY(x, z) { return Math.max(terrainH(x, z), surfaceH(x, z), SEA_LEVEL_Y); }
@@ -246,6 +253,7 @@ function spawnAlly(kind, x, z, opts) {
   const mesh = kind === 'outpost' ? buildOutpost() : kind === 'ship' ? buildShip() : kind === 'transport' ? buildTransport() : buildFriendlyTruck();
   mesh.position.set(x, allyGroundY(x, z) + (kind === 'transport' ? ALLY_AIR_AGL : 0), z);
   scene.add(mesh);
+  /** @type {Ally} */
   const a = {
     kind, group: mesh, alive: true, friendly: true, air: kind === 'transport', static: kind === 'outpost' || kind === 'ship',
     hp: opts.hp || 100, maxHp: opts.hp || 100,
@@ -256,6 +264,7 @@ function spawnAlly(kind, x, z, opts) {
   allies.push(a);
   return a;
 }
+/** @param {Ally} a */
 function damageAlly(a, amt) {
   if (!a || !a.alive || amt <= 0) return;
   a.hp = Math.max(0, a.hp - amt); a.hitFlash = 0.15;
@@ -270,6 +279,7 @@ function damageAlly(a, amt) {
   a.lastHitT = now;
   if (a.hp <= 0) destroyAlly(a);
 }
+/** @param {Ally} a */
 function destroyAlly(a) {
   if (!a.alive) return;
   a.alive = false;
@@ -349,6 +359,7 @@ function updateAllies(dt) {
     }
   }
 }
+/** @param {Enemy} e @param {Ally} target */
 function dropBombs(e, target) {
   if (!target || target.air) return;
   for (let k = 0; k < 3; k++) {
@@ -377,6 +388,7 @@ function landPoint(cx, cz, rMin, rMax, tries) {
   }
   return best;
 }
+/** @param {Ally} target */
 function raidSpawnPos(target) {
   const c = target ? target.group.position : player.group.position;
   const ang = rand(0, TWO_PI), r = rand(3400, 4400);
@@ -385,6 +397,7 @@ function raidSpawnPos(target) {
   return new THREE.Vector3(x, clamp(Math.max(c.y, gy) + rand(500, 1000), gy + 500, 4200), z);
 }
 
+/** @param {Mission} m */
 function objectiveText(m) {
   if (!m) return '';
   if (m.type === 'intercept') return t('mission.intercept') + ' ' + m.progress + '/' + m.target;
@@ -529,6 +542,7 @@ function spawnMissionProps(verb, m, wave) {
 
 // PENETRATE: a chain of LOW waypoints running roughly ahead (each ~2.4 km on, ±35° drift), sitting
 // ~140 m over the ground so reaching them means flying under the ceiling.
+/** @param {Mission} m */
 function spawnPenetrateRoute(m, wave) {
   const p = player.group.position;
   const fwd = fwdOf(player.group, t1); const fl = Math.hypot(fwd.x, fwd.z) || 1;
@@ -543,6 +557,7 @@ function spawnPenetrateRoute(m, wave) {
   m.params.waypoints = wps;
 }
 function playerAGL() { const p = player.group.position; return p.y - allyGroundY(p.x, p.z); }
+/** @param {Mission} m */
 function penetrateSpotted(m) {
   m.params.spotted = true; m.params.spot = 1;
   run.spotted = (run.spotted || 0) + 1;
@@ -583,6 +598,7 @@ function clearBarrage() {
   barrageShells.length = 0; phaseBarrage = null;
 }
 
+/** @param {Mission} m */
 function spawnEscortConvoy(m, wave) {
   const air = m.params.escortKind === 'transport';
   const p = player.group.position;
@@ -615,6 +631,7 @@ function spawnEscortConvoy(m, wave) {
   }
 }
 
+/** @param {Mission} m */
 function spawnDefendAsset(m, wave) {
   const p = player.group.position;
   const fwd = fwdOf(player.group, t1); const fl = Math.hypot(fwd.x, fwd.z) || 1;
@@ -636,6 +653,7 @@ function seaPoint(cx, cz) {
   return null;
 }
 
+/** @param {Mission} m */
 function spawnReconWaypoints(m, wave) {
   const p = player.group.position;
   const start = rand(0, TWO_PI);
@@ -648,6 +666,7 @@ function spawnReconWaypoints(m, wave) {
   m.params.waypoints = wps;
 }
 
+/** @param {Mission} m */
 function spawnStealthExtraction(m, wave) {
   stealthExtraSpawns = 0;
   const p = player.group.position;
@@ -723,6 +742,7 @@ function blowStealthCover() {
 // A player kill during a stealth op blows cover AND spawns reinforcements — going loud escalates. The TOTAL
 // extra spawns are CAPPED (STEALTH_SPAWN_CAP, ADR-0006) so the hot escape stays hard but survivable; once the
 // cap is hit, kills still aggro but stop adding pressure. Called from combat.js killEnemy.
+/** @param {Enemy} e */
 function onStealthKill(e) {
   if (!mission || mission.type !== 'stealth') return;
   blowStealthCover();
@@ -833,10 +853,10 @@ function updateMission(dt) {
     if (rs.hitCount > (mission._wpHit || 0)) audio.ping();
     mission._wpHit = rs.hitCount;
   }
-  tickMission(mission, dt);
-  if (mission.status === 'failed' && mission.params.courier && mission.failReason === 'bomberEscaped') mission.failReason = 'courierEscaped';
-  if (mission.status === 'won') onMissionResolved(true);
-  else if (mission.status === 'failed') onMissionResolved(false, mission.failReason);
+  const { status } = tickMission(mission, dt);
+  if (status === 'failed' && mission.params.courier && mission.failReason === 'bomberEscaped') mission.failReason = 'courierEscaped';
+  if (status === 'won') onMissionResolved(true);
+  else if (status === 'failed') onMissionResolved(false, mission.failReason);
 }
 
 function siteFlattened() {

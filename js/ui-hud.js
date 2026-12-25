@@ -140,7 +140,8 @@ function hudViewState() {
 }
 
 let el = {};
-function g(id) { return document.getElementById(id); }
+/** @returns {PageElement | null} */
+function g(id) { return /** @type {PageElement} */ (document.getElementById(id)); }
 function isShown(id) { const e = g(id); return !!e && e.classList.contains('show'); }
 function cacheEl() {
   el = {
@@ -499,6 +500,7 @@ function tickComms(dt) {
 let missionIntroT = 0, missionIntroAfter = null;
 // run fn once the title card clears (now if none is up) — keeps the first objective callout off the card
 function afterMissionIntro(fn) { if (missionIntroT > 0) missionIntroAfter = fn; else fn(); }
+/** @param {Operation} op @param {Level} lvl */
 function showMissionIntro(op, idx, lvl) {
   const box = g('missionIntro'); if (!box || !op || !lvl) return;
   putText(g('miOp'), t(op.nameKey));

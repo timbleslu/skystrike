@@ -7,10 +7,12 @@ function reinforceFlight(extra) {
   if (permWingmen() < MAX_WINGMEN) spawnWingman(false, pendingWingShape);
   buffFlight(extra);
 }
+/** @param {Player} p */
 function boostWeapons(p, factor) {
   p.gunDmgMul *= factor;
   p.missileDmgMul *= factor;
 }
+/** @param {Player} p */
 function refillAmmo(p) {
   p.bullets = p.maxBullets;
   p.missiles = p.maxMissiles;

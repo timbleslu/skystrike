@@ -58,8 +58,9 @@ function nozzleHeatTex() {
   if (_nozHeat) return _nozHeat;
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-  [[0, '#fff6e0'], [0.14, '#ffd59a'], [0.3, '#ff9a40'], [0.4, '#3a1606'], [0.5, '#2a0e04'], [0.6, '#ff8a30'],
-   [0.75, '#c8501a'], [0.9, '#5a2008'], [1, '#1a0802']].forEach(([o, col]) => gr.addColorStop(o, col));
+  /** @type {[number, string][]} */
+  ([[0, '#fff6e0'], [0.14, '#ffd59a'], [0.3, '#ff9a40'], [0.4, '#3a1606'], [0.5, '#2a0e04'], [0.6, '#ff8a30'],
+   [0.75, '#c8501a'], [0.9, '#5a2008'], [1, '#1a0802']]).forEach(([o, col]) => gr.addColorStop(o, col));
   x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
   // radial flameholder spokes
   x.strokeStyle = 'rgba(20,8,2,0.75)'; x.lineWidth = 3;
@@ -432,9 +433,10 @@ const BURN_OVERRIDE = {
 };
 /* Only jets with selectable skins use applyPaint. The others keep their exported material colours. */
 const SKINNABLE_SHAPES = { F47: 1, J20: 1, J36: 1, J50: 1, STD: 1, EFT: 1, FA18: 1 };
+let jetModelsStarted = false;
 function loadJetModels() {
-  if (gfxTier === 'low' || loadJetModels.started) return;
-  loadJetModels.started = true;   // one batch, including when switching up from Low
+  if (gfxTier === 'low' || jetModelsStarted) return;
+  jetModelsStarted = true;   // one batch, including when switching up from Low
   const loader = new THREE.GLTFLoader();
   const draco = new THREE.DRACOLoader();   // all models ship Draco-compressed
   draco.setDecoderPath('vendor/draco/');

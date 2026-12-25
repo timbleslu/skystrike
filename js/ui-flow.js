@@ -221,7 +221,8 @@ function startBossRush() {
   if (!meta || (!meta.bossRushUnlocked && !devUnlockAll)) { showBanner(t('bossrush.locked')); audio.ui('deny'); return; }
   opMode = false;
   startGame(Math.max(0, JETS.findIndex(j => j.id === STARTER_JETS[0])), 'bossRush');
-  if (state === 'playing') { spawnBossRushBoss(); showBanner(t('bossrush.title')); }
+  // startGame may refuse to launch
+  if (/** @type {string} */ (state) === 'playing') { spawnBossRushBoss(); showBanner(t('bossrush.title')); }
 }
 function bossRushComplete() {
   if (state !== 'playing') return;
@@ -301,6 +302,7 @@ function weeklyModNames(ids) {
   return (ids || []).map(id => t('weekly.mod.' + id)).join('  ·  ');
 }
 // Tech purchases reapply caps without replenishing spent ammunition.
+/** @param {Player} p */
 function capWeeklyAmmo(p, refill = false) {
   const fx = p._weeklyEffects;
   if (!fx) return;
@@ -310,6 +312,7 @@ function capWeeklyAmmo(p, refill = false) {
     p[stock] = refill ? p[max] : Math.min(p[stock], p[max]);
   }
 }
+/** @param {Player} p */
 function applyWeeklyMods(p, { mods, wavePlan }) {
   p._weeklyMods = mods;
   const fx = weeklyEffectsFor(mods, packRuntime.modPool);

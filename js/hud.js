@@ -376,7 +376,7 @@ function drawHUD(hudView) {
   }
 
   // LOW-HP red edge vignette. An essential threat signal: under reduced-motion it stays, just without breathing.
-  if (player.alive && lowHull()) {
+  if (player.hp > 0 && lowHull()) {
     const sev = clamp(1 - (player.hp / player.maxHp) / 0.3, 0, 1);
     const breathe = reduce ? 0.5 : (0.5 + 0.5 * Math.sin(performance.now() * 0.006));
     const edge = Math.max(cx, cy);
@@ -498,6 +498,7 @@ function drawAllyStatus(ctx, cx, k) {
 
 // Objective pointer (recon/stealth waypoint, escort destination): a gated box when on screen, an edge
 // arrowhead when off. Grows toward arrival (2.0×), shrinks with distance (0.6× at ~4500u).
+/** @param {Mission} m */
 function missionWaypoint(m) {
   if (m.type === 'escort') return m.params.dest;
   if (m.params.waypoints) return nextWaypoint(m.params.waypoints);

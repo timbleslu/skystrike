@@ -60,6 +60,7 @@ function createPlayer(idx) {
   mesh.quaternion.identity();
 }
 /* per-jet passive: one strength + a matching weakness (hpMul folds into current + max HP) */
+/** @param {Player} p @param {Jet} j */
 function applyJetPassives(p, j) {
   switch (j.id) {
     case 'F-22': // PRECISION GUNS
@@ -127,6 +128,7 @@ function createEnemy(type, pos, opts) {
     ? (aggressive ? rand(1.18, 1.5) : rand(0.85, 1.15))
     : rand(0.95, 1.32);
   const fighterFireCd = aggressive ? rand(0.45, 1.1) : rand(0.6, 2);
+  /** @type {Enemy} */
   const e = {
     group: mesh, type, hp, maxHp: hp, aggressive, aimingPlayer: false,
     vel: new THREE.Vector3(), speed: type === 'ground' ? 0 : rand(150, 205),
@@ -154,6 +156,7 @@ function createEnemy(type, pos, opts) {
   run.spawned = (run.spawned || 0) + 1;   // kill-efficiency star denominator
   enemies.push(e); return e;
 }
+/** @param {Enemy} e */
 function updateMarker(e) {
   e.marker.position.copy(e.group.position);
   const md = e.group.position.distanceTo(player.group.position);
@@ -165,6 +168,7 @@ function updateMarker(e) {
 }
 
 // All air contacts integrate velocity in world space. Callers choose the heading and bank.
+/** @param {Enemy} e */
 function moveEnemy(e, heading, dt) {
   e.vel.copy(heading).multiplyScalar(e.speed);
   e.group.position.addScaledVector(e.vel, dt);
@@ -172,6 +176,7 @@ function moveEnemy(e, heading, dt) {
 }
 
 // Raiders and dogfighters use the same turn and EMP response. Returned heading lives in t4.
+/** @param {Enemy} e */
 function flyFighter(e, desired, fwd, turnMul, dt) {
   dirToQuat(desired, q1);
   e.logicQuat.rotateTowards(q1, e.turnRate * turnMul * dt * (e.stun > 0 ? 0.35 : 1));
@@ -185,10 +190,12 @@ function flyFighter(e, desired, fwd, turnMul, dt) {
 }
 
 /* hit feedback: brief scale "pop" while hitFlash counts down */
+/** @param {Enemy} e */
 function tickHitFlash(e, dt, pop) { if (e.hitFlash > 0) { e.hitFlash -= dt; e.group.scale.setScalar(e.baseScale * (1 + (e.hitFlash > 0 ? pop : 0))); } }
 
 function activeEnemyMissiles() { let n = 0; for (let i = 0; i < missiles.length; i++) if (missiles[i].enemy) n++; return n; }
 // One scan serves tactical steering, elite countermeasures and evasion.
+/** @param {Enemy} e */
 function nearestMissileSq(e) {
   let nearest = Infinity;
   for (const m of missiles) {
@@ -199,6 +206,7 @@ function nearestMissileSq(e) {
 
 /* enemy death/despawn: the pure clearLockIf decides the player's new lock (lockTarget = candidate,
    lockedTarget = promoted lock) */
+/** @param {Enemy} e */
 function clearLocks(e) {
   const next = clearLockIf({ target: player.lockedTarget, candidate: player.lockTarget, progress: player.lockProgress }, e);
   player.lockedTarget = next.target;
@@ -206,6 +214,7 @@ function clearLocks(e) {
   player.lockProgress = next.progress;
 }
 
+/** @param {Enemy} e */
 function fireRivalSpecial(e) {
   const kind = rivalSpecialFor(e.shapeKey);
   if (e.group.userData.body) { e.group.userData.body.emissiveIntensity = 2.2; setTimeout(() => { if (e.group.userData.body) e.group.userData.body.emissiveIntensity = 1.0; }, 500); }
@@ -217,6 +226,7 @@ function fireRivalSpecial(e) {
 
 /* rival escape run: burn away from the player, flare against missiles, vanish past 5000u.
    Returns true once despawned (caller must stop processing it this frame). */
+/** @param {Enemy} e */
 function updateRivalFlee(e, dt) {
   const away = t1.copy(e.group.position).sub(player.group.position);
   const dist = away.length();
@@ -243,6 +253,7 @@ function updateRivalFlee(e, dt) {
 }
 
 /* status effects for every enemy type (ticked before the per-type AI so a burn can finish a foe) */
+/** @param {Enemy} e */
 function tickEnemyStatus(e, dt) {
   if (e.stun > 0) {
     e.stun -= dt;
@@ -264,6 +275,7 @@ const _patrolQ = new THREE.Quaternion();
    (e.coneLOS, 0..1) feeds the detection meter and raises e.suspicion; past the threshold it hunts
    e.lastSeen — re-acquiring LOS there blows cover (go loud), a timeout returns it to route.
    stealthConeLOS: planar angle from facing to player within cone + ring range → centred × close. */
+/** @param {Enemy} e */
 function stealthConeLOS(e) {
   const dx = player.group.position.x - e.group.position.x;
   const dz = player.group.position.z - e.group.position.z;
@@ -281,6 +293,7 @@ function stealthConeLOS(e) {
 /* RAIDER: a fighter with e.raid (an ally) flies inbound → strafe → extend runs on it; the pure raidMode
    drops it to 'engage' when the player threatens it. Returns true while raiding (normal AI skipped). */
 const RAID_DMG = { truck: 2.3, transport: 1.45, outpost: 0.75, ship: 0.85 };   // per 0.2s strafe tick
+/** @param {Enemy} e */
 function updateRaider(e, dt) {
   let tg = e.raid;
   if (!tg || !tg.alive || tg.delivered) tg = e.raid = pickRaidTarget(e.group.position);
@@ -332,6 +345,7 @@ function updateRaider(e, dt) {
   tickHitFlash(e, dt, 0.14);
   return true;
 }
+/** @param {Enemy} e */
 function updateStealthPatrol(e, dt) {
   e.aimingPlayer = false;
   if (e.suspicion == null) e.suspicion = 0;
@@ -380,6 +394,7 @@ const _tacIn = { dist: 0, incoming: false, archetype: 'duelist', lockedByPlayer:
 const _jinkIn = { lockedByPlayer: false, jinkCd: 0 };
 const _aimIn = { ang: 0, dist: 0, gunCone: 0, gunRange: 0, engaged: true, canSee: false };
 const _evadeState = { lastEvade: undefined, flares: 0 }, _evadeThreat = { lockProgress: 0, missileDist: Infinity };
+/** @param {Enemy} e */
 function updateEnemy(e, dt) {
   if (e.track) return moveRangeTarget(e, dt);
   if (e.type === 'ground') { updateGround(e, dt); return; }
@@ -528,6 +543,7 @@ function updateEnemy(e, dt) {
 
 /* campaign boss: e.phaseState.pattern/flags bias the already-computed `desired`. Only touches scratch
    tA, which updateEnemy no longer reads after this call. */
+/** @param {Enemy} e */
 function bossPatternSteer(e, dt, desired, toP, dist, lockedByPlayer) {
   const pat = e.phaseState ? e.phaseState.pattern : null;
   if (pat === 'standoff') {
@@ -567,6 +583,7 @@ function bossPatternSteer(e, dt, desired, toP, dist, lockedByPlayer) {
   }
 }
 
+/** @param {Enemy} e */
 function updateBomber(e, dt) {
   if (e.raid) {   // raiding bomber: bore in on the ally, release a stick over it, then egress
     const tg = (e.raid.alive && !e.raid.delivered) ? e.raid : pickRaidTarget(e.group.position);
@@ -613,6 +630,7 @@ function updateBomber(e, dt) {
   }
 }
 function radarUp() { for (let i = 0; i < enemies.length; i++) { const e = enemies[i]; if (e.alive && e.type === 'ground' && e.gkind === 'radar') return true; } return false; }
+/** @param {Enemy} e */
 function updateGround(e, dt) {
   const tur = e.group.userData.turret;
   if (tur) {   // yaw-only traverse to face the player (Blender units turn the turret; box units the whole group)
@@ -653,6 +671,7 @@ function updateGround(e, dt) {
   tickHitFlash(e, dt, 0.1);
   updateMarker(e);
 }
+/** @param {Enemy} e */
 function flakBurst(e) {
   // proximity burst near the player's predicted position
   const aim = t1.copy(player.group.position).addScaledVector(player.vel, rand(0.4, 0.9));
@@ -669,6 +688,7 @@ function flakBurst(e) {
 }
 
 /* kamikaze drone: homes in and detonates on contact; cloak / EMP break its tracking */
+/** @param {Enemy} e */
 function updateDrone(e, dt) {
   const toP = t1.copy(player.group.position).sub(e.group.position);
   const dist = toP.length(); toP.multiplyScalar(1 / Math.max(dist, 0.001));
@@ -717,7 +737,8 @@ function updateDrone(e, dt) {
     clearLocks(e);
   }
 }
-function enemyFireGun(e, aimObj) {
+/** @param {Enemy} e */
+function enemyFireGun(e, aimObj = null) {
   if (e.bulletAmmo <= 0) return;
   e.bulletAmmo--;
   let aimPos;
@@ -729,12 +750,15 @@ function enemyFireGun(e, aimObj) {
   spawnBullet(true, e.type === 'boss' ? 6 : 4, 2.2, e.group.position, fwdQ(e.logicQuat, t2), 12, dir, 1150);
   audio.enemyGun(e.group.position);
 }
+/** @param {Enemy} e */
 function enemyFireMissile(e) { if (e.missileAmmo <= 0) return; e.missileAmmo--; spawnMissile(e.group.position, fwdQ(e.logicQuat, t1), null, true, 1); audio.missile(false, e.group.position); }
+/** @param {Enemy} e */
 function enemyFlares(e) {
   if (e.flareAmmo <= 0) return;
   const n = Math.min(2, e.flareAmmo); e.flareAmmo -= n;
   spawnEnemyFlares(e, n, 50);
 }
+/** @param {Enemy} e */
 function spawnEnemyFlares(e, n, spread) {
   audio.flare(e.group.position);
   for (let i = 0; i < n; i++) {
@@ -745,6 +769,7 @@ function spawnEnemyFlares(e, n, spread) {
 
 /* reaction to being locked or shot at (fighters + boss): the pure evadeDecision picks a break-turn —
    via _jinkT, so no turnRate write fights the boss-phase ramp — or a flare from the finite e.flares pool */
+/** @param {Enemy} e */
 function applyEvade(e, dt, missileSq = nearestMissileSq(e)) {
   if (e._evadeBreakT > 0) e._evadeBreakT -= dt;
   const lockProgress = (player.lockedTarget === e) ? 1 : (player.lockTarget === e ? (player.lockProgress || 0) : 0);
@@ -765,6 +790,7 @@ const FORMATION_LEAD = 320;
 /* formation FOLLOWER (e.formation; leaders have none) holds a leader-relative slot until formationBreak,
    then flies normal AI for good. Returns true while holding — it then runs updateEnemy's post-movement
    housekeeping (marker/ring/hit-flash) itself. */
+/** @param {Enemy} e */
 function applyFormationSteer(e, dt) {
   const f = e.formation;
   if (!f) return false;

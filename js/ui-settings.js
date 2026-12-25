@@ -147,6 +147,7 @@ function bindScale(id, value, min, set, apply) {
   }
   apply();
 }
+/** @type {[id: string, attribute: string, setting: string, read: () => string][]} */
 const SEGMENTS = [
   ['controlSchemeTog', 'cs', 'controlScheme', () => controlScheme],
   ['mobileControlTog', 'mc', 'mobileControl', () => mobileControl],
@@ -269,7 +270,7 @@ function buildSkinGallery(current) {
       if (ni < 0) return;
       e.preventDefault();
       selectSkinCard(SKIN_IDS[ni]);
-      const c = gal.children[ni]; if (c) c.focus();
+      gal.querySelectorAll('.skin-card')[ni]?.focus();
     });
   }
   refreshSkinGallery(current || activeSkin);

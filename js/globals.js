@@ -18,7 +18,15 @@ function jetStats(j) {
   };
 }
 
-let scene, camera, renderer, clock, sun;
+/** @type {import('three').Scene & { fog: import('three').FogExp2, background: import('three').Color }} */
+let scene;
+/** @type {import('three').PerspectiveCamera} */
+let camera;
+/** @type {import('three').WebGLRenderer} */
+let renderer;
+/** @type {import('three').Clock} */
+let clock;
+let sun;
 let skyMat, sunDisc, ambientLight, hemiLight, starsMat, rimLight, haloA, haloB;
 let timeOfDay;
 const TODS = [
@@ -37,7 +45,12 @@ let rangeRun = null;
 let bossRushIndex = 0;       // bosses DEFEATED so far this run (0..BOSS_RUSH_TOTAL)
 let bossRushT0 = 0;          // performance.now() at run start, for the timed leaderboard
 let W = innerWidth, H = innerHeight;
-let h2d, radarCtx, radarCanvas;
+/** @type {CanvasRenderingContext2D} */
+let h2d;
+/** @type {CanvasRenderingContext2D} */
+let radarCtx;
+let radarCanvas;
+/** Which full screen shows, a key of SCREENS in nav.js. @type {string} */
 let state = 'hangar';
 let onboarding = false;   // first-run language-select / controls-brief screens showing
 // First-run tutorial. prevShots/prevMissiles baseline the run counters so the NEXT gun/missile action is detected.
@@ -62,10 +75,25 @@ const hangarPreview = {
 let jetGLTF = {};   // loaded glTF hero-jet templates by shape id, cloned per spawn on High tier
 let special2Id = null;   // equipped SLOT-2 special (ability/jet id)
 
+/** @type {Player | null} */
 let player = null;
-let enemies = [], bullets = [], missiles = [], flares = [], loots = [], particles = [], clouds = [], decoys = [];
+/** @type {Enemy[]} */
+let enemies = [];
+/** @type {Wingman[]} */
 let wingmen = [];
+/** @type {Bullet[]} */
+let bullets = [];
+/** @type {Bullet[]} */
 const BPOOL = [];
+/** @type {Missile[]} */
+let missiles = [];
+/** @type {Flare[]} */
+let flares = [];
+/** @type {Decoy[]} */
+let decoys = [];
+/** @type {Loot[]} */
+let loots = [];
+let particles = [], clouds = [];
 let hitMarkers = [], dmgNumbers = [];
 // JS twin of the CSS prefers-reduced-motion gate (canvas juice renders its calm fallback). Live.
 const _reduceMotionMQ = matchMedia('(prefers-reduced-motion: reduce)');
@@ -126,7 +154,7 @@ function shakeCam(amt) { camShake = Math.max(camShake, amt); }   // strongest pe
 const keys = {};
 let mouseRight = false;
 const GAME_CODES = new Set(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','KeyG','KeyX','KeyF','KeyR','KeyB','KeyC','KeyV','KeyT','KeyY','Digit1','Digit2','Digit3','Space','ShiftLeft','ShiftRight','ControlLeft','ControlRight']);
-const down = (c) => !!keys[c];
+const down = (c) => +!!keys[c];   // 1 or 0, so opposite keys subtract
 let HUDFONT = "'Share Tech Mono', monospace";
 
 // DOM follows <html data-palette/data-skin> (CSS); the canvas HUD reads the JS `HUD` triplets + HUDFONT.

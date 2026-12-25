@@ -4,7 +4,9 @@ const eul = new THREE.Euler();
 const aimT1 = new THREE.Vector3(), aimT2 = new THREE.Vector3(), aimT3 = new THREE.Vector3();   // aim-assist scratch
 
 /* ---------------- bullets ---------------- */
+/** @returns {Bullet} */
 function spawnBullet(enemy, dmg, life, pos, forward, offset, direction, speed) {
+  /** @type {any} */
   const b = BPOOL.pop() || { mesh: new THREE.Mesh(ASSET.bulletGeo, ASSET.bulletMat), vel: new THREE.Vector3() };
   // Pooled AP rounds must forget both their victims and the previous shooter's kill credit.
   b.ai = b.byCCA = b.oriented = false;
@@ -20,6 +22,7 @@ function spawnBullet(enemy, dmg, life, pos, forward, offset, direction, speed) {
 function hitsTerrain(pos, margin = 0) {
   return pos.y < TERRAIN_MAX_H && pos.y < terrainH(pos.x, pos.z) + margin;
 }
+/** @param {Bullet} b */
 function recycleBullet(b) { BPOOL.push(b); }
 
 // ADRENALINE: 1.0 at full HP, grows as HP is lost
@@ -118,6 +121,7 @@ function spawnMissile(pos, dir, target, enemy, dmgMul) {
   const mesh = buildMissileMesh(enemy);
   mesh.position.copy(pos).addScaledVector(dir, 11);
   scene.add(mesh);
+  /** @type {Missile} */
   const obj = {
     mesh, exhaust: mesh.userData.exhaust,
     vel: dir.clone().multiplyScalar(enemy ? 500 : 600), speed: enemy ? 500 : 600,
@@ -554,7 +558,8 @@ function reactivePulse() {   // a broken shield concusses nearby foes and blinds
   showBanner(t('banner.reactivePulse')); audio.power();
 }
 let lastCrit = false;   // set per hit by damageEnemy so the cannon can spawn an exploding-crit blast
-function damageEnemy(e, amt, wp, byPlayer = true, byCCA) {
+/** @param {Enemy} e */
+function damageEnemy(e, amt, wp, byPlayer = true, byCCA = false) {
   const dr = resolveDamage(
     { hp: e.hp, maxHp: e.maxHp, type: e.type, playerDmg: e.playerDmg },
     { amt, byPlayer, rand: Math.random(),
@@ -582,6 +587,7 @@ function damageEnemy(e, amt, wp, byPlayer = true, byCCA) {
   if (e.hp <= 0) killEnemy(e, byPlayer, byCCA);
   else if (byPlayer) haptic(6);
 }
+/** @param {Enemy} e */
 function bossEnterPhase(e, ph) {
   e.phase = ph;
   bossApplyPhase(e, ph);
@@ -598,6 +604,7 @@ function bossEnterPhase(e, ph) {
 }
 // No transition FX: also used by the lazy phase-1 init in entities.js updateEnemy. The boss's original turnRate
 // is captured once in phaseState.baseTurnRate so per-phase multipliers compose off the true base.
+/** @param {Enemy} e */
 function bossApplyPhase(e, ph) {
   const base = (e.phaseState && e.phaseState.baseTurnRate != null) ? e.phaseState.baseTurnRate : e.turnRate;
   e.phaseState = resolveBossPhase(e._phaseCfg || null, ph, base);
@@ -608,11 +615,13 @@ function bossApplyPhase(e, ph) {
     if (cfg.tod != null) applyTimeOfDay(cfg.tod);
   }
 }
+/** @param {Enemy} e */
 function tpBaseFor(e) {
   return e.type === 'boss' ? TP.boss : e.type === 'bomber' ? TP.bomber : e.elite ? TP.ace
        : e.type === 'ground' ? TP.ground : e.type === 'drone' ? TP.drone : TP.fighter;
 }
-function killEnemy(e, byPlayer = true, byCCA) {
+/** @param {Enemy} e */
+function killEnemy(e, byPlayer = true, byCCA = false) {
   missionKill(mission, e);   // credit objectives before the entity is torn down
   if (byPlayer && mission && mission.type === 'stealth') onStealthKill(e);
   if (e.squadKey && campaignMode) radioKey('sable', 'comms.gen.squadDown', { name: e.callsign });
@@ -758,6 +767,7 @@ function cycleLock() {
   selectLock(cand.length ? cand[(idx + 1) % cand.length].e : null);
   audio.ui(cand.length ? 'select' : 'deny');
 }
+/** @param {Enemy | null} target */
 function selectLock(target) {
   player.lockTarget = target;
   player.lockProgress = 0;
@@ -949,12 +959,12 @@ function updatePlayer(dt) {
     player.invuln = Math.max(player.invuln, BARREL_ROLL_INVULN);
     audio.roll();
     haptic(80);
-    showBanner(t('banner.evade'), 1.2);
+    showBanner(t('banner.evade'));
   }
 
   const brake = down('ControlLeft') || down('ControlRight') || touchBtns.brk;
   const thr = down('ShiftLeft') || down('ShiftRight') || touchBtns.thr;
-  player.highG = brake && (down('KeyS') || (isTouchEnabled && flightInput.pitch < -0.5));
+  player.highG = !!(brake && (down('KeyS') || (isTouchEnabled && flightInput.pitch < -0.5)));
 
   const tb = st.turnRate * controlSensitivity * player.turnMul * (player.vectorSurge > 0 ? 1.85 : 1);
   const tgtPitch = pitchIn * tb * (player.highG ? 2.0 : 1.0);

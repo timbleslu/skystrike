@@ -13,6 +13,7 @@ function briefingKeys(prefix) {
   };
 }
 
+/** @type {Operation[]} */
 const OPERATIONS = [
   {
     id: 'sarai', biome: 'tropical', nameKey: 'op.sarai.name', theaterKey: 'op.sarai.theater', loreKey: 'op.sarai.lore',
@@ -193,6 +194,7 @@ const OPERATIONS = [
 ];
 
 // Pure; returns a new object, the level row is never mutated. `mission` is the first phase's verb.
+/** @param {Level} lvl */
 function levelPlan(lvl) {
   const s = lvl.spawn || {};
   const plan = {
@@ -207,6 +209,7 @@ function levelPlan(lvl) {
   return plan;
 }
 // Mission-card blurb key: explicit lvl.missionBlurbKey, else nameKey with '.name' → '.blurb'.
+/** @param {Level} lvl */
 function levelBlurbKey(lvl) {
   if (!lvl) return null;
   if (lvl.missionBlurbKey) return lvl.missionBlurbKey;

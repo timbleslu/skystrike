@@ -11,7 +11,8 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 ## Commands
 | | |
 |---|---|
-| `npm test` | Node unit tests (`tests/*.test.js`, plain `assert`, under 1 s, prints only failures). `npm test -- weekly meta` runs only those two |
+| `npm test` | Type check, then Node unit tests (`tests/*.test.js`, plain `assert`); 1 s in all, prints only failures. `npm test -- weekly meta` runs only those two tests |
+| `npm run typecheck` | Type check alone: finds misspelled fields, missing functions and wrong arguments in `js/`. No build step; the game ships as written |
 | `npm run verify` | ALL headless browser gates `scripts/verify-*.mjs`, four at a time (~40 s, retries a failure once, logs in `.scratch/gates/`) — **merge gate**. `npm run verify -- runs weekly` runs only those two |
 | `node scripts/verify-<name>.mjs` | one gate. `GATE_SHOTS=1` also saves its pictures to `.scratch/gates/` |
 | `node scripts/verify-campaign.mjs [op:idx] [passive]` | campaign bot — all missions, or one (`sarai:2`) |
@@ -38,6 +39,7 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 |---|---|
 | `core.js` | Pure cores: math, weather, boss phases, wave composition (`composeWave` — rng draw order is a contract), AWACS, aim-assist, steering, targeting, enemy tactical state, campaign progression/rewards, raids/convoys/escort outcomes, terrain height, instruments, units |
 | `prefs.js` | Settings registry, defaults, validation, ordered apply hooks and saved data repair |
+| `types.d.ts` | What `Player`, `Enemy`, `Missile`, `Mission`, `Level` … contain. Read by the type checker and editors only |
 | `globals.js` | Shared runtime state (`player`, `enemies`, `missiles`, `run` via `freshRun()`, campaign flags) + multi-file scratch (`t1…tA`, `q1/q2`) + palettes/skins |
 | `i18n.js` + `lang/messages.js` | `t(key)`/`tf(key,vars)`/`jetText`/`techText`/`metaText`; one row per key (EN, ZH, KO) |
 | `engine.js` | Renderer, biomes, ground scatter, post (bloom, grade, sun lens flare; `renderFrame()` — never `renderer.render`), env map, particle pool |
@@ -66,6 +68,7 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 | `storage.js` | The ONLY `localStorage` access (`store.get/set`) |
 
 ## Conventions (the non-obvious ones)
+- **New fields:** add any new field on a player, enemy, missile, mission or level to `types.d.ts` with a short note. A function that takes one says so: `/** @param {Enemy} e */`.
 - **Allies vs enemies:** friendly mission units live in `allies` (missions.js), never in `enemies` — enemies are anything lockable/shootable.
 - **Scratch vectors:** `t1…tA`/`q1/q2` are shared; a hot function that needs scratch while callers may pass one of those as an argument gets its OWN file-local scratch (`explode` → `_xpV`). Reused output objects (`hudViewState`, `projectPoint(pos, out)`) are same-frame only.
 - **Per-frame DOM writes** go through change-guarded `putText`/`putStyle`/`putVar` (ui-hud.js); anything else writing those nodes must too.

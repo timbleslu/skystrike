@@ -78,7 +78,7 @@ function renderPilotPanel() {
     if (!unlocked && em.gate === 'sp') {
       const cost = document.createElement('span');
       cost.className = 'emblemcost';
-      cost.textContent = em.cost;
+      cost.textContent = String(em.cost);
       btn.appendChild(cost);
     }
     btn.addEventListener('click', () => onEmblemClick(em.id));
@@ -481,8 +481,9 @@ function onJetMetaHover(e) {
   const lbl = g('jetSkinName'); if (lbl) lbl.textContent = metaText({ id: 'skin.' + sk.dataset.skin }, 'name');
 }
 
+let previewDragBound = false;
 function initPreviewDrag() {
-  if (initPreviewDrag._bound) return; initPreviewDrag._bound = true;
+  if (previewDragBound) return; previewDragBound = true;
   let lastX = 0, lastY = 0;
   addEventListener('pointerdown', (e) => {
     if (state !== 'hangar' || hangarPreview.dragging) return;

@@ -7,7 +7,7 @@ function initThree() {
   loadUnitModels();
   THREE.ColorManagement.enabled = true;
 
-  scene = new THREE.Scene();
+  scene = /** @type {any} */ (new THREE.Scene());
   scene.background = new THREE.Color(0x070d18);
   scene.fog = new THREE.FogExp2(0x0a1424, FOG_BASE);
 
@@ -46,9 +46,9 @@ function initThree() {
   makePlatform();
   buildGroundObjects();
 
-  const hc = document.getElementById('h2d');
+  const hc = g('h2d');
   h2d = hc.getContext('2d'); hc.width = W; hc.height = H;
-  radarCanvas = document.getElementById('radar'); radarCtx = radarCanvas.getContext('2d');
+  radarCanvas = g('radar'); radarCtx = radarCanvas.getContext('2d');
 
   addEventListener('resize', onResize);
 }
@@ -58,7 +58,7 @@ function onResize() {
   camera.aspect = W / H; camera.updateProjectionMatrix();
   renderer.setSize(W, H);
   if (postFX) sizePostFX();
-  const c = document.getElementById('h2d'); c.width = W; c.height = H;
+  const c = g('h2d'); c.width = W; c.height = H;
   if(isTouchEnabled) initTouchControls();
 }
 
@@ -692,7 +692,7 @@ function updateWeather(dt) {
   updateCloudDeck(dt);
   // enemy tracers are fog:false, so dim them by hand under fog/storm — incoming fire is harder to spot
   if (ASSET.ebulletMat) ASSET.ebulletMat.opacity = weather.type === 'fog' ? 0.5 : weather.type === 'storm' ? 0.65 : 0.98;
-  const flying = state === 'playing' && player && player.group && player.alive !== false;
+  const flying = state === 'playing' && player && player.group;
   const alt = flying ? player.group.position.y : 0;
   // fog deck: density + lock range follow your altitude (the blend sets the base density)
   if (scene && scene.fog && weather.type === 'fog') scene.fog.density = _wx.density * fogDeckMul('fog', alt);

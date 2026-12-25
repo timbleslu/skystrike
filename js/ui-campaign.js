@@ -63,6 +63,7 @@ function freshSortie(p) {
   stealthBlown = false;
 }
 
+/** @param {Level} lvl */
 function resetArenaForLevel(lvl) {
   clearCampaignArena();   // idempotent: tears down enemies/projectiles/particles/mission (keeps the player)
   const sp = (lvl && lvl.spawn) || {};
@@ -95,6 +96,7 @@ const CW_ICON = {
 function cwIcon(k) { return '<svg class="cw-ico" viewBox="0 0 24 24" aria-hidden="true">' + (CW_ICON[k] || CW_ICON.STRIKE) + '</svg>'; }
 function cwEsc(str) { return String(str == null ? '' : str).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
 // Per SLOT (a branch slot counts once: cleared if either alternative is, stars = the better of the two).
+/** @param {Operation} op */
 function opStars(op) {
   const rec = meta && meta.campaign && meta.campaign[op.id];
   const n = slotCount(op.levels);
@@ -107,13 +109,16 @@ function opStars(op) {
   return { got: got, max: n * 3, cleared: cleared, total: n };
 }
 // "06A" — slot number (1-based) + branch letter
+/** @param {Operation} op */
 function slotLabel(op, idx) { return pad2(levelSlots(op.levels)[idx] + 1) + slotLetter(op.levels, idx); }
 function levelBest(opId, lvl) {
   const r = meta && meta.campaign && meta.campaign[opId] && meta.campaign[opId].levels && meta.campaign[opId].levels[lvl.id];
   return (r && r.bestStars) || 0;
 }
 function starRow(n) { return '<span class="cw-pips">' + '★'.repeat(n) + '<i>' + '★'.repeat(3 - n) + '</i></span>'; }
+/** @param {Level} lvl */
 function condLabel(lvl) { const sp = lvl.spawn || {}; return [t('tod.' + (['DAY', 'DUSK', 'NIGHT'][sp.tod || 0])), t('weather.' + (sp.weather || 'clear'))]; }
+/** @param {Level} lvl */
 function levelBeats(lvl) {
   return (lvl.objectives || []).map(o => {
     let key = 'beat.' + o.type;
@@ -233,6 +238,7 @@ function renderLevelMap(opId) {
   });
   renderSortieCard(op, sortieSel, states);
 }
+/** @param {Operation} op */
 function renderSortieCard(op, idx, states) {
   const card = g('sortieCard'); if (!card) return;
   const lvl = op.levels[idx]; if (!lvl) { card.innerHTML = ''; return; }
@@ -371,6 +377,7 @@ function statCells(st) {
   return [['campaign.stat.time', st.time], ['campaign.stat.kills', st.kills], ['campaign.stat.acc', st.acc + '%'], ['campaign.stat.dmg', st.dmg]]
     .map(r => '<div><span>' + cwEsc(t(r[0])) + '</span><b>' + cwEsc(r[1]) + '</b></div>').join('');
 }
+/** @param {Operation} op @param {Level} lvl */
 function levelSub(op, idx, lvl) { return ((op && t(op.nameKey)) || '') + '  ·  ' + (op ? slotLabel(op, idx) : pad2(idx + 1)) + ' ' + (lvl ? t(lvl.nameKey) : ''); }
 function showLevelCleared(opId, idx, lvl, rw, firstClear, res) {
   const ov = g('levelCleared'); if (!ov) { openLevelMap(opId); return; }

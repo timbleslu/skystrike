@@ -6,6 +6,7 @@ rm -rf www
 mkdir -p www/assets
 cp index.html styles.css www/
 cp -R js vendor www/
+rm www/js/types.d.ts   # for the type checker only
 cp -R assets/audio assets/jets assets/maps assets/tex assets/CREDITS.md www/assets/
 mkdir -p www/assets/fx www/assets/models/veg www/assets/models/town
 cp assets/fx/*_?x?.webp www/assets/fx/

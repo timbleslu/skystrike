@@ -102,7 +102,7 @@ function motionSupported() {
   return typeof DeviceOrientationEvent !== 'undefined';
 }
 function motionNeedsPermission() {
-  return motionSupported() && typeof DeviceOrientationEvent.requestPermission === 'function';
+  return motionSupported() && typeof /** @type {any} */ (DeviceOrientationEvent).requestPermission === 'function';
 }
 // In landscape the phone's beta/gamma swap roles (sign depends on which way it's turned).
 function readOrientationAngles(e) {
@@ -150,7 +150,7 @@ function requestMotionPermission() {
     if (!motionSupported()) { emitMotionStatus('unsupported'); resolve(false); return; }
     if (motionNeedsPermission()) {
       emitMotionStatus('requesting');
-      DeviceOrientationEvent.requestPermission()
+      /** @type {any} */ (DeviceOrientationEvent).requestPermission()
         .then((res) => {
           if (res === 'granted') { attachMotionListener(); resolve(true); }
           else { emitMotionStatus('denied'); resolve(false); }

@@ -14,7 +14,7 @@ function nextWave() {
     const lvl = currentCampaignLevel();
     const plan = levelPlan(lvl);
     const m = composeWave({ campaignPlan: plan, bossPhases: (lvl.boss && lvl.boss.phases) || null, bossWaveNext });
-    strikeWaveActive = m.ground;
+    strikeWaveActive = !!m.ground;
     bossWaveActive = lastWaveWasBoss = m.boss;
     applyWeather(m.weather); applyTimeOfDay(m.tod);
     if (sortie.startPhase) noDamageWave = sortie.checkpoint.clean;
@@ -66,7 +66,7 @@ function nextWave() {
   if (m.rival) { run.lastRivalWave = wave; pendingSpawns.push(spawnRival); }
   if (m.bomber) pendingSpawns.push(spawnBomber);
   if (m.droneSwarm) { const dn = m.droneSwarm; pendingSpawns.push(() => spawnDroneSwarm(dn)); }
-  for (let k = 0; k < m.ground; k++) pendingSpawns.push(spawnGround);
+  for (let k = 0; k < +m.ground; k++) pendingSpawns.push(spawnGround);
 }
 function processSpawnQueue(n) {
   while (n-- > 0 && pendingSpawns.length) pendingSpawns.shift()();
@@ -82,6 +82,7 @@ function groundSpawnPos(rMin, rMax) {
   const px = player.group.position.x + Math.cos(ang) * r, pz = player.group.position.z + Math.sin(ang) * r;
   return new THREE.Vector3(px, terrainH(px, pz), pz);
 }
+/** @param {Enemy} e */
 function styleElite(e, bodyHex, emissiveHex, intensity, glowHex, flameHex) {
   if (e.group.userData.body) { e.group.userData.body.color.setHex(bodyHex); e.group.userData.body.emissive = new THREE.Color(emissiveHex); e.group.userData.body.emissiveIntensity = intensity; }
   const eng = e.group.userData.engines || [];
@@ -232,6 +233,7 @@ function spawnFinalRival() {
   e.finalCap = true; e.noFlee = true; e.hp = e.maxHp = Math.round(e.maxHp * 1.25);
   if (campaignBossPhases) e._phaseCfg = campaignBossPhases;
 }
+/** @param {Level} lvl */
 function spawnCampaignBoss(lvl) {
   const shape = (lvl.boss && lvl.boss.shape) || 'SU57';
   const pp = player.group.position;
@@ -303,6 +305,7 @@ function spawnDroneSwarm(n, origin) {
   audio.warn(); audio.blip(360, 0.18, 'sawtooth', 0.12, 140);
 }
 
+/** @param {Enemy} e */
 function updateBossSpecials(e, dt, dist) {
   if (e.specialCd == null) { e.specialCd = rand(5, 8); e.attack = null; e.tele = 0; e.teleMax = 1; }
   const u = e.group.userData;
@@ -341,6 +344,7 @@ function updateBossSpecials(e, dt, dist) {
   }
 }
 
+/** @param {Enemy} e */
 function fireBossAttack(e, dist) {
   const pp = e.group.position;
   const enr = e.phase >= 2;

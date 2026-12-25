@@ -81,6 +81,7 @@ class AudioEngine {
     source.connect(level);
     // Keep cockpit cues centered. Pan external events along the camera's right
     // axis and retain a quiet floor for distant threats, even on mono speakers.
+    /** @type {AudioNode} */
     let output = level;
     if (position && camera) {
       const dx = position.x - camera.position.x, dy = position.y - camera.position.y, dz = position.z - camera.position.z;
@@ -88,8 +89,9 @@ class AudioEngine {
       gain *= 0.25 + 0.75 / (1 + distance / 1000);
       if (distance && this.ctx.createStereoPanner) {
         const right = camera.matrixWorld.elements;
-        output = level.connect(this.ctx.createStereoPanner());
-        output.pan.value = 0.85 * (dx * right[0] + dy * right[1] + dz * right[2]) / distance;
+        const panner = this.ctx.createStereoPanner();
+        output = level.connect(panner);
+        panner.pan.value = 0.85 * (dx * right[0] + dy * right[1] + dz * right[2]) / distance;
       }
     }
     level.gain.value = gain;

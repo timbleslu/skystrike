@@ -38,6 +38,7 @@ function startRangePass() {
   if (r.pass % 4 === 1) showBanner(t('range.stage' + rangeStage(r.pass)));
 }
 
+/** @param {Enemy} e */
 function moveRangeTarget(e, dt) {
   const { base, lane, right, forward } = e.track;
   const stage = rangeStage(rangeRun.pass);
@@ -54,6 +55,7 @@ function moveRangeTarget(e, dt) {
   e.group.rotation.y += dt * 2;
 }
 
+/** @param {Enemy} e */
 function scoreRangeTarget(e) {
   const r = rangeRun;
   r.hits++;
