@@ -1,6 +1,6 @@
 # Skystrike cleanup and sound
 
-The editable game now has **18,015 lines and 1,154,967 bytes**. That saves 233 lines (1.28%) and 22,749 bytes (1.93%) against `28a176f`. The 9,124-line target is still 8,891 lines away. The installed web directory shrank by **6,049,070 bytes (27.73%)**, including the new audio. Shared model textures account for most of that saving.
+The editable game now has **18,101 lines and 1,160,313 bytes**. That saves 147 lines (0.81%) and 17,403 bytes (1.48%) against `28a176f`. The 9,124-line target is still 8,977 lines away. The installed web directory shrank by **5,941,645 bytes (27.24%)**, including the new audio. Shared model textures account for most of that saving.
 
 ## Where to edit
 
@@ -13,7 +13,7 @@ The editable game now has **18,015 lines and 1,154,967 bytes**. That saves 233 l
 | Research or armory | `js/upgrades.js` owns the 85 entries, prerequisites and effects. `js/ui-tech.js` owns the shop. | `node tests/upgrades.test.js` |
 | Preferences | Define the default, valid values and hooks in `js/prefs.js`. Declare the state in `js/globals.js`. Bind and persist it in `js/ui-settings.js`. | `node scripts/verify-settings.mjs` |
 | Text | Use `data-i18n` on static controls. Only bundled manual sections use `data-manual` for markup. Translations live in `js/lang/messages.js`. | `node scripts/i18n.mjs check` |
-| Sound | `js/audio.js` sets levels, pitch, and minimum spacing per cue. Files live in `assets/audio/`. | `node scripts/verify-audio.mjs www` after building |
+| Sound | `js/audio.js` sets levels, pitch and minimum spacing. Edit `SPECIAL_SOUNDS` for abilities and `AudioEngine.ui` for menus. Files live in `assets/audio/`. | `node scripts/verify-audio.mjs www` after building |
 | Vehicles and vegetation | `scripts/blender/assetkit.py` writes adjacent WebPs. Ship these with the GLBs. `js/props.js` shares texture loads within a directory and sampler table. | `node scripts/verify-atlases.mjs www` after building |
 
 ## Source accounting
@@ -39,12 +39,13 @@ Each row is cumulative. The change columns compare with the preceding row. Count
 | c2cd918 upgrade catalog and shared effects | 17,962 | +27 | 1,152,695 | −267 |
 | 893112f separate rewards from presentation | 17,967 | +5 | 1,152,554 | −141 |
 | fa176ff spatial effects, flight feedback and warnings | 18,015 | +48 | 1,154,967 | +2,413 |
+| 16f7be9 ability, radio and menu cues | 18,101 | +86 | 1,160,313 | +5,346 |
 
-Reproduce from the repository root with `find js -type f -name '*.js' -exec wc -lc index.html styles.css {} +`. The current file set fits in one invocation. The five new script files add five code requests on a cold browser load. They keep independent tasks out of the global state, frame loop and settings files. Use `git show --stat <revision>` for the file list of each pass. `92be2ea` and `7f097de` add checks for run transitions and progression. `41d5022` and `8e9d891` correct the audio tolerance and the range test driver.
+Reproduce from the repository root with `find js -type f -name '*.js' -exec wc -lc index.html styles.css {} +`. The current file set fits in one invocation. The five new script files add five code requests on a cold browser load. They keep independent tasks out of the global state, frame loop and settings files. The revisions above are from the pull request branch before the squash. Use `git show --stat <revision>` there for the file list of each pass. `92be2ea` and `7f097de` add checks for run transitions and progression. `41d5022` and `8e9d891` correct the audio tolerance and the range test driver.
 
-Across the entire tracked tree, Git reports a net increase of 362 text lines. That combines 233 fewer game lines with 410 additional test and browser verification lines, 68 tooling lines and 117 lines in documentation and other files. Binary assets are measured in bytes.
+Across the entire tracked tree, Git reports a net increase of 504 text lines. That combines 147 fewer game lines with 462 additional test and browser verification lines, 68 tooling lines and 121 lines in documentation and other files. Binary assets are measured in bytes.
 
-The largest files still serve different purposes. Styles, core game rules, the renderer, combat and the three-language catalog account for 6,902 lines combined. Further savings may be possible, especially in styles and HUD rendering. Forcing those subsystems into a common interpreter would make edits harder. There is no evidence of an absolute lower bound.
+The largest files still serve different purposes. Styles, core game rules, the renderer, combat and the three-language catalog account for 6,906 lines combined. Further savings may be possible, especially in styles and HUD rendering. Forcing those subsystems into a common interpreter would make edits harder. There is no evidence of an absolute lower bound.
 
 ## Verification
 
@@ -52,35 +53,38 @@ The largest files still serve different purposes. Styles, core game rules, the r
 - The seeded ordnance trace matched the baseline, including target order, velocities, damage, ownership, decoys and the subsequent random draw. All 85 upgrade definitions, eligibility checks and effects matched with 0, 1, 3 and 6 escorts. All 18 expanded mission definitions matched.
 - All 872 translation keys passed EN/ZH/KO checks. Dictionaries matched for wingman caps of 1, 6 and 12. The preserved `lang.begin` key is flagged as possibly unused. Its old element was already absent.
 - Sampled text and bounds matched in English at 1280×800, Chinese at 844×390 and Korean at 390×844 with reduced motion. The affected panel and control styles matched the original stylesheet in six skins at those three sizes and 560×470.
-- The build checks 60 packaged assets. All nine vehicle and six plant models used seven WebPs, with each requested once. Comparing the original and repacked model data found identical compressed geometry, transforms, material definitions and image bytes. The seven procedural fallback models also retained their transforms, geometry, material sharing and animation hooks.
+- The build checks 64 packaged assets. All nine vehicle and six plant models used seven WebPs, with each requested once. Comparing the original and repacked model data found identical compressed geometry, transforms, material definitions and image bytes. The seven procedural fallback models also retained their transforms, geometry, material sharing and animation hooks.
 
 ## Sound coverage
 
-The 11 original [OpenAI Sound](https://deploymentsafety.openai.com/sound) clips total 274,804 bytes in 24 kHz mono PCM. They complement synthesized engine, radio, weather, lock, hit, warning and menu sounds. Serve `www/` over HTTP or HTTPS for full playback. If a sample is unavailable, core combat cues have synthesized fallbacks. The roll and burner accents require decoded samples.
+The 15 original [OpenAI Sound](https://deploymentsafety.openai.com/sound) clips total 376,820 bytes in 24 kHz mono PCM. They complement synthesized engine, radio, weather, lock, hit, warning and menu sounds. Serve `www/` over HTTP or HTTPS for full playback. If a sample is unavailable, core combat cues have synthesized fallbacks. The roll and burner accents require decoded samples.
 
 | Event | What the player hears |
 | --- | --- |
 | Player guns | Two cannon takes and six pitch offsets rotate independently of gameplay randomness. Hot guns vent at lockout, then click on rearm. Empty weapons use a slower, quieter click. |
 | Missiles, flares and explosions | Cockpit launches stay centered. External fire, missile launches, blasts and escort flares pan relative to the camera and soften with distance. The mixer keeps a minimum level for distant events. |
 | Maneuvers | Afterburner sounds on entry and a roll plays when the maneuver starts. Continuous engine pitch tracks speed and throttle with 12 aircraft presets. Engine and rain fade on pause. |
+| Specials | Each of the 11 special abilities pairs a sample with its own frequency sweep and pulse pattern. Both slots use the same ability ID. Ready tones identify which slot has cooled down. Unavailable actions use the deny cue. |
+| Radio and support | Wing orders, strikes, resupply and jamming use different radio responses. External abilities are quieter and omit the cockpit tone. |
+| Menus | Fifteen cues cover general selection, open, back, tabs, on, off, adjustment, aircraft, paint, equipment, purchase, denial, reroll, map and launch. Slider feedback plays on commit. Model refreshes and hovering stay silent. |
 | Damage and danger | Partial shield hits, shield collapse and hull damage differ. Two falling tones accompany the first crossing below the HUD’s 30% threshold. Terrain uses a rising warning, incoming missiles a steady pulse. |
 
-`scripts/verify-audio.mjs` checks the source tree or the built package. It verifies all 11 responses and decodes, left/right balance, attenuation, both gun takes and the six rates, mute, fallback, flight events and the engine pause transition. The samples crossed 8% amplitude within 10–19 ms except for the roll, which swells over 70 ms. These measurements exclude device latency.
+`scripts/verify-audio.mjs` checks the source tree or the built package. It verifies all 15 responses and decodes, left/right balance, attenuation, both gun takes and the six rates, mute, fallback, flight events and the engine pause transition. The samples crossed 8% amplitude within 4–19 ms except for the roll, which swells over 70 ms. These measurements exclude device latency.
 
-The offline stress mix triggered 14 sample channels 15 times at once, alongside four warning signals. The cooldowns admitted 14 sample voices. The peak was 0.715 at full gain and 0.357 at half gain. Mute produced exact silence. This isolated check cannot establish that every warning cuts through every combination of effects on phone speakers. The game intentionally reuses sounds for some abilities, orders and menus.
+The offline stress mix triggered 14 sample channels 15 times at once, alongside four warning signals. The cooldowns admitted 14 sample voices. The peak was 0.715 at full gain and 0.357 at half gain. Mute produced exact silence. An additional offline check layered each of the 55 two-ability combinations over that mix. Missile Salvo plus Ordnance Storm peaked highest at 0.901. This isolated check cannot establish that every warning cuts through every combination of effects on phone speakers. The test also renders all ability and menu cues both with and without samples and checks for distinct, audible outputs.
 
 ## Size and browser load
 
-I rebuilt both versions with their own `scripts/build-www.sh`. `node scripts/bench-download.mjs` records encoded response bodies through onboarding. The installed package also contains resources outside that first visit. All 116 files in the 13,858,344-byte ZIP matched the final build.
+I rebuilt both versions with their own `scripts/build-www.sh`. `node scripts/bench-download.mjs` records encoded response bodies through onboarding. The installed package also contains resources outside that first visit. All 120 files in the 13,956,439-byte ZIP matched the final build.
 
 | Bytes | Original | Final | Saved |
 | --- | ---: | ---: | ---: |
-| Installed web directory | 21,812,311 | 15,763,241 | 6,049,070 |
+| Installed web directory | 21,812,311 | 15,870,666 | 5,941,645 |
 | Model folder | 10,792,348 | 4,490,932 | 6,301,416 |
-| Game code, negotiated | 386,882 | 383,428 | 3,454 |
-| All code, negotiated | 653,198 | 649,744 | 3,454 |
-| Cold load, negotiated | 19,697,760 | 13,651,154 | 6,046,606 |
-| Cold load, uncompressed | 21,552,108 | 15,502,747 | 6,049,361 |
+| Game code, negotiated | 386,882 | 385,394 | 1,488 |
+| All code, negotiated | 653,198 | 651,710 | 1,488 |
+| Cold load, negotiated | 19,697,760 | 13,755,136 | 5,942,624 |
+| Cold load, uncompressed | 21,552,108 | 15,610,109 | 5,941,999 |
 
 Separating the files alone left duplicate requests on a cold server. Sharing the texture promises in the loader removed those requests. If the vendored Three.js r159 loader changes, check its texture cache key and rerun the atlas gate. Direct rendering of a 15-model comparison sheet produced byte-identical PNGs before and after at each graphics setting. This was a controlled model comparison without the full flight postprocessing chain.
 
@@ -88,7 +92,7 @@ Separating the files alone left duplicate requests on a cold server. Sharing the
 
 The eight-reset check stabilized at 50 GPU geometries, 42 textures, 20 scene materials and 12 live material clones. The original retained 48 textures and the same other counts. Neither version showed growth across eight resets.
 
-`node scripts/bench-flight.mjs medium --paired` ran separately on each revision. The 960×540 stress scene contains 24 fighters, 520 puffs and 180 bullets. The paired switch toggles hull batching within each revision. Timings are Chromium software WebGL measurements, with 20 warmup frames and 100 measured frames per trial. Each pair is median / p95 in milliseconds.
+`node scripts/bench-flight.mjs medium --paired` ran separately on the baseline and the cleanup branch before the final ability and menu sound pass. The timing table refers to those two runs. The 960×540 stress scene contains 24 fighters, 520 puffs and 180 bullets. The paired switch toggles hull batching within each revision. Timings are Chromium software WebGL measurements, with 20 warmup frames and 100 measured frames per trial. Each pair is median / p95 in milliseconds.
 
 
 | Trial | Batched | Original CPU | Final CPU | Original interval | Final interval |
