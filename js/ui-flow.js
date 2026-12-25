@@ -143,72 +143,77 @@ function gameOver() {
   if (h2d) h2d.clearRect(0, 0, W, H);
   endRun(t('banner.missionFailed'));
 }
-function endRun(title, win = false, result) {
-  state = 'dead';
-  audio.stopEngine();
-  closeUpgrade();
-  const gw = g('gameover').querySelector('.gowrap');
+// Only scored runs reach this path. Training has its own per-jet record.
+function settleRun(win, result) {
   if (player.score > bestScore) { bestScore = player.score; saveBest(); }
   if (run.mode === 'daily') {
     const rec = dailyToday();
     saveDaily({ date: rec.date, played: true, best: Math.max(rec.best || 0, player.score) });
+  } else if (run.mode === 'weekly') {
+    recordWeeklyBest(meta, weekIdFor(todayKey()), player.score);
+    saveMeta();
   }
-  if (run.mode === 'weekly') {
-    recordWeeklyBest(meta, weekIdFor(todayKey()), player.score); saveMeta();
+
+  run.waveReached = wave;
+  run.rivalLevel = rival?.level || 0;
+  run.timeSecs = Math.max(0, Math.round((performance.now() - run.t0) / 1000));
+  const grade = gradeRun(run, player);
+  const earned = Math.round(spAward(run, player) * grade.mult);
+  const achievements = checkAchievements(run, player);
+  bankSP(earned);  // grantAch already banked the achievement bonus
+  const jet = player.jet.id;
+  stampVeterancy(jet, runKills(run));
+
+  let objectives = null;
+  if (win || MODE_POLICY[run.mode].bounded) {
+    const { lr = run, conds, stars = evalStarsFor(run, player, conds) } = result || {};
+    objectives = { lr, conds, stars, best: bestStars(meta, jet, stars) };
+    saveMeta();
   }
+  return { grade, total: earned + (achievements.sp || 0), unlocked: achievements.unlocked.length, objectives };
+}
+
+function showRunStars(objectives) {
+  const panel = g('go_stars');
+  panel.classList.toggle('hide', !objectives);
+  if (!objectives) return;
+  const { stars, best, lr, conds } = objectives;
+  panel.querySelector('.stars-pips').textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
+  panel.querySelector('.stars-note').textContent = stars + ' / 3  ·  ' + tf('stars.best', { n: best });
+  const list = panel.querySelector('.stars-conds');
+  list.classList.toggle('hide', !conds);
+  list.innerHTML = (conds || []).slice(0, 3).map(c => {
+    const met = starCondMet(c, lr);
+    const label = (met ? '★ ' : '☆ ') + condText(c) + ' ' + t(met ? 'campaign.met' : 'campaign.miss');
+    return '<span class="' + (met ? 'met' : 'miss') + '">' + cwEsc(label) + '</span>';
+  }).join('');
+}
+
+function endRun(title, win = false, result) {
+  state = 'dead';
+  audio.stopEngine();
+  closeUpgrade();
+  const { grade, total, unlocked, objectives } = settleRun(win, result);
+  const panel = g('gameover').querySelector('.gowrap');
+  const reduced = prefersReducedMotion();
   setTxt('go_score', player.score.toLocaleString());
   setTxt('go_wave', wave);
   setTxt('go_kills', runKills(run));
-  const secs = Math.max(0, Math.round((performance.now() - run.t0) / 1000));
-  // stamp derived stats onto run so spAward / gradeRun / achievement predicates stay pure
-  run.waveReached = wave;
-  run.rivalLevel = (rival && rival.level) || 0;
-  run.timeSecs = secs;
-  const award = spAward(run, player);
-  const grade = gradeRun(run, player);
-  const gradedAward = Math.round(award * grade.mult);
-  const achRes = checkAchievements(run, player);
-  bankSP(gradedAward);                 // achievement SP is banked inside grantAch
-  const jetId = player.jet.id;
-  stampVeterancy(jetId, runKills(run));
-  const total = gradedAward + (achRes.sp || 0);
-  const spd = g('go_sp');
-  if (spd) {
-    if (prefersReducedMotion() || total <= 0) { spd.textContent = '+' + total.toLocaleString(); }
-    else { countUp(spd, total, 560, v => '+' + Math.round(v).toLocaleString()); }
-  }
+  if (reduced || total <= 0) setTxt('go_sp', '+' + total.toLocaleString());
+  else countUp(g('go_sp'), total, 560, v => '+' + Math.round(v).toLocaleString());
   setTxt('go_spTotal', spBalance().toLocaleString());
-  const dg = g('go_grade'); if (dg) { dg.querySelector('.grade-letter').textContent = grade.letter; dg.querySelector('.grade-bonus').textContent = grade.mult > 1 ? t('grade.bonus') + ' x' + grade.mult.toFixed(2) : ''; }
-  if (gw) { gw.classList.toggle('grade-low', !(grade.letter === 'S' || grade.letter === 'A')); gw.classList.toggle('grade-none', grade.mult <= 1); }
-  // Campaign failures have their own screen. Only bounded runs and victories show stars.
-  const { mode } = run;
-  const showStars = win || MODE_POLICY[mode].bounded;
-  const sd = g('go_stars');
-  sd?.classList.toggle('hide', !showStars);
-  if (showStars) {
-    const { lr = run, conds = null, stars = evalStarsFor(run, player, conds) } = result || {};
-    const best = bestStars(meta, jetId, stars); saveMeta();
-    if (sd) {
-      const pips = sd.querySelector('.stars-pips'); if (pips) pips.textContent = '★'.repeat(stars) + '☆'.repeat(3 - stars);
-      const note = sd.querySelector('.stars-note'); if (note) note.textContent = stars + ' / 3  ·  ' + tf('stars.best', { n: best });
-      let cl = sd.querySelector('.stars-conds');
-      if (conds) {
-        if (!cl) { cl = document.createElement('span'); cl.className = 'stars-conds'; sd.appendChild(cl); }
-        cl.innerHTML = conds.slice(0, 3).map(c => {
-          const met = starCondMet(c, lr);
-          return '<span class="' + (met ? 'met' : 'miss') + '">' + (met ? '★ ' : '☆ ') + condText(c) + ' ' + t(met ? 'campaign.met' : 'campaign.miss') + '</span>';
-        }).join('');
-        cl.classList.remove('hide');
-      } else if (cl) { cl.classList.add('hide'); }
-    }
-  }
-  if (achRes.unlocked.length) showBanner(tf('banner.achUnlocked', { n: achRes.unlocked.length }));
+  panel.querySelector('.grade-letter').textContent = grade.letter;
+  panel.querySelector('.grade-bonus').textContent = grade.mult > 1 ? t('grade.bonus') + ' x' + grade.mult.toFixed(2) : '';
+  panel.classList.toggle('grade-low', grade.letter !== 'S' && grade.letter !== 'A');
+  panel.classList.toggle('grade-none', grade.mult <= 1);
+  showRunStars(objectives);
+  if (unlocked) showBanner(tf('banner.achUnlocked', { n: unlocked }));
   const glyph = EMBLEM_GLYPHS[meta?.emblem || 'wings'];
   setTxt('go_pilot', [glyph, meta?.callsign].filter(Boolean).join(' '));
   updateBest();
-  showDebrief(title, win, !win && mode === 'endless', secs);
-  if (gw && !prefersReducedMotion()) replayClass(gw, 'reveal');
-  else if (gw) gw.classList.add('reveal');
+  showDebrief(title, win, !win && run.mode === 'endless', run.timeSecs);
+  if (reduced) panel.classList.add('reveal');
+  else replayClass(panel, 'reveal');
 }
 function startBossRush() {
   if (state !== 'hangar') return;
