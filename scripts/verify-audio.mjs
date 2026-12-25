@@ -52,7 +52,9 @@ try {
   assert.equal(result.full.voices, 7, 'one voice per cue in a volley');
   assert.ok(result.full.peak > 0.1 && result.full.peak < 1);
   assert.ok(result.full.silentTail);
-  assert.equal(result.half.peak, result.full.peak / 2);
+  // Web Audio mixes in float32. Independent renders can sum voices in a
+  // different order, shifting the peak by a few units in the last place.
+  assert.ok(Math.abs(result.half.peak - result.full.peak / 2) < 2 ** -22, 'half-volume gain');
   assert.equal(result.mute.peak, 0);
   assert.equal(result.mute.voices, 0);
   assert.ok(result.fallback.peak > 0);
