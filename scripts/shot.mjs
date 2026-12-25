@@ -1,6 +1,6 @@
 /* Dev-only screenshots: hangar, flight, explosion, terrain and debrief.
    Usage: node scripts/shot.mjs <outPrefix> [timeOfDay 0|1|2] */
-import { launchGame } from './lib/boot.mjs';
+import { launchGame, settleScreen } from './lib/boot.mjs';
 
 const prefix = process.argv[2] || 'shot';
 const tod = +(process.argv[3] || 0);
@@ -10,7 +10,7 @@ await page.waitForLoadState('networkidle');   // hero models
 
 const shot = async (name, setUp, arg) => {
   await page.evaluate(setUp, arg);
-  await page.waitForTimeout(700);              // screen transitions
+  await settleScreen(page);
   await page.screenshot({ path: `${prefix}-${name}.png` });
 };
 await shot('hangar', () => stepFrames(2));

@@ -75,7 +75,7 @@ export async function launchGame(opts = {}) {
   };
   const shoot = async (name, target = page) => {
     if (!saveShots) return;
-    await page.waitForTimeout(700);   // let screen transitions finish
+    await settleScreen(page);
     mkdirSync(SHOTS, { recursive: true });
     await target.screenshot({ path: path.join(SHOTS, name) });
     console.log('saved .scratch/gates/' + name);
@@ -89,6 +89,11 @@ export async function launchGame(opts = {}) {
   };
   return { browser, page, server, port, root: ROOT, errors, boot, shoot, close };
 }
+
+/* For pictures: waits until fades and slides between screens have finished. */
+export const settleScreen = page => page.evaluate(() => Promise.all(document.getAnimations()
+  .filter(a => a.effect.getComputedTiming().endTime !== Infinity)
+  .map(a => a.finished.catch(() => {}))));
 
 /* Prints one line per check and fails the gate if any did not hold. Each check is [name, passed]. */
 export function report(gate, checks) {
