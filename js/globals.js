@@ -34,11 +34,8 @@ let weather = { type: 'clear', radarMul: 1.0, lockRangeMul: 1.0, lockSpeedMul: 1
 let weatherSeed = 1;
 const FOG_BASE = 0.000058;   // neutral FogExp2 density; weather.fogMul scales from this (matches scene init)
 let rangeRun = null;
-let bossRush = false;
 let bossRushIndex = 0;       // bosses DEFEATED so far this run (0..BOSS_RUSH_TOTAL)
 let bossRushT0 = 0;          // performance.now() at run start, for the timed leaderboard
-let dailyMode = false;
-let dailySeed = 0;
 let W = innerWidth, H = innerHeight;
 let h2d, radarCtx, radarCanvas;
 let state = 'hangar';
@@ -107,7 +104,7 @@ const DIFFS = [
   { key: 'VETERAN', dmg: 1.0, fire: 1.0,  missile: 1.0, count: 0,  hp: 1.0,  desc: 'The intended challenge.' },
   { key: 'ACE',     dmg: 1.5, fire: 0.72, missile: 0.7, count: 1,  hp: 0.85, desc: 'Lethal — more foes, faster guns, fragile hull.' },
 ];
-function freshRun(t0) { return { shots: 0, hits: 0, missiles: 0, kills: 0, ground: 0, boss: 0, missions: 0, t0: t0, escortKills: 0, pMissiles: 0, pGunKills: 0, pFlares: 0, lastRivalWave: 0, damageTaken: 0, sectorAceSpawned: {}, cleanWaves: 0 }; }
+function freshRun(t0, mode = 'endless') { return { mode, shots: 0, hits: 0, missiles: 0, kills: 0, ground: 0, boss: 0, missions: 0, t0, escortKills: 0, pMissiles: 0, pGunKills: 0, pFlares: 0, lastRivalWave: 0, damageTaken: 0, sectorAceSpawned: {}, cleanWaves: 0 }; }
 let run = freshRun(0);
 let noDamageWave = false;   // set at wave start, cleared in damagePlayer; a wave cleared while true bumps run.cleanWaves
 

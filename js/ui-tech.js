@@ -204,12 +204,7 @@ function rerollAfterPick() {
 function commitNode(node) {
   player.tp -= nodeCost(node);
   node.apply(player);
-  // Weekly ordnance caps stay sealed for the whole run: nodes that raise max + refill would otherwise buy it back.
-  if (player._weeklyEffects) {
-    const fx = player._weeklyEffects;
-    if (fx.flares != null)   { player.flares = Math.min(player.flares, fx.flares); player.maxFlares = fx.flares; }
-    if (fx.missiles != null) { player.missiles = Math.min(player.missiles, fx.missiles); player.maxMissiles = fx.missiles; }
-  }
+  capWeeklyAmmo(player);
   if (node.repeat) { player.techRepeat[node.id] = repeatCount(node) + 1; }
   else { player.tech.push(node.id); player.upgrades.push(node.id); }
   audio.power(); empFlash = 0.26;

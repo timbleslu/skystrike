@@ -420,7 +420,7 @@ function handleWaves(dt) {
       // Tech-screen cadence (balance pass 2026-06): the shop opens on a cadence (skip wave 1, then every 2nd
       // wave + after any boss) so it stops ejecting the player from the dogfight every ~60-90s; RP banks in
       // player.tp between visits. When skipped, the waveTimer above auto-advances to the next wave.
-      if (MODE_POLICY[currentMode()].opensTechShop || shouldOpenTechScreen(wave, lastWaveWasBoss)) openTechScreen();
+      if (MODE_POLICY[run.mode].opensTechShop || shouldOpenTechScreen(wave, lastWaveWasBoss)) openTechScreen();
     }
   } else if (!choosingUpgrade) {
     waveTimer -= dt;
@@ -563,7 +563,7 @@ function animate() {
       tickRange(dt);
       if (state !== 'playing') { renderFrame(); return; }
     } else {
-      if (bossRush) handleBossRush(dt);
+      if (run.mode === 'bossRush') handleBossRush(dt);
       else handleWaves(dt);
       maybeSpawnCrate(dt);
     }

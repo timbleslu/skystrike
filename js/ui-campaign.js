@@ -299,10 +299,9 @@ function enterOperationRun(opId) {
   clearCampaignArena();
   if (player && player.group) scene.remove(player.group);
   player = null;
-  dailyMode = false; bossRush = false; weeklyMode = false;
   newRunPlayer(selectedJet, true);
   campaignPlayerOpId = opId;
-  resetRunWorld(randomSeed());
+  resetRunWorld('campaign');
 }
 
 function launchLevel(opId, idx, checkpoint = null) {

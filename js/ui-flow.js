@@ -9,13 +9,13 @@ function newRunPlayer(i, perks) {
   player._cheatUsed = false;
   barrelRollCooldown = 0; barrelRollAnim = 0; barrelRollRequest = false;
 }
-function resetRunWorld(seed) {
+function resetRunWorld(mode, seed = randomSeed()) {
   weatherSeed = seed;
   applyWeather('clear');
   buildGroundObjects();
   resetDraftState();
   resetAwacs();
-  run = freshRun(performance.now());
+  run = freshRun(performance.now(), mode);
 }
 const randomSeed = () => (Math.random() * 0x7fffffff) | 0;
 // THE per-arena entity teardown (enemies, projectiles, particles, decoys, wingmen + spawn/HUD queues),
@@ -71,36 +71,32 @@ function returnToHangar() {
   refreshBossRushEntry();
 }
 
-function currentMode() {
-  return modeKeyFor({ campaignMode, opMode, dailyMode, weeklyActive: weeklyMode, bossRush });
-}
-function startGame(i, mode = 'endless') {
-  const daily = mode === 'daily', weekly = mode === 'weekly';
+// The saved menu preference chooses the default launch. Once airborne the mode
+// belongs to the run, even through a checkpoint retry or the last boss debrief.
+function startGame(i, mode = modeKeyFor({ opMode }), challenge) {
+  const seeded = mode === 'daily' || mode === 'weekly';
   const rush = mode === 'bossRush', training = mode === 'range';
   if (state !== 'hangar') return;
-  if (!daily && !weekly && !jetUnlocked(JETS[i].id)) { showBanner(tf('meta.jetLocked', { c: jetCost(JETS[i].id) })); audio.ui(); return; }
-  if (!daily && !rush && !weekly && launchBlocked()) { showBanner(t('meta.buyNeeded')); audio.ui(); return; }   // previewing an UNOWNED skin → must BUY it first (weekly uses the seed jet, not the hangar preview)
+  if (!seeded && !jetUnlocked(JETS[i].id)) { showBanner(tf('meta.jetLocked', { c: jetCost(JETS[i].id) })); audio.ui(); return; }
+  if (!seeded && !rush && launchBlocked()) { showBanner(t('meta.buyNeeded')); audio.ui(); return; }   // previewing an UNOWNED skin → must BUY it first (weekly uses the seed jet, not the hangar preview)
   hangarPreview.clear();
-  if (opMode && !daily && !rush) { selectedJet = i; openOperationsSelect(); return; }
+  if (mode === 'campaign') { selectedJet = i; openOperationsSelect(); return; }
   setTxt('pilotCallsignTxt', meta?.callsign || '');
   setTxt('pilotEmblemIcon', EMBLEM_GLYPHS[meta?.emblem || 'wings'] || '✈');
-  dailyMode = daily;
-  bossRush = rush;
-  weeklyMode = weekly; if (!weeklyMode) { weeklyMods = null; weeklyWavePlan = null; }
   selectedJet = i; audio.init();
   closeManual();
   if (previewJet) { if (previewScene) previewScene.remove(previewJet); disposeGroup(previewJet); previewJet = null; }
   if (platform) { scene.remove(platform); platform = null; }
 
-  newRunPlayer(i, !bossRush && !training);   // boss-rush is a FIXED loadout — no meta perks
-  if (weeklyMode && weeklyMods) applyWeeklyMods(player, weeklyMods);
+  newRunPlayer(i, !rush && !training);   // boss-rush is a FIXED loadout — no meta perks
+  if (mode === 'weekly') applyWeeklyMods(player, challenge);
   clearArenaEntities();
   wave = 0; betweenWaves = true; waveTimer = 2.6; crateTimer = 9; strikeWaveActive = false;
   bossWaveNext = 0; bossWaveActive = false; lastWaveWasBoss = false;
   barrelRollLastKeyTap = -999; barrelRollLastTouchTap = -999;
   opSector = null; mission = null;
   closeUpgrade();
-  resetRunWorld(dailyMode ? dailySeed : weeklyMode ? weeklySeed : randomSeed());
+  resetRunWorld(mode, challenge?.seed);
   noDamageWave = false;
   bossRushIndex = 0; bossRushT0 = performance.now();
   showScreen('playing');
@@ -114,17 +110,16 @@ function startGame(i, mode = 'endless') {
     startRangePass();
     return;
   }
-  if (!bossRush && !isReturningPlayer && !tutorial.done) startTutorial();
+  if (!rush && !isReturningPlayer && !tutorial.done) startTutorial();
   else if (el.tut) el.tut.classList.remove('show');
   if (startWingman) spawnWingman(false, 'STD');
   showBanner(t('banner.getReady'));
 }
 function redeployRun() {
-  const training = !!rangeRun;
-  const retry = currentMode() === 'endless';
+  const { mode } = run;
   returnToHangar();
-  if (training) startRange();
-  else if (retry) startGame(selectedJet);
+  if (mode === 'range') startRange();
+  else if (mode === 'endless') startGame(selectedJet);
 }
 function showDebrief(title, win, retry, seconds) {
   const panel = g('gameover').querySelector('.gowrap');
@@ -154,11 +149,11 @@ function endRun(title, win = false, result) {
   closeUpgrade();
   const gw = g('gameover').querySelector('.gowrap');
   if (player.score > bestScore) { bestScore = player.score; saveBest(); }
-  if (dailyMode) {
+  if (run.mode === 'daily') {
     const rec = dailyToday();
     saveDaily({ date: rec.date, played: true, best: Math.max(rec.best || 0, player.score) });
   }
-  if (weeklyMode) {
+  if (run.mode === 'weekly') {
     recordWeeklyBest(meta, weekIdFor(todayKey()), player.score); saveMeta();
   }
   setTxt('go_score', player.score.toLocaleString());
@@ -186,7 +181,7 @@ function endRun(title, win = false, result) {
   const dg = g('go_grade'); if (dg) { dg.querySelector('.grade-letter').textContent = grade.letter; dg.querySelector('.grade-bonus').textContent = grade.mult > 1 ? t('grade.bonus') + ' x' + grade.mult.toFixed(2) : ''; }
   if (gw) { gw.classList.toggle('grade-low', !(grade.letter === 'S' || grade.letter === 'A')); gw.classList.toggle('grade-none', grade.mult <= 1); }
   // Campaign failures have their own screen. Only bounded runs and victories show stars.
-  const mode = currentMode();
+  const { mode } = run;
   const showStars = win || MODE_POLICY[mode].bounded;
   const sd = g('go_stars');
   sd?.classList.toggle('hide', !showStars);
@@ -246,23 +241,19 @@ function refreshBossRushEntry() {
   }
 }
 
-// CRITICAL: the clock is read ONCE here at the call site (browser runtime); the pure fns
-// (dailySeedFor/makeRng in globals.js) never call new Date(). y/m/d are passed in.
-function todayParts() { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate() }; }
-function todayKey() { const p = todayParts(); return p.y + '-' + pad2(p.m) + '-' + pad2(p.d); }
-// NOT loadHealed: this is a nullable pass-through (returns the stored object or null) — the default
-// record is built date-based in dailyToday (fresh unplayed when the stored date != today), not by
-// typeof-key filling. loadHealed's fill-missing-keys shape does not apply, so it stays hand-rolled.
-function loadDaily() {
-  try { const o = JSON.parse(store.get('skystrike_daily') || 'null'); if (o && typeof o === 'object') return o; } catch (e) {}
-  return null;
+// A date rollover starts a fresh record, including after a damaged save.
+function todayKey(date = new Date()) {
+  return date.getFullYear() + '-' + pad2(date.getMonth() + 1) + '-' + pad2(date.getDate());
 }
-function saveDaily(o) { try { store.set('skystrike_daily', JSON.stringify(o)); } catch (e) {} }
-function dailyToday() {
-  const key = todayKey(); const rec = loadDaily();
-  if (rec && rec.date === key) return rec;
+function dailyToday(date) {
+  const key = todayKey(date);
+  try {
+    const rec = JSON.parse(store.get('skystrike_daily'));
+    if (rec?.date === key) return rec;
+  } catch {}
   return { date: key, played: false, best: 0 };
 }
+function saveDaily(record) { store.set('skystrike_daily', JSON.stringify(record)); }
 function refreshDailyEntry() {
   const rec = dailyToday();
   const btn = g('dailyBtn');
@@ -280,25 +271,17 @@ function refreshDailyEntry() {
 const seededJet = seed => Math.floor(makeRng(seed)() * JETS.length) % JETS.length;
 function startDaily() {
   if (state !== 'hangar') return;
-  const rec = dailyToday();
+  const date = new Date();
+  const rec = dailyToday(date);
   if (rec.played) { showBanner(t('daily.locked')); audio.ui(); return; }
-  const p = todayParts();
-  const seed = dailySeedFor(p.y, p.m, p.d);
+  const seed = dailySeedFor(date.getFullYear(), date.getMonth() + 1, date.getDate());
   // mark the attempt as consumed up front (one attempt/day, even if the player bails mid-run)
   saveDaily({ date: rec.date, played: true, best: rec.best || 0 });
   opMode = false;
-  dailySeed = seed;
-  startGame(seededJet(seed), 'daily');
+  startGame(seededJet(seed), 'daily', { seed });
 }
 
-// CRITICAL: the clock is read ONCE here at the call site (todayKey, browser runtime); the pure fns
-// (weeklySeedFor/weekIdFor/weeklyModifiers in core.js) never read the clock. These state vars live
-// here (not globals.js) because globals.js is not F8-owned; being top-level makes them readable by
-// main.js spawn guards / ui-hangar wiring at runtime.
-let weeklyMode = false;
-let weeklySeed = 1;
-let weeklyMods = null;
-let weeklyWavePlan = null;
+// Resolve the seed, modifiers and wave plan together for this launch.
 function weeklyThisWeek() {
   const key = todayKey();
   const seed = weeklySeedFor(key);
@@ -311,21 +294,23 @@ function weeklyThisWeek() {
 function weeklyModNames(ids) {
   return (ids || []).map(id => t('weekly.mod.' + id)).join('  ·  ');
 }
-// apply the 2 stacked modifiers onto the freshly-built player (called from startGame AFTER meta
-// perks). Modifier effects are DATA (core.js WEEKLY_MODIFIERS + pack modifiers, merged by pure
-// weeklyEffectsFor): ordnance/turn knobs apply here once; behavioural knobs (lockWeather,
-// extraAces) + the weekly wave plan are enforced per-wave by the main.js nextWave guards via
-// player._weeklyEffects/_weeklyAces/_weeklyWavePlan. ui-tech.js re-seals ordnance from
-// _weeklyEffects after every tech/armory buy.
-function applyWeeklyMods(p, ids) {
-  if (!p || !ids) return;
-  p._weeklyMods = ids.slice();
-  const fx = weeklyEffectsFor(ids, packRuntime.modPool);
+// Tech purchases reapply caps without replenishing spent ammunition.
+function capWeeklyAmmo(p, refill = false) {
+  const fx = p._weeklyEffects;
+  if (!fx) return;
+  for (const [stock, max] of [['flares', 'maxFlares'], ['missiles', 'maxMissiles']]) {
+    if (fx[stock] == null) continue;
+    p[max] = fx[stock];
+    p[stock] = refill ? p[max] : Math.min(p[stock], p[max]);
+  }
+}
+function applyWeeklyMods(p, { mods, wavePlan }) {
+  p._weeklyMods = mods;
+  const fx = weeklyEffectsFor(mods, packRuntime.modPool);
   p._weeklyEffects = fx;
   p._weeklyAces = fx.extraAces || 0;
-  p._weeklyWavePlan = weeklyWavePlan || null;
-  if (fx.flares != null)   { p.flares = fx.flares; p.maxFlares = fx.flares; }
-  if (fx.missiles != null) { p.missiles = fx.missiles; p.maxMissiles = fx.missiles; }
+  p._weeklyWavePlan = wavePlan;
+  capWeeklyAmmo(p, true);
   if (fx.turnMul != null)  { p.turnMul = (p.turnMul || 1) * fx.turnMul; }
 }
 function refreshWeeklyEntry() {
@@ -344,9 +329,6 @@ function startWeekly() {
   if (state !== 'hangar') return;
   const wk = weeklyThisWeek();
   opMode = false;
-  weeklySeed = wk.seed;
-  weeklyMods = wk.mods;
-  weeklyWavePlan = wk.wavePlan;
   showBanner(t('weekly.title') + '  ·  ' + weeklyModNames(wk.mods));
-  startGame(seededJet(wk.seed), 'weekly');
+  startGame(seededJet(wk.seed), 'weekly', wk);
 }

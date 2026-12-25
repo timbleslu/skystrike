@@ -48,7 +48,7 @@ try {
     returnToHangar();
 
     startBossRush();
-    records.rush = [bossRush, weeklyMode, player.jet.id === STARTER_JETS[0]];
+    records.rush = [run.mode, player._weeklyMods == null, player.jet.id === STARTER_JETS[0]];
     bossRushT0 = performance.now() - 21000;
     bossRushComplete();
     records.victory = [state, player.score, saved().bossRushBest, document.activeElement.id];
@@ -106,7 +106,7 @@ try {
     daily: ['dead', 'goHangar', '0%', 'none', true, 601, '601'],
     locked: 'hangar',
     weekly: ['dead', 'goHangar', '0%', 'none', true, 718],
-    rush: [true, false, true],
+    rush: ['bossRush', true, true],
     victory: ['dead', 8000, 21, 'goHangar'],
     down: ['playing', 'shotDown', true, false],
     failure: ['dead', 0, 0, true],
