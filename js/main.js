@@ -359,13 +359,13 @@ function fireBossAttack(e, dist) {
       dir.y += rand(-0.05, 0.13); dir.normalize();
       spawnMissile(pp, dir, null, true, 0.8);
     }
-    audio.missile(); audio.blip(220, 0.3, 'sawtooth', 0.12, 70);
+    audio.missile(false, pp); audio.blip(220, 0.3, 'sawtooth', 0.12, 70);
   } else if (e.attack === 'drones') {
     spawnDroneSwarm(p3 ? 6 : enr ? 5 : 3, pp);
   } else if (e.attack === 'pulse') {
     spawnBigRing(pp, 0xff39c8, 150);
     empFlash = 0.5;
-    audio.explode(true); audio.blip(120, 0.5, 'sine', 0.16, 40);
+    audio.explode(true, pp); audio.blip(120, 0.5, 'sine', 0.16, 40);
     if (player.invuln <= 0 && pp.distanceTo(player.group.position) < 900) {
       damagePlayer(p3 ? 46 : enr ? 38 : 26, pp);
     }
@@ -562,10 +562,7 @@ function animate() {
   requestAnimationFrame(animate);
   syncManualBtn();
   const dt = Math.min(clock.getDelta(), 0.05); lastDt = dt;
-  // AUDIO: gate the synthesized storm rain bed EVERY frame, BEFORE the paused early-return so the
-  // bed ducks to silence while paused / in menus / on weather change (tickWeather reads state+paused
-  // +weather.type itself; muted/volume apply upstream via the master gain). See AudioEngine.tickWeather.
-  audio.tickWeather();
+  audio.tickAmbience();  // fade out the engine and rain before paused or covered frames return
   // the hangar is an opaque full-viewport panel — once its 0.5s fade-in is done nothing behind it is visible,
   // so skip the world sim + draw (the first frames still draw, which also compiles the scene's shaders at boot)
   const hangarVisible = state === 'hangar' && !g('hangar').classList.contains('hide');

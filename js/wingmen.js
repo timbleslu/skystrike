@@ -299,7 +299,7 @@ function wingmanDeployFlares(w) {
   if (w.flares <= 0) return;
   w.flares--; w.flareCd = 1.2;
   friendlyFlares(w.group.position, fwdQ(w.logicQuat, t1).negate(), UPV, 3, 3.2);
-  audio.flare();
+  audio.flare(w.group.position);
 }
 const WING_BURST = { 'F-35': 3, EFT: 4, 'J-36': 6, 'J-50': 3, 'F-22': 3 };
 function wingmanSpecial(w) {

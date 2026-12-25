@@ -362,7 +362,7 @@ function dropBombs(e, target) {
     bombs.push({ mesh: m, vel: v, dmg: target.static ? 11 : 60, radius: target.static ? 150 : 90 });
   }
   radioKey('enemy', 'comms.gen.bombsAway');
-  audio.missile();
+  audio.missile(false, e.group.position);
 }
 
 function landPoint(cx, cz, rMin, rMax, tries) {

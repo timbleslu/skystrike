@@ -29,7 +29,7 @@ const GUN_OFFS = [-2.6, 2.6], GUN_OFFS_OD = [-3.6, -1.2, 1.2, 3.6];   // barrel 
 function fireGun() {
   if (player.noCannon) { player.gunCd = 0.3; return; }
   if (player.gunCd > 0) return;
-  if (player.bullets <= 0) { player.gunCd = 0.25; audio.ui(); return; }
+  if (player.bullets <= 0) { player.gunCd = 0.25; audio.empty(); return; }
   const od = player.overdrive > 0;
   const fz = frenzyAmt();
   player.gunCd = (od ? 0.05 : 0.07) * player.fireRateMul * (1 - 0.4 * fz);
@@ -91,7 +91,7 @@ function updateBullets(dt, ts) {
 const barrageDir = new THREE.Vector3();
 function fireMissile() {
   if (player.missileCd > 0) return;
-  if (player.missiles <= 0) { audio.ui(); return; }
+  if (player.missiles <= 0) { audio.empty(); return; }
   let tgt = (player.lockedTarget && player.lockedTarget.alive && player.lockProgress >= 1) ? player.lockedTarget : null;
   let ambush = false;
   if (player.stealthField > 0) {   // cloaked fire-and-forget: auto-home the nearest enemy in front for an ambush kill
@@ -233,7 +233,7 @@ function friendlyFlares(pos, back, up, count, life) {
 }
 function deployFlares() {
   if (player.flareCd > 0) return;
-  if (player.flares <= 0) { audio.ui(); return; }
+  if (player.flares <= 0) { audio.empty(); return; }
   player.flareCd = 0.45; player.flares--;
   run.pFlares++;
   const first = flares.length, count = player.flarePro ? 5 : 3;
@@ -381,7 +381,7 @@ function spawnFlip(name, pos, size, life, tint, vel, grow) {
   return s;
 }
 function explode(pos, big) {
-  audio.explode(big);
+  audio.explode(big, pos);
   // white-hot core flash
   const f = particleSprite(glowTex(), true, false, 0xfff2cc, 1);
   f.position.copy(pos); f.scale.setScalar(big ? 110 : 55); scene.add(f);
@@ -499,6 +499,7 @@ function updateParticles(dt) {
 }
 
 /* ---------------- combat resolution ---------------- */
+function lowHull() { return player.hp / player.maxHp < 0.3; }
 function damagePlayer(amt, src) {
   if (player.invuln > 0) return;
   amt *= DIFFS[difficulty].dmg;
@@ -508,9 +509,11 @@ function damagePlayer(amt, src) {
   player.shieldT = 4.0;
   const hadShield = player.shield > 0;
   if (player.shield > 0) { const s = Math.min(player.shield, amt); player.shield -= s; amt -= s; }
+  const wasLow = lowHull();
   player.hp -= amt; player.damageFlash = 0.5; player.shake = Math.max(player.shake, 0.4); shakeCam(0.5);
   if (src) { (player.hurtDir || (player.hurtDir = new THREE.Vector3())).copy(src).sub(player.group.position).normalize(); player.hurtT = 1.0; }
-  audio.hurt();
+  audio.hurt(hadShield, player.shield);
+  if (!wasLow && lowHull() && player.hp > 0) audio.critical();
   haptic(60);
   if (player.reactive && hadShield && player.shield <= 0) reactivePulse();
   if (player.hp <= 0) {
@@ -940,6 +943,7 @@ function updatePlayer(dt) {
     barrelRollCooldown = BARREL_ROLL_COOLDOWN;
     (player._brQuat0 || (player._brQuat0 = new THREE.Quaternion())).copy(player.group.quaternion);   // the roll is anchored here
     player.invuln = Math.max(player.invuln, BARREL_ROLL_INVULN);
+    audio.roll();
     haptic(80);
     showBanner(t('banner.evade'), 1.2);
   }
@@ -1038,6 +1042,9 @@ function updatePlayer(dt) {
   if (thr) tT += dt * (0.35 + st.accel * 0.22);
   if (brake) tT -= dt * (0.5 + st.accel * 0.3);
   player.throttle = clamp(tT, 0, 1);
+  const boosting = player.throttle > 0.85 || player.overdrive > 0;
+  if (boosting && !player.afterburning) audio.boost();
+  player.afterburning = boosting;
   let maxS = st.maxSpeed * player.speedMul * (player.overdrive > 0 ? 1.75 : player.vectorSurge > 0 ? 1.4 : 1);
   if (player.highG) maxS *= 0.42;
   const tgtSpeed = lerp(st.minSpeed, maxS, player.throttle);
@@ -1101,7 +1108,8 @@ function updatePlayer(dt) {
   const wantFire = down('Space') || touchBtns.gun || mouseFiring;
   const heatRes = heatStep({ heat: player.gunHeat ?? 0, locked: player.gunLocked ?? false }, wantFire && !player.noCannon, dt);
   player.gunHeat = heatRes.heat; player.gunLocked = heatRes.locked;
-  if (heatRes.justLocked) { showBanner(t('banner.gunsOverheat')); haptic([40, 60, 40]); }
+  if (heatRes.justLocked) { audio.overheat(); showBanner(t('banner.gunsOverheat')); haptic([40, 60, 40]); }
+  if (heatRes.justArmed) audio.rearm();
   if (wantFire && !heatRes.locked) fireGun();
   updateLockOn(dt);
 
@@ -1120,10 +1128,10 @@ function updatePlayer(dt) {
   }
 
   animEngines(player.group, player.throttle);
-  player._gpwsT -= dt; if (player.gpws && player._gpwsT <= 0) { audio.warn(); player._gpwsT = 0.5; }
+  player._gpwsT -= dt; if (player.gpws && player._gpwsT <= 0) { audio.ground(); player._gpwsT = 0.5; }
   player.incoming = false;   // once per frame; the HUD MISSILE warning reads it too
   for (let i = 0; i < missiles.length; i++) if (missiles[i].enemy) { player.incoming = true; break; }
-  player._missT -= dt; if (player.incoming && player._missT <= 0) { audio.blip(900, 0.1, 'square', 0.13); player._missT = 0.55; }
+  player._missT -= dt; if (player.incoming && player._missT <= 0) { audio.incoming(); player._missT = 0.55; }
 }
 
 /* ---------------- point-defense laser bolts ---------------- */

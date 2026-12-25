@@ -376,7 +376,7 @@ function drawHUD(hudView) {
   }
 
   // LOW-HP red edge vignette. An essential threat signal: under reduced-motion it stays, just without breathing.
-  if (player.alive && player.hp / player.maxHp < 0.3) {
+  if (player.alive && lowHull()) {
     const sev = clamp(1 - (player.hp / player.maxHp) / 0.3, 0, 1);
     const breathe = reduce ? 0.5 : (0.5 + 0.5 * Math.sin(performance.now() * 0.006));
     const edge = Math.max(cx, cy);

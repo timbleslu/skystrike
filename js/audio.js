@@ -14,6 +14,9 @@ const JET_ENG_PARAMS = {
   'F-47':   { baseAdd:-12, ratio: 1.38, lpAdd: -60 },
   'J-50':   { baseAdd:  3, ratio: 1.54, lpAdd:  10 },
 };
+const EFFECT_FILES = ['cannon', 'cannon-alt', 'launch', 'blast', 'flares', 'burner', 'roll', 'shield', 'impact', 'vent', 'ready'];
+const PITCH_VARIATION = [0, -0.04, 0.025, -0.015, 0.04, 0.01];
+
 class AudioEngine {
   constructor() {
     this.on = false;
@@ -34,7 +37,7 @@ class AudioEngine {
     this.on = true;
     this.startEngine();
     this.effects = {};
-    for (const name of ['cannon', 'launch', 'blast', 'flares']) this.loadEffect(name);
+    for (const name of EFFECT_FILES) this.loadEffect(name);
     this.resume();
   }
   async loadEffect(name) {
@@ -48,19 +51,33 @@ class AudioEngine {
   }
   // Separate cooldowns keep a distant volley from masking the player's next shot.
   // Vary pitch without drawing from the game's random stream.
-  sample(name, channel, gain, rate, spacing) {
+  sample(name, channel, gain, rate, spacing, position) {
     const buffer = this.effects?.[name];
     if (!buffer) return false;
     const now = this.ctx.currentTime;
-    const voice = this.voices[channel] ||= { next: 0, offset: 0.035 };
+    const voice = this.voices[channel] ||= { next: 0, take: 0 };
     if (!this.master.gain.value || now < voice.next) return true;
     voice.next = now + spacing;
-    voice.offset = -voice.offset;
     const source = this.ctx.createBufferSource(), level = this.ctx.createGain();
     source.buffer = buffer;
-    source.playbackRate.value = rate + voice.offset;
+    source.playbackRate.value = rate + PITCH_VARIATION[voice.take];
+    voice.take = (voice.take + 1) % PITCH_VARIATION.length;
+    source.connect(level);
+    // Keep cockpit cues centered. Pan external events along the camera's right
+    // axis and retain a quiet floor for distant threats, even on mono speakers.
+    let output = level;
+    if (position && camera) {
+      const dx = position.x - camera.position.x, dy = position.y - camera.position.y, dz = position.z - camera.position.z;
+      const distance = Math.hypot(dx, dy, dz);
+      gain *= 0.25 + 0.75 / (1 + distance / 1000);
+      if (distance && this.ctx.createStereoPanner) {
+        const right = camera.matrixWorld.elements;
+        output = level.connect(this.ctx.createStereoPanner());
+        output.pan.value = 0.85 * (dx * right[0] + dy * right[1] + dz * right[2]) / distance;
+      }
+    }
     level.gain.value = gain;
-    source.connect(level).connect(this.master);
+    output.connect(this.master);
     source.start();
     return true;
   }
@@ -85,9 +102,14 @@ class AudioEngine {
   // Ramp the engine hum to silence on flight exit. Oscillators are KEPT running (not .stop()'d) —
   // setEngineJet ramps engGain back up on the next flight. Without this, the hum HOLDS at
   // its last value whenever the flight loop stops driving it.
-  stopEngine() { if (this.on && this.engGain) this.engGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12); }
+  stopEngine() {
+    if (!this.engineActive) return;
+    this.engineActive = false;
+    this.engGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
+  }
   setEngineJet(jetId, thr, sf) {
-    if (!this.on) return;
+    if (!this.on || paused || state !== 'playing') return;
+    this.engineActive = true;
     const p = JET_ENG_PARAMS[jetId] || JET_ENG_PARAMS['FT-1'];
     const t = this.ctx.currentTime;
     this.engGain.gain.setTargetAtTime(0.028 + thr * 0.042, t, 0.2);
@@ -131,35 +153,54 @@ class AudioEngine {
     g.gain.value = gain || 0.4;
     g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + dur);
     s.connect(f); f.connect(g); g.connect(this.master);
-    setTimeout(() => { try { s.stop(); } catch (e) {} }, dur * 1000 + 80);
+    s.stop(ctx.currentTime + dur);
   }
   gun() {
-    if (!this.sample('cannon', 'pilot', 0.24, 1, 0.025)) this.blip(880, 0.05, 'square', 0.10, 480);
+    const alternate = this.effects?.['cannon-alt'] && this.voices.pilot?.take % 3 === 1;
+    if (!this.sample(alternate ? 'cannon-alt' : 'cannon', 'pilot', 0.24, 1, 0.025)) this.blip(880, 0.05, 'square', 0.10, 480);
   }
-  enemyGun() {
-    if (!this.sample('cannon', 'enemy', 0.085, 0.78, 0.065)) this.blip(440, 0.05, 'sawtooth', 0.05, 280);
+  enemyGun(position) {
+    if (!this.sample('cannon', 'enemy', 0.085, 0.78, 0.065, position)) this.blip(440, 0.05, 'sawtooth', 0.05, 280);
   }
-  missile(own = false) {
-    if (this.sample('launch', own ? 'release' : 'incoming', own ? 0.36 : 0.14, own ? 1 : 0.82, 0.12)) return;
+  missile(own = false, position) {
+    if (this.sample('launch', own ? 'release' : 'incoming', own ? 0.36 : 0.14, own ? 1 : 0.82, 0.12, position)) return;
     this.burst(0.5, 0.22, 'lowpass', 1300, 220);
     this.blip(300, 0.5, 'sawtooth', 0.10, 80);
   }
-  explode(big) {
-    if (this.sample('blast', big ? 'boom' : 'pop', big ? 0.42 : 0.18, big ? 0.95 : 1.48, 0.15)) return;
+  explode(big, position) {
+    if (this.sample('blast', big ? 'boom' : 'pop', big ? 0.42 : 0.18, big ? 0.95 : 1.48, 0.15, position)) return;
     this.burst(big ? 0.95 : 0.45, big ? 0.55 : 0.38, 'lowpass', big ? 1600 : 1200, 60);
     this.blip(big ? 85 : 140, 0.4, 'sine', 0.14, 38);
   }
+  critical() {
+    if (!this.on) return;
+    const now = this.ctx.currentTime;
+    this.tone('triangle', now, 580, 410, 0.13, 0.16, 0.008, 0.17, 0.2);
+    this.tone('triangle', now + 0.18, 410, 260, 0.22, 0.16, 0.008, 0.26, 0.3);
+  }
+  ground()   { this.blip(420, 0.24, 'square', 0.11, 1100); }
+  incoming() { this.blip(900, 0.1, 'square', 0.13); }
   warn()     { this.blip(720, 0.12, 'square', 0.12); }
   hit()      { this.blip(1300, 0.04, 'square', 0.08, 1700); }
   ui()       { this.blip(560, 0.05, 'square', 0.09, 880); }
-  flare() {
+  flare(position) {
+    if (position && this.sample('flares', 'escort', 0.12, 0.88, 0.25, position)) return;
     if (!this.sample('flares', 'flare', 0.32, 1, 0.1)) this.burst(0.3, 0.18, 'highpass', 900, 2200);
   }
   power()    { this.blip(280, 0.35, 'sawtooth', 0.16, 920); }
   ping()     { this.blip(1046, 0.09, 'sine', 0.12, 1568); }
   radio()    { this.burst(0.07, 0.07, 'bandpass', 2600, 1700); this.blip(1320, 0.05, 'square', 0.035, 1050); }
   stamp(win) { if (win) { this.blip(392, 0.22, 'triangle', 0.14, 392); this.blip(523, 0.5, 'triangle', 0.12, 523); } else { this.blip(220, 0.5, 'sawtooth', 0.10, 110); } }
-  hurt()     { this.burst(0.25, 0.3, 'lowpass', 700, 120); }
+  hurt(hadShield, shieldLeft) {
+    if (hadShield && !shieldLeft && this.sample('shield', 'shield', 0.33, 1, 0.25)) return;
+    if (!hadShield && this.sample('impact', 'hull', 0.32, 1, 0.075)) return;
+    this.burst(0.25, 0.3, 'lowpass', 700, 120);
+  }
+  overheat() { if (!this.sample('vent', 'heat', 0.27, 1, 0.4)) this.warn(); }
+  rearm() { if (!this.sample('ready', 'ready', 0.33, 1, 0.4)) this.ping(); }
+  empty() { if (!this.sample('ready', 'dry', 0.16, 0.62, 0.45)) this.ui(); }
+  roll() { this.sample('roll', 'roll', 0.28, 1, 0.4); }
+  boost() { this.sample('burner', 'boost', 0.17, 1, 1.2); }
 
   // Built once and kept alive (an ambience like the engine voice) — gated by gain in setRain(), never
   // re-created, so it can't leak voices over a long session.
@@ -183,9 +224,11 @@ class AudioEngine {
     const t = this.ctx.currentTime;
     this.rainGain.gain.setTargetAtTime(active ? 0.06 : 0, t, 0.5);
   }
-  tickWeather() {
+  tickAmbience() {
     if (!this.on) return;
-    this.setRain(weather.type === 'storm' && state === 'playing' && !paused);
+    const flying = state === 'playing' && !paused;
+    if (!flying) this.stopEngine();
+    this.setRain(flying && weather.type === 'storm');
   }
   thunder(intensity) {
     if (!this.on) return;
@@ -198,7 +241,7 @@ class AudioEngine {
     rg.gain.linearRampToValueAtTime(0.10 + 0.22 * k, now + 0.05);
     rg.gain.exponentialRampToValueAtTime(0.0001, now + 1.4);
     rs.connect(rf); rf.connect(rg); rg.connect(this.master);
-    setTimeout(() => { try { rs.stop(); } catch (e) {} }, 1500);
+    rs.stop(now + 1.5);
     this.tone('sine', now, 70, 30, 0.9, 0.10 + 0.18 * k, 0.04, 1.0, 1.05);
     const delay = 0.12 + (1 - k) * 0.5;
     const cStart = now + delay;
@@ -210,7 +253,7 @@ class AudioEngine {
     cg.gain.linearRampToValueAtTime(0.06 + 0.26 * k, cStart + 0.006);
     cg.gain.exponentialRampToValueAtTime(0.0001, cStart + 0.4);
     cs.connect(cf); cf.connect(cg); cg.connect(this.master);
-    setTimeout(() => { try { cs.stop(); } catch (e) {} }, (delay + 0.5) * 1000);
+    cs.stop(cStart + 0.5);
   }
 }
 const audio = new AudioEngine();

@@ -325,7 +325,7 @@ function updateRaider(e, dt) {
         spawnBullet(true, 4, 1.1, ep, nf, 12, toT, 1150);
         damageAlly(tg, (RAID_DMG[tg.kind] || 2) * DIFFS[difficulty].dmg);
         if (Math.random() < 0.35) spawnSmoke(t1.set(tp.x + rand(-14, 14), tp.y + 4, tp.z + rand(-14, 14)), 0x3a3a3a, 0.8);
-        audio.enemyGun();
+        audio.enemyGun(e.group.position);
       }
     }
   }
@@ -412,7 +412,7 @@ function updateEnemy(e, dt) {
       if (e._volleyT <= 0 && e.missileAmmo > 0) {
         const dir = t1.copy(player.group.position).sub(e.group.position).normalize();
         spawnMissile(t2.copy(e.group.position), dir, null, true, 1);
-        e._volley--; e._volleyT = 0.3; audio.missile();
+        e._volley--; e._volleyT = 0.3; audio.missile(false, e.group.position);
       }
     }
     if (e._ghostT > 0) { e._ghostT -= dt; if (e.marker) e.marker.visible = e._ghostT <= 0; }
@@ -603,7 +603,7 @@ function updateBomber(e, dt) {
   e.missileCd -= dt;
   if (d < 2600 && canShoot && player.jammer <= 0 && e.missileAmmo > 0 && e.missileCd <= 0 && activeEnemyMissiles() < 6) {
     const dir = t1.copy(player.group.position).sub(e.group.position).normalize();
-    spawnMissile(e.group.position, dir, null, true, 1); e.missileAmmo--; audio.missile();
+    spawnMissile(e.group.position, dir, null, true, 1); e.missileAmmo--; audio.missile(false, e.group.position);
     e.missileCd = rand(4, 7) * DIFFS[difficulty].missile;
   }
   if (nearestMissileSq(e) < 640000) { e.flareCd -= dt; if (e.flareCd <= 0 && e.flareAmmo > 0) { enemyFlares(e); e.flareCd = 2.2; } }
@@ -648,7 +648,7 @@ function updateGround(e, dt) {
       const dir = t1.copy(player.group.position).sub(e.group.position).normalize(); dir.y = Math.max(dir.y, 0.35); dir.normalize();
       spawnMissile(t2.copy(e.group.position).setY(e.group.position.y + 9), dir, null, true, 1);
       missiles[missiles.length - 1].fromGround = true;
-      e.missileAmmo--; e.missileCd = rand(5, 9) * (boosted ? 0.7 : 1); audio.missile();
+      e.missileAmmo--; e.missileCd = rand(5, 9) * (boosted ? 0.7 : 1); audio.missile(false, e.group.position);
     }
   }
   tickHitFlash(e, dt, 0.1);
@@ -659,7 +659,7 @@ function flakBurst(e) {
   const aim = t1.copy(player.group.position).addScaledVector(player.vel, rand(0.4, 0.9));
   aim.x += rand(-90, 90); aim.y += rand(-70, 70); aim.z += rand(-90, 90);
   if (flipReady('flak')) {   // dark airburst, not a full fireball
-    audio.explode(false);
+    audio.explode(false, aim);
     spawnFlip('flak', aim, rand(90, 120), 0.6, null, null, 40);
     const f = particleSprite(glowTex(), true, false, 0xffc070, 0.8);
     f.position.copy(aim); f.scale.setScalar(40); scene.add(f);
@@ -728,9 +728,9 @@ function enemyFireGun(e, aimObj) {
   const dir = t1.copy(aimPos).sub(e.group.position).normalize();
   dir.x += rand(-0.03, 0.03); dir.y += rand(-0.03, 0.03); dir.normalize();
   spawnBullet(true, e.type === 'boss' ? 6 : 4, 2.2, e.group.position, fwdQ(e.logicQuat, t2), 12, dir, 1150);
-  audio.enemyGun();
+  audio.enemyGun(e.group.position);
 }
-function enemyFireMissile(e) { if (e.missileAmmo <= 0) return; e.missileAmmo--; spawnMissile(e.group.position, fwdQ(e.logicQuat, t1), null, true, 1); audio.missile(); }
+function enemyFireMissile(e) { if (e.missileAmmo <= 0) return; e.missileAmmo--; spawnMissile(e.group.position, fwdQ(e.logicQuat, t1), null, true, 1); audio.missile(false, e.group.position); }
 function enemyFlares(e) {
   if (e.flareAmmo <= 0) return;
   const n = Math.min(2, e.flareAmmo); e.flareAmmo -= n;

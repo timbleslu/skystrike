@@ -25,7 +25,7 @@ const game = vm.createContext({
   gfxTier: 'high',
   THREE: { ...THREE, TextureLoader: CaptureLoader, GLTFLoader: CaptureLoader, DRACOLoader: CaptureLoader }
 });
-for (const file of ['gfx-textures', 'fx-flip', 'props', 'models']) {
+for (const file of ['gfx-textures', 'fx-flip', 'props', 'models', 'audio']) {
   const filename = 'www/js/' + file + '.js';
   vm.runInContext(readFileSync(filename, 'utf8'), game, { filename });
 }
@@ -34,7 +34,7 @@ for (const load of ['loadTerrainPhotos', 'loadFlipbooks', 'loadProps', 'loadUnit
   game[load]();
   if (requests.size === before) throw Error(load + ' made no asset requests');
 }
-for (const name of ['cannon', 'launch', 'blast', 'flares']) requests.add('assets/audio/' + name + '.wav');
+for (const name of vm.runInContext('EFFECT_FILES', game)) requests.add('assets/audio/' + name + '.wav');
 for (const url of requests) {
   if (url.endsWith('.glb')) {
     const bytes = readFileSync('www/' + url);

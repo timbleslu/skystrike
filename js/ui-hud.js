@@ -348,7 +348,7 @@ function updateDom(dt, hudView) {
   putStyle(el.hp, 'width', clamp(player.hp / player.maxHp * 100, 0, 100).toFixed(1) + '%');
   putStyle(el.shd, 'width', clamp(player.shield / player.maxShield * 100, 0, 100).toFixed(1) + '%');
   putStyle(el.thr, 'width', clamp(player.throttle * 100, 0, 100).toFixed(1) + '%');
-  putStyle(el.abIndicator, 'display', (player.throttle > 0.85 || player.overdrive > 0) ? 'inline-block' : 'none');
+  putStyle(el.abIndicator, 'display', player.afterburning ? 'inline-block' : 'none');
   const kt = hudView.kt, altFt = hudView.altFt;
   const sd = speedDisplay(kt, unitSystem), ad = altDisplay(altFt, unitSystem);
   putText(el.spd, sd.value);
@@ -427,7 +427,7 @@ function updateDom(dt, hudView) {
   tog(el.wLock, lockedNow || acquiringNow);
   if (lockedNow) { putText(el.wLock, t('hud.targetLocked')); putStyle(el.wLock, 'color', '#ff394b'); }
   else if (acquiringNow) { putText(el.wLock, t('hud.acquiring') + ' ' + Math.round(player.lockProgress * 100) + '%'); putStyle(el.wLock, 'color', '#ffe14d'); }
-  el.hpbar.classList.toggle('low', player.hp / player.maxHp < 0.3);
+  el.hpbar.classList.toggle('low', lowHull());
 
   let boss = null;
   for (let i = 0; i < enemies.length; i++) { if (enemies[i].alive && (enemies[i].type === 'boss' || enemies[i].campaignBoss)) { boss = enemies[i]; break; } }
