@@ -4,12 +4,11 @@ import {
   advanceLock, aimAssistCfg, aimAssistStep, AWACS_COOLDOWNS, AWACS_JAM_TIME, AWACS_USES_MAX, awacsResolve, awardHit, awardKill, clamp, damp, EVADE, heatStep,
   lerp, rand, randInt, resolveDamage, STEER, steerCommand, streakStep, sweepHit, TERRAIN_MAX_H, TWO_PI
 } from './core.js';
-import { JETS } from './roster.js';
 import { DIFFS, settings } from './prefs.js';
 import { bullets, decoys, enemies, flares, game, loots, missiles, mission, player, run, sortie, weather, wingmen } from './state.js';
-import { dirToQuat, fwdOf, fwdQ, q1, q2, rightOf, t1, t2, t3, t4, t5, tA, tLead, upOf, UPV, ZAX, ZERO } from './vec.js';
+import { dirToQuat, fwdOf, q1, q2, rightOf, t1, t2, t3, t4, t5, tA, tLead, upOf, UPV, ZAX, ZERO } from './vec.js';
 import { refillAmmo } from './upgrades.js';
-import { jetText, t, tf } from './i18n.js';
+import { t, tf } from './i18n.js';
 import { audio } from './audio.js';
 import {
   ASSET, buildCrate, buildMissileMesh, camera, cloudPuffTex, despawnObject, detachFromScene, fireTex, glowTex,
@@ -26,7 +25,8 @@ import { pickGunTarget, shakeCam, showBanner } from './ui-hud.js';
 import { gameOver } from './ui-flow.js';
 import { down, flightInput, haptic, isTouchEnabled, motionInput, mouseFiring, touchBtns } from './controls.js';
 import { rangeRun } from './range.js';
-import { damageWingman, spawnCCA } from './wingmen.js';
+import { coolSpecial } from './specials.js';
+import { damageWingman } from './wingmen.js';
 
 const eul = new THREE.Euler();
 const aimT1 = new THREE.Vector3(), aimT2 = new THREE.Vector3(), aimT3 = new THREE.Vector3();   // aim-assist scratch
@@ -34,11 +34,6 @@ const aimT1 = new THREE.Vector3(), aimT2 = new THREE.Vector3(), aimT3 = new THRE
 const LOCK_TIME = 1.3;                 // seconds
 const BARREL_ROLL_INVULN = 0.4, BARREL_ROLL_COOLDOWN = 6, BARREL_ROLL_DURATION = 0.65;   // seconds
 let barrelRollDir = 1;                 // +1 right, -1 left
-// Seconds until each jet's special is ready again
-export const SPECIAL_CD = {
-  'F-22': 15, 'SU-57': 15, 'J-20': 18, 'F-35': 18, 'EFT': 15, 'RAFALE': 18, 'TEJAS': 15, 'FA18': 18,
-  'J-36': 20, 'F-47': 22, 'J-50': 16,
-};
 // Research points come only from damage, kills and assists the player deals in person, never from wingmen or drones.
 // Per point of damage, and the share of a kill's points for an assist. What a kill is worth is kind.rp.
 const RP_PER_DAMAGE = 0.5, RP_ASSIST_SHARE = 0.4;
@@ -725,9 +720,6 @@ function nearestNonBossEnemy() {
   }
   return best;
 }
-function aliveByDistance(pos) {
-  return enemies.filter(e => e.alive).sort((a, b) => pos.distanceToSquared(a.group.position) - pos.distanceToSquared(b.group.position));
-}
 
 /* ---------------- AWACS support calls ---------------- */
 // Free, but each call has a cooldown and a limit per sector. The decision is awacsResolve in core.js.
@@ -820,119 +812,7 @@ export function interceptPoint(shooter, tp, tv, bs, out) {
   return out.copy(tp).addScaledVector(tv, t);
 }
 
-/* ---------------- special abilities ---------------- */
-export function hasSpecial(jet) { return !!(jet && jet.ability); }
-
-// slot 1 = the native jet special (KeyR), slot 2 = the equipped secondary (KeyB); each slot owns its cooldown
-export function useSpecial(slot) {
-  const st = (slot === 2) ? player.special2 : player.special;
-  if (!st?.id || st.cd > 0) { audio.ui('deny'); return; }
-  st.cd = st.max;
-  audio.special(st.id);
-  applySpecialEffect(st.id);
-}
-
-// Round-robin over the nearest live targets. Only the pilot can fire a blind salvo.
-export function missileBarrage(shooter, n, yaw, yLo, yHi, damage) {
-  const ai = shooter !== player;
-  const pos = shooter.group.position, targets = aliveByDistance(pos);
-  if (ai && !targets.length) return;
-  const rotation = ai ? shooter.logicQuat : shooter.group.quaternion;
-  for (let k = 0; k < n; k++) {
-    const target = targets.length ? targets[k % targets.length] : player.lockedTarget;
-    const dir = fwdQ(rotation, barrageDir).applyAxisAngle(UPV, rand(-yaw, yaw));
-    dir.y += rand(yLo, yHi);
-    const m = spawnMissile(pos, dir.normalize(), target, false, damage);
-    if (target) m.hardHome = true;
-    if (ai) m.ai = true;
-  }
-  if (!ai) run.missiles += n;
-}
-
-// Keyed purely on the ability id (not player.jet), so slot 2 can run another jet's ability.
-export function applySpecialEffect(id) {
-  const pp = player.group.position, name = jetText(JETS.find(j => j.id === id), 'ability');
-
-  if (id === 'F-22') {   // OVERDRIVE: +speed, +gun dmg, 4-round spread cannon (fireGun)
-    player.overdrive = 6; showBanner(name); game.empFlash = 0.3;
-
-  } else if (id === 'SU-57') {   // COBRA: post-stall reversal + close-range shockwave
-    player.speed *= 0.2; player.pitchRate = player.stats.turnRate * 3.6; player.invuln = 1.5;
-    spawnShockwave(pp); explode(pp, true);
-    blastEnemies(pp, 102400, 120, null, true);
-    for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy && m.mesh.position.distanceToSquared(pp) < 490000) { m.decoyed = true; if (Math.random() < 0.85) m.life = 0.05; } }
-    showBanner(name);
-
-  } else if (id === 'J-20') {   // EMP PULSE: kills nearby missiles + free instant lock (no gun)
-    player.empBurst = 6; game.empFlash = 0.85;
-    for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy && m.mesh.position.distanceToSquared(pp) < 2890000) { explode(m.mesh.position, false); m.life = 0; } }
-    const near = nearestEnemyInFront(0.4) || aliveByDistance(pp)[0];
-    if (near) { player.lockTarget = near; player.lockProgress = 1; player.lockedTarget = near; }
-    showBanner(name);
-
-  } else if (id === 'F-35') {   // STEALTH FIELD: missiles fired while cloaked are ambush kills (fireMissile)
-    player.stealthField = 7; showBanner(t('banner.cloakAmbush'));
-
-  } else if (id === 'EFT') {   // MISSILE SALVO; SWARM RACK / HYDRA multiply it like a normal launch
-    missileBarrage(player, 6 * (1 + player.mslSwarm), 0.4, -0.1, 0.18, 1.4 * player.missileDmgMul);
-    showBanner(name);
-
-  } else if (id === 'RAFALE') {   // SPECTRA JAMMER: incoming go blind, enemies can't launch
-    player.jammer = 6; game.empFlash = 0.4;
-    for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy) { m.decoyed = true; if (m.maxSpeed > 600) m.maxSpeed = 600; } }
-    showBanner(name);
-
-  } else if (id === 'TEJAS') {   // HOLO-DECOYS draw fire and pull current missiles off you
-    spawnDecoys(3);
-    for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy && !m.decoyed && decoys.length) { m.holo = decoys[(Math.random() * decoys.length) | 0]; m.decoyed = true; } }
-    showBanner(name); game.empFlash = 0.25;
-
-  } else if (id === 'FA18') {   // COMBAT TRANCE: the world drops to 40% speed, you don't
-    player.slow = 4; game.empFlash = 0.3; showBanner(name);
-
-  } else if (id === 'J-36') {   // ORDNANCE STORM: saturation barrage + ablative over-shield
-    missileBarrage(player, 10 * (1 + player.mslSwarm), 0.55, -0.12, 0.22, 1.55 * player.missileDmgMul);
-    player.shield = Math.max(player.shield, player.maxShield) + 90; player.shieldT = 6;
-    game.empFlash = 0.4; showBanner(name);
-
-  } else if (id === 'F-47') {   // CCA SWARM far ahead; SWARM RACK / HYDRA add ranks (3 / 6 / 9)
-    const fwd = fwdOf(player.group, new THREE.Vector3()), right = rightOf(player.group, new THREE.Vector3());
-    const mult = 1 + player.mslSwarm;
-    const base = [   // per rank: centre + left + right
-      { ahead: 320, lateral:   0, vert: 10 },
-      { ahead: 240, lateral:-185, vert: 30 },
-      { ahead: 240, lateral: 185, vert: 30 },
-    ];
-    let launched = 0;
-    for (let r = 0; r < mult; r++) {
-      const spread = (r - (mult - 1) / 2) * 95;   // fan extra ranks sideways so they don't overlap
-      for (let k = 0; k < base.length; k++) {
-        const o = base[k];
-        const pt = pp.clone()
-          .addScaledVector(fwd, o.ahead - r * 45)
-          .addScaledVector(right, o.lateral + spread)
-          .addScaledVector(UPV, o.vert + r * 6);
-        if (spawnCCA(pt)) launched++;
-      }
-    }
-    spawnShockwave(pp);
-    explode(pp, false);
-    game.empFlash = Math.max(game.empFlash, 0.5);
-    showBanner(tf('banner.ccaSwarm', { n: launched }));
-
-  } else if (id === 'J-50') {   // VECTOR SURGE: agility + thrust, missiles lose lock, plasma wake (updatePlayer)
-    player.vectorSurge = 6; player.invuln = 0.4; game.empFlash = 0.3;
-    for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy) { m.decoyed = true; if (m.maxSpeed > 640) m.maxSpeed = 640; } }
-    showBanner(name);
-  }
-}
-
 /* ---------------- player update ---------------- */
-export function coolSpecial(special, slot, dt) {
-  if (special.cd <= 0) return;
-  special.cd -= dt;
-  if (special.cd <= 0) audio.specialReady(slot);
-}
 const PLAYER_TIMERS = ['overdrive', 'empBurst', 'stealthField', 'invuln', 'jammer', 'slow', 'vectorSurge', 'damageFlash', 'lockFlash', 'firingT', 'shake'];
 export function updatePlayer(dt) {
   const st = player.stats, pos = player.group.position;

@@ -55,9 +55,9 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 | `fx-flip.js` · `props.js` | Flipbook sprites from `assets/fx` (explosion, smoke, flak, splash; procedural fallback until loaded) · Blender models (`assets/models`, names per `assets/MANIFEST.json`, units and vegetation share adjacent WebP atlases): trees/rocks/buildings swapped into `buildGroundObjects`, ground/mission units via `unitModel()` (box-model fallback while loading), missiles via `UNIT_MODELS.aam`. Blender sources: `scripts/blender/{veg,rocks,town,units,ordnance,fx,jet_detail}.py` |
 | `airframes.js` · `roster.js` | Jet geometry spec `SHAPES` · jet roster `JETS` |
 | `enemies/` | One file per enemy with everything about it: numbers, looks, reward, how it arrives, how it fights. `index.js` lists them (`KINDS`) and has `spawnEnemy(id)`, `createEnemy(id, pos)`, `updateEnemies(dt)` · `fighter.js` is the dogfight every jet flies · `common.js` shared flying, weapons, places · `rival.js` also stores the nemesis |
-| `player.js` | `createPlayer`, per-jet passives |
+| `player.js` · `specials.js` | `createPlayer` · `SPECIALS`: per jet its special ability, the wingman version, sound, cooldown and passive |
 | `models.js` | Friendly and hostile model builders (cached opaque hull batches on non-hero jets), glTF hero models (`JET_MODELS`, loaded through `gltf.js`) |
-| `combat.js` | Player flight/weapons, shared flare and missile salvos, damage, target selection (`selectLock`), `killEnemy`, specials, AWACS calls |
+| `combat.js` | Player flight/weapons, shared flare and missile salvos, damage, target selection (`selectLock`), `killEnemy`, AWACS calls |
 | `waves.js` | What attacks and when: `nextWave`/`handleWaves`, `queueEnemy(id, n)`, strike sites, Boss Rush |
 | `range.js` | Training range passes, moving targets, HUD, scoring and per-jet records. Uses `run.time` and bypasses progression. |
 | `main.js` | Game loop `animate` and the shared simulation step `stepFlight` |
@@ -93,7 +93,7 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 - **Add/tune a level or radio line:** `docs/level-authoring.md` → `node scripts/verify-campaign.mjs <op:idx>`.
 - **Add a mission verb:** pure machine in `missions.js` `MISSIONS` + `planPhase` fields + props in `spawnMissionProps`; test in `tests/missions.test.js`; star defaults in meta.js `STAR_TYPE_CONDS`.
 - **Add an enemy:** `js/enemies/<name>.js` with a `<name>Kind` function (start from the nearest one: `...fighterKind()`), a line in `KINDS`, a `modulepreload` line, its strings; then `queueEnemy('<name>')` where it should attack. `verify-enemies` flies, pays and removes every one in the list.
-- **Add a jet:** `roster.js` `JETS` + `airframes.js` `SHAPES` (+ `.glb` in models.js `JET_MODELS`) + `jet.<id>.*` strings; check with `jets-sheet.mjs`.
+- **Add a jet:** `roster.js` `JETS` + `airframes.js` `SHAPES` (+ `.glb` in models.js `JET_MODELS`) + `jet.<id>.*` strings + its special and passive in `specials.js` `SPECIALS`; check with `jets-sheet.mjs`.
 - **Add a browser gate:** `scripts/verify-<name>.mjs` via `scripts/lib/boot.mjs`, ending in `report(name, checks)` — `npm run verify` picks it up.
 
 ## Hard rules

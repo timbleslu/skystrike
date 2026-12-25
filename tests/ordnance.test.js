@@ -2,13 +2,14 @@
 import './lib/blank-page.js';
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.min.js';
-import { applySpecialEffect, deployFlares, lureFor, spawnMissile } from '../js/combat.js';
+import { deployFlares, lureFor, spawnMissile } from '../js/combat.js';
 import { makeRng } from '../js/core.js';
 import { buildAssets } from '../js/engine.js';
 import { JETS } from '../js/roster.js';
+import { specialSlot, useSpecial, wingmanSpecial } from '../js/specials.js';
 import { enemies, flares, missiles, run, setPlayer } from '../js/state.js';
 import { cacheEl } from '../js/ui-hud.js';
-import { wingmanDeployFlares, wingmanSpecial } from '../js/wingmen.js';
+import { wingmanDeployFlares } from '../js/wingmen.js';
 
 const V = THREE.Vector3;
 const ship = x => ({ alive: true, group: new THREE.Group(), logicQuat: new THREE.Quaternion(), flares: 4, x });
@@ -33,7 +34,8 @@ assert.equal(ally.flares, 3);
 assert.ok(flares.every(f => f.owner === 'player'));
 if (missiles[0].decoyed) assert.ok(flares.slice(0, 5).includes(missiles[0].decoy));
 
-applySpecialEffect('EFT');
+const salvo = () => { player.special = specialSlot('EFT'); useSpecial(); };
+salvo();
 ally.shape = JETS.find(j => j.id === 'J-36').shape;
 wingmanSpecial(ally);
 assert.equal(run.missiles, 6);
@@ -55,6 +57,6 @@ assert.ok(lureFor(m, [near, { ...near }], 100, 0.45, 'enemy'), 'a new flare is a
 assert.equal(lureFor({ mesh: m.mesh }, [near], 100, 0.45, 'player'), null, 'only flares of the named side count');
 
 enemies.length = 0;
-applySpecialEffect('EFT');
+salvo();
 assert.ok(missiles.slice(-6).every(m => !m.target && !m.hardHome));
 console.log('ok - friendly flare patterns, missile fans, targets and credit');

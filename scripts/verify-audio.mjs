@@ -72,7 +72,6 @@ try {
       }
       if (signals.size !== names.length) throw Error('Duplicate sounds in ' + method);
     }
-    if (abilities.join() !== Object.keys(SPECIAL_SOUNDS).sort().join()) throw Error('Missing special');
     for (const fallback of [false, true]) {
       await checkCues('special', abilities, fallback);
       await checkCues('ui', menus, fallback);

@@ -5,7 +5,8 @@
 import { AGGRESSION, clamp, emaSmooth, mapFlightInput, motionAxis, rollCooldownGate, rollDetect } from './core.js';
 import { settings } from './prefs.js';
 import { game, player } from './state.js';
-import { awacsAction, cycleLock, deployFlares, fireMissile, useSpecial } from './combat.js';
+import { awacsAction, cycleLock, deployFlares, fireMissile } from './combat.js';
+import { useSpecial } from './specials.js';
 import { cycleCamera, g } from './ui-hud.js';
 import { deployFromTech } from './ui-tech.js';
 import { cycleJet, onboarding, toggleManual } from './ui-hangar.js';

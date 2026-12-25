@@ -16,7 +16,7 @@ import { musicSting } from './music.js';
 import { arenaBiome, camera, H, terrainH, timeOfDay, W } from './engine.js';
 import { meta } from './meta.js';
 import { missionSeq } from './missions.js';
-import { awacsLast, awacsUses, hasSpecial, interceptPoint, lowHull } from './combat.js';
+import { awacsLast, awacsUses, interceptPoint, lowHull } from './combat.js';
 import { currentCampaignLevel } from './waves.js';
 import { condLabel } from './ui-campaign.js';
 import { down, isTouchEnabled, mouseRight } from './controls.js';
@@ -292,9 +292,10 @@ function updateAwacsHud() {
   }
 }
 const AWACS_CHIPS = [['strike', 'Strike'], ['resupply', 'Resupply'], ['jam', 'Jam']];
-function specialChipText(jet, st) {
-  if (!hasSpecial(jet)) return t('hud.noSpecial');
-  return jetText(jet, 'ability') + ' \u25B8 ' + (st.cd <= 0 ? t('hud.ready') : Math.ceil(st.cd) + t('hud.sec'));
+/** @param {SpecialSlot} st */
+function specialChipText(st) {
+  if (!st.id) return t('hud.noSpecial');
+  return jetText(JETS.find(j => j.id === st.id), 'ability') + ' \u25B8 ' + (st.cd <= 0 ? t('hud.ready') : Math.ceil(st.cd) + t('hud.sec'));
 }
 export function updateDom(dt, hudView) {
   putStyle(el.hp, 'width', clamp(player.hp / player.maxHp * 100, 0, 100).toFixed(1) + '%');
@@ -350,15 +351,16 @@ export function updateDom(dt, hudView) {
       if (el.heatLbl && el.heatLbl.textContent !== lbl) el.heatLbl.textContent = lbl;
     }
   }
-  putText(el.special, specialChipText(player.jet, player.special));
-  el.special.classList.toggle('ready', hasSpecial(player.jet) && player.special.cd <= 0);
-  if (el.tbSpc) el.tbSpc.classList.toggle('ready', hasSpecial(player.jet) && player.special.cd <= 0);
+  const s1 = player.special, ready = !!s1.id && s1.cd <= 0;
+  putText(el.special, specialChipText(s1));
+  el.special.classList.toggle('ready', ready);
+  if (el.tbSpc) el.tbSpc.classList.toggle('ready', ready);
   if (el.special2) {
     const s2 = player.special2;
-    const equipped = !!(s2 && s2.id);
+    const equipped = !!s2.id;
     putStyle(el.special2, 'display', equipped ? '' : 'none');
     if (equipped) {
-      putText(el.special2, specialChipText(JETS.find(j => j.id === s2.id) || { ability: s2.id }, s2));
+      putText(el.special2, specialChipText(s2));
       el.special2.classList.toggle('ready', s2.cd <= 0);
     }
     const tb2 = el.tbSpc2;

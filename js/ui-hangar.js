@@ -1,7 +1,7 @@
 /* SKYSTRIKE — ui-hangar.js: the hangar: aircraft, paint, perks, first-run screens and the flight manual. */
 import * as THREE from '../vendor/three.module.min.js';
 import { store } from './storage.js';
-import { clamp, equippableSpecials, isEquippableSpecial, pad2, specialCooldownMax, vetRank } from './core.js';
+import { clamp, equippableSpecials, isEquippableSpecial, pad2, vetRank } from './core.js';
 import { JETS } from './roster.js';
 import { isReturningPlayer, saveSettings, settings } from './prefs.js';
 import { game } from './state.js';
@@ -16,7 +16,7 @@ import {
   META_PERKS, perkCost, perkLevel, perkMaxed, perkUnlocked, resolveSkin, sanitizeCallsign, selectedSkin, setCallsign, setEmblem, setSkin, skinCost, skinOwned,
   SKINS, SLOT2_COST, slot2Unlocked, spBalance
 } from './meta.js';
-import { SPECIAL_CD } from './combat.js';
+import { specialSlot } from './specials.js';
 import { g, isShown, showBanner } from './ui-hud.js';
 import { bindTechControls } from './ui-tech.js';
 import { redeployRun, returnToHangar, startBossRush, startDaily, startGame, startWeekly } from './ui-flow.js';
@@ -161,13 +161,10 @@ function chooseJet(i) { if (i !== settings.selectedJet) { selectJet(i); audio.ui
 export function cycleJet(dir) { chooseJet((settings.selectedJet + dir + JETS.length) % JETS.length); }
 
 function unlockedJetIds() { return JETS.filter(j => jetUnlocked(j.id)).map(j => j.id); }
-// Cooldown starts ready (cd=0); max is the raw SPECIAL_CD (NO OVERCLOCK/GHOST mods — those are slot-1 only).
+// OVERCLOCK and GHOST PROTOCOL only speed up slot 1.
 export function equipSpecial2(p, id, currentJetId) {
   if (!p) return;
-  const ok = isEquippableSpecial(id, unlockedJetIds(), JETS, currentJetId);
-  p.special2 = ok
-    ? { id: id, cd: 0, max: specialCooldownMax(id, SPECIAL_CD, 15) }
-    : { id: null, cd: 0, max: 15 };
+  p.special2 = specialSlot(isEquippableSpecial(id, unlockedJetIds(), JETS, currentJetId) ? id : null);
 }
 function setSpecial2(id) {
   settings.special2Id = id || null;

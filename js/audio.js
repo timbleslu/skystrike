@@ -3,6 +3,7 @@ import { clamp } from './core.js';
 import { settings } from './prefs.js';
 import { game, weather } from './state.js';
 import { camera } from './engine.js';
+import { SPECIALS } from './specials.js';
 
 // Per-jet engine timbre table: baseAdd shifts the idle pitch, ratio scales the 2nd oscillator,
 // lpAdd opens/closes the filter for brighter vs throatier tones.
@@ -22,22 +23,6 @@ const JET_ENG_PARAMS = {
 };
 export const EFFECT_FILES = ['cannon', 'cannon-alt', 'launch', 'blast', 'flares', 'burner', 'roll', 'shield', 'impact', 'vent', 'ready', 'discharge', 'phase', 'plasma', 'servo'];
 const PITCH_VARIATION = [0, -0.04, 0.025, -0.015, 0.04, 0.01];
-
-// Borrowed specials use their own ID and sound the same in either slot.
-// Each texture gets a unique cockpit signal that also works before its sample loads.
-export const SPECIAL_SOUNDS = {
-  'F-22':  { clip: 'plasma', rate: 0.87, from: 90, to: 680, duration: 0.49 },       // overdrive
-  'SU-57': { clip: 'roll', rate: 1.45, gain: 0.35, from: 440, to: 55, duration: 0.21 },         // cobra
-  'J-20':  { clip: 'discharge', rate: 0.92, gain: 0.23, from: 1660, to: 65, duration: 0.38 },  // EMP
-  'F-35':  { clip: 'phase', rate: 0.84, from: 940, to: 140, duration: 0.66 },       // cloak
-  EFT:     { clip: 'launch', rate: 1.17, from: 740, to: 310, duration: 0.08, pulses: 3 },  // salvo
-  RAFALE:  { clip: 'discharge', rate: 1.55, from: 510, to: 1280, duration: 0.06, pulses: 5 },
-  TEJAS:   { clip: 'phase', rate: 1.43, gain: 0.33, from: 1140, to: 2020, duration: 0.13, pulses: 3 },
-  FA18:    { clip: 'burner', rate: 0.68, gain: 0.15, from: 310, to: 50, duration: 0.83 },        // combat trance
-  'J-36':  { clip: 'launch', rate: 0.73, gain: 0.24, from: 230, to: 72, duration: 0.12, pulses: 4 },
-  'F-47':  { clip: 'servo', rate: 0.74, gain: 0.37, from: 260, to: 790, duration: 0.15, pulses: 3 },
-  'J-50':  { clip: 'plasma', rate: 1.29, from: 350, to: 1680, duration: 0.21, pulses: 2 },
-};
 
 export class AudioEngine {
   constructor() {
@@ -216,9 +201,7 @@ export class AudioEngine {
   }
   special(id, position) {
     if (!this.on || !this.master.gain.value) return;
-    const cue = SPECIAL_SOUNDS[id];
-    if (!cue) return;
-    const { clip, rate, gain = 0.29, from, to, duration, pulses = 1 } = cue;
+    const { clip, rate, gain = 0.29, from, to, duration, pulses = 1 } = SPECIALS[id].sound;
     if (position) { // distant specials share one quiet channel without the cockpit signal
       this.sample(clip, 'externalSpecial', gain * 0.45, rate, 0.24, position);
       return;

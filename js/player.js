@@ -7,7 +7,7 @@ import { glowTex, scene, terrainH } from './engine.js';
 import { SHAPES } from './airframes.js';
 import { buildJetOrGLTF } from './models.js';
 import { jetPaint } from './meta.js';
-import { SPECIAL_CD } from './combat.js';
+import { SPECIALS, specialSlot } from './specials.js';
 
 export function createPlayer(idx) {
   const j = JETS[idx], st = jetStats(j);
@@ -61,48 +61,14 @@ export function createPlayer(idx) {
     cheatDeath: false, _cheatUsed: false,             // survive one lethal blow per run
     wingDmgMul: 1,                                    // the flight's damage
     tp: 0, tech: ['core'], techRepeat: {}, rpMul: 1,
-    special: { id: j.ability ? j.id : null, cd: 0, max: SPECIAL_CD[j.id] || 15 },   // slot 1: native special (null on FT-1)
-    special2: { id: null, cd: 0, max: 15 },            // slot 2: startGame fills from the saved equip
+    special: specialSlot(j.id),                       // slot 1: the jet's own (empty on FT-1)
+    special2: specialSlot(null),                      // slot 2: startGame fills from the saved equip
 
     damageFlash: 0, shake: 0, hurtDir: null, hurtT: 0,
     incoming: false, _gpwsT: 0, _missT: 0, _lockT: 0, _trailT: 0, _look: null, _lbPrev: false, _wakeT: 0,
   });
-  applyJetPassives(player, j);
+  SPECIALS[j.id]?.passive(player);
+  if (player.hpMul) player.hp = player.maxHp = Math.round(player.maxHp * player.hpMul);
   mesh.position.set(0, terrainH(0, 3200) + 950, 3200);
   mesh.quaternion.identity();
-}
-/* per-jet passive: one strength + a matching weakness (hpMul folds into current + max HP) */
-/** @param {Player} p @param {Jet} j */
-function applyJetPassives(p, j) {
-  switch (j.id) {
-    case 'F-22': // PRECISION GUNS
-      p.gunDmgMul = 1.2; p.critChance = 0.1; break;
-    case 'SU-57': // SUPERMANEUVER
-      p.turnMul = 1.12; p.berserk = Math.max(p.berserk, 0.2); p.lockSpeedMul = 0.85; p.hpMul = 0.95; break;
-    case 'J-20': // PL-15 SNIPER
-      p.noCannon = true; p.bullets = 0; p.maxBullets = 0;
-      p.missileDmgMul = 1.5; p.lockSpeedMul = 0.55; p.mslEvade = 0.25;
-      p.splashRadius = 220; p.splashDmg = 14;
-      p.missiles += 10; p.maxMissiles += 10; break;
-    case 'F-35': // SENSOR FUSION
-      p.mslEvade = 0.45; p.lockSpeedMul = 0.85; p.gunDmgMul = 0.9; p.mslHard = true; break;
-    case 'EFT': // ENERGY FIGHTER
-      p.gunDmgMul = 1.15; p.turnMul = 1.1; p.lockSpeedMul = 0.85;
-      p.flares = Math.max(2, p.flares - 4); p.maxFlares = Math.max(2, p.maxFlares - 4); break;
-    case 'RAFALE': // SPECTRA SUITE
-      p.flares += 6; p.maxFlares += 6; p.flarePro = 1; p.pointDefense = 0.25; p.lockSpeedMul = 0.9; break;
-    case 'TEJAS': // FEATHERWEIGHT
-      p.shieldRegenMul = 2.2; p.turnMul = 1.14; p.hpMul = 0.7; break;
-    case 'FA18': // ORDNANCE TRUCK
-      p.missiles += 6; p.maxMissiles += 6; p.bullets += 400; p.maxBullets += 400; p.lifesteal += 6; p.hpMul = 1.15; break;
-    case 'J-36': // SATURATION PLATFORM
-      p.missiles += 16; p.maxMissiles += 20; p.bullets += 300; p.maxBullets += 300;
-      p.gunDmgMul = 1.1; p.lockSpeedMul = 0.85; p.splashRadius = 300; p.splashDmg = 18; p.turnMul = 0.9; p.hpMul = 1.22; break;
-    case 'F-47': // WING QUARTERBACK
-      p.gunDmgMul = 1.1; p.missileDmgMul = 1.1; p.lockSpeedMul = 0.7; p.mslEvade = 0.2;
-      p.wingDmgMul = 1.25; break;
-    case 'J-50': // PHANTOM AGILITY
-      p.mslEvade = 0.38; p.lockSpeedMul = 0.8; p.turnMul = 1.15; p.critChance = 0.1; p.hpMul = 0.9; break;
-  }
-  if (p.hpMul) { p.maxHp = Math.round(p.maxHp * p.hpMul); p.hp = p.maxHp; }
 }

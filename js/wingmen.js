@@ -1,17 +1,16 @@
 /* SKYSTRIKE — wingmen.js: wingmen and drones: orders, flying and weapons. */
 import * as THREE from '../vendor/three.module.min.js';
 import { clamp, damp, lerp, rand, WINGMAN_ORDERS, wingmanOrder } from './core.js';
-import { jetNameForShape, JETS } from './roster.js';
+import { jetNameForShape } from './roster.js';
 import { enemies, game, missiles, player, wingmen } from './state.js';
 import { dirToQuat, fwdOf, fwdQ, q1, q2, rightOf, t1, t2, t3, t4, t5, tA, tLead, UPV, ZAX, ZERO } from './vec.js';
 import { t, tf } from './i18n.js';
 import { audio } from './audio.js';
-import { despawnObject, inCloud, scene, spawnShockwave, spawnTrail, terrainH } from './engine.js';
+import { despawnObject, inCloud, scene, spawnTrail, terrainH } from './engine.js';
 import { SHAPES } from './airframes.js';
 import { animEngines, buildJet } from './models.js';
-import {
-  blastEnemies, damageEnemy, explode, friendlyFlares, interceptPoint, missileBarrage, nearestEnemyInFront, spawnBullet, spawnDecoys, spawnMissile
-} from './combat.js';
+import { damageEnemy, explode, friendlyFlares, interceptPoint, nearestEnemyInFront, spawnBullet, spawnMissile } from './combat.js';
+import { wingmanSpecial } from './specials.js';
 import { showBanner } from './ui-hud.js';
 
 const WING_NAMES = ['VIPER', 'GHOST', 'RAZOR', 'TALON', 'JESTER', 'COBRA', 'MAVERICK'];
@@ -326,49 +325,6 @@ export function wingmanDeployFlares(w) {
   w.flares--; w.flareCd = 1.2;
   friendlyFlares(w.group.position, fwdQ(w.logicQuat, t1).negate(), UPV, 3, 3.2);
   audio.flare(w.group.position);
-}
-const WING_BURST = { 'F-35': 3, EFT: 4, 'J-36': 6, 'J-50': 3, 'F-22': 3 };
-/** @param {Wingman} w */
-export function wingmanSpecial(w) {
-  if (!w.target || !w.target.alive) return;
-  const pos = w.group.position;
-  const jet = JETS.find(j => j.shape === w.shape);
-  const id = jet ? jet.id : null;
-
-  let count = WING_BURST[id] || 2;
-  if (id === 'SU-57') {
-    count = 0;
-    spawnShockwave(pos); explode(pos, true);
-    blastEnemies(pos, 340 * 340, 90, null, true);
-    for (let i = 0; i < missiles.length; i++) {
-      const m = missiles[i];
-      if (m.enemy && pos.distanceToSquared(m.mesh.position) < 420 * 420) { m.decoyed = true; if (Math.random() < 0.7) m.life = 0.05; }
-    }
-  } else if (id === 'J-20') {
-    game.empFlash = Math.max(game.empFlash || 0, 0.55);
-    for (let i = 0; i < missiles.length; i++) {
-      const m = missiles[i];
-      if (m.enemy && !m.decoyed && pos.distanceToSquared(m.mesh.position) < 650 * 650) {
-        explode(m.mesh.position, false); m.life = 0;
-      }
-    }
-  } else if (id === 'RAFALE') {
-    for (let i = 0; i < missiles.length; i++) {
-      const m = missiles[i];
-      if (m.enemy && !m.decoyed && pos.distanceToSquared(m.mesh.position) < 550 * 550) m.decoyed = true;
-    }
-    count = 3;
-  } else if (id === 'TEJAS') {
-    spawnDecoys(2);
-    count = 1;
-  } else if (id === 'F-47') {
-    const pt = pos.clone().addScaledVector(fwdQ(w.logicQuat, t1), 200);
-    spawnCCA(pt);
-  }
-  if (count) missileBarrage(w, count, 0.4, -0.08, 0.15, 0.9 * player.wingDmgMul);
-  if (jet?.ability) audio.special(id, pos);
-  else audio.missile(false, pos);
-  w.specialCd = rand(30, 45);
 }
 
 export function clearWingmen() {

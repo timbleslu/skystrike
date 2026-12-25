@@ -705,13 +705,6 @@ export function equippableSpecials(unlockedJetIds, jetsRoster, currentJetId) {
 export function isEquippableSpecial(id, unlockedJetIds, jetsRoster, currentJetId) {
   return !!id && equippableSpecials(unlockedJetIds, jetsRoster, currentJetId).some(s => s.id === id);
 }
-// No tech mods here (OVERCLOCK/GHOST apply to slot 1 only).
-export function specialCooldownMax(id, cdTable, fallback) {
-  const fb = (typeof fallback === 'number') ? fallback : 15;
-  if (!id || !cdTable) return fb;
-  const v = cdTable[id];
-  return (typeof v === 'number' && v > 0) ? v : fb;
-}
 
 /* ---------------- frontier draft (R&D tech tree) ---------------- */
 export const DRAFT_OFFER_N = 3;

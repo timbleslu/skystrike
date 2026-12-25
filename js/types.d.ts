@@ -40,7 +40,17 @@ declare global {
   /* ---------------- aircraft ---------------- */
   type Jet = (typeof import('./roster.js').JETS)[number];
   type JetStats = ReturnType<typeof import('./roster.js').jetStats>;
-  interface SpecialSlot { id: string | null; cd: number; max: number }
+  interface SpecialSlot { id: string | null; cd: number; max: number }   // id: the jet whose ability it is
+  /** One jet's special ability and passive (specials.js). */
+  interface JetSpecial {
+    cooldown: number;              // seconds until it is ready again
+    sound: SpecialSound;
+    use(): string | void;          // the player's version; may return its own banner text instead of the ability's name
+    wing(w: Wingman): number;      // a wingman's version; returns how many missiles it fires on top
+    passive(p: Player): void;      // what the jet is better and worse at all the time
+  }
+  /** A sample from assets/audio plus a cockpit signal of its own, `pulses` sweeps from one pitch to another, that also works before the sample loads. */
+  interface SpecialSound { clip: string; rate: number; gain?: number; from: number; to: number; duration: number; pulses?: number }
 
   interface Player {
     jet: Jet;
