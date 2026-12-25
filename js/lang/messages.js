@@ -1160,4 +1160,5 @@ I18N.KO = {
   message("hud.execute", "EXECUTE", "处决", "처형");
   message("banner.rivalWithdraws", "☠ {name} WITHDRAWS — EXPECT A STRONGER RETURN ☠", "☠ {name} 撤离 — 将更强归来 ☠", "☠ {name} 후퇴 — 더 강해져 돌아온다 ☠");
   message("banner.rivalBreaksOff", "☠ {name} IS BREAKING OFF ☠", "☠ {name} 正在脱离 ☠", "☠ {name} 이탈 중 ☠");
+  message("set.musicVolume", "Music volume", "音乐音量", "음악 볼륨");
 }

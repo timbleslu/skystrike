@@ -194,6 +194,7 @@ function showRunStars(objectives) {
 function endRun(title, win = false, result) {
   state = 'dead';
   audio.stopEngine();
+  if (run.mode !== 'campaign') musicSting(win);   // a campaign level played its own when it was decided
   closeUpgrade();
   const { grade, total, unlocked, objectives } = settleRun(win, result);
   const panel = g('gameover').querySelector('.gowrap');

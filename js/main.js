@@ -564,6 +564,7 @@ function animate() {
   syncManualBtn();
   const dt = Math.min(clock.getDelta(), 0.05); lastDt = dt;
   audio.tickAmbience();  // fade out the engine and rain before paused or covered frames return
+  tickMusic();
   // the hangar is an opaque full-viewport panel — once its 0.5s fade-in is done nothing behind it is visible,
   // so skip the world sim + draw (the first frames still draw, which also compiles the scene's shaders at boot)
   const hangarVisible = state === 'hangar' && !g('hangar').classList.contains('hide');

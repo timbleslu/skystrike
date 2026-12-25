@@ -24,13 +24,14 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 | `"$B" -b --factory-startup --python-exit-code 1 -P scripts/blender/j20.py` | Rebuild a GLB and render previews. Use `j20.py`, `j36.py`, `f47.py` or `j50.py`. For the remaining models use `-P scripts/blender/fleet.py -- f22` with the lowercase GLB stem. This reads the game planform from `js/airframes.js` via Node. (`B=/Applications/Blender.app/Contents/MacOS/Blender`) |
 | `node scripts/beauty.mjs <prefix>` · `jets-sheet.mjs` | jet close-ups · roster contact sheet |
 | `npm run serve:https` | LAN HTTPS with Brotli and gzip. Add `-- --www` to serve the packaged game after building. |
+| `python3 scripts/audio/pack_music.py <folder>` | Turns new or changed music masters (FLAC) into `assets/music` |
 | `npm run build:www && node scripts/bench-download.mjs` | Check cold Chromium downloads against a 50% code budget. An optional prior checkout path supplies the uncompressed baseline. |
 
 GitHub runs `npm test`, the package build and every gate on each push (`.github/workflows/check.yml`).
 New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It opens a returning player's hangar with the game loop stopped and WebGL draw calls skipped (software drawing runs at ~2.5 fps): move the game with `stepFrames(n)` or `stepFlight(1 / 60)` inside `page.evaluate`, never by sleeping. Options `draw`, `live` and `firstRun` turn each of those off. Only `verify-render` checks pixels. A gate must fail when the thing it guards breaks: break it once by hand before trusting it. `node --check` + `npm test` do NOT load most browser files — a refactor isn't verified until the browser gates pass.
 
 ## Load order (index.html — defines what exists when)
-`vendor/three → GLTFLoader → DRACOLoader → storage → core → prefs → roster → content-packs → globals → upgrades → i18n → lang/messages → audio → engine → gfx-textures → atmosphere → terrain → sea → clouds-vol → trails → fx-flip → props → airframes → models → entities → rival → meta → opmap → missions → combat → hud → nav → ui-hud → ui-tech → ui-hangar → ui-flow → ui-campaign → ui-settings → controls → range → wingmen → main`
+`vendor/three → GLTFLoader → DRACOLoader → storage → core → prefs → roster → content-packs → globals → upgrades → i18n → lang/messages → audio → music → engine → gfx-textures → atmosphere → terrain → sea → clouds-vol → trails → fx-flip → props → airframes → models → entities → rival → meta → opmap → missions → combat → hud → nav → ui-hud → ui-tech → ui-hangar → ui-flow → ui-campaign → ui-settings → controls → range → wingmen → main`
 
 **Require-safe (Node-testable, CommonJS footer, NO THREE/DOM/store at load):** `core.js` (all pure game logic), `prefs.js`, `upgrades.js`, `roster.js`, `content-packs.js`, `airframes.js`, `meta.js`, `rival.js`, `opmap.js`, `missions.js` (pure half), `nav.js`. Tests `require()` the real code — never mirror it. New pure logic → `core.js` + a test. Localization tables load in Node via `tests/lib/i18n.js`.
 
@@ -44,6 +45,7 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 | `i18n.js` + `lang/messages.js` | `t(key)`/`tf(key,vars)`/`jetText`/`techText`/`metaText`; one row per key (EN, ZH, KO) |
 | `engine.js` | Renderer, biomes, ground scatter, post (bloom, grade, sun lens flare; `renderFrame()` — never `renderer.render`), env map, particle pool |
 | `audio.js` | Cue levels, variation, spatial playback and the assets/audio WAV list |
+| `music.js` | Soundtrack: which loop fits the moment, download, bar-line blending, stings. Volume `musicVolume`; 0 downloads nothing |
 | `gfx-textures.js` · `atmosphere.js` | GPU-baked tileable noise textures (`bakeTexture`) + CC0 photo terrain detail (`assets/tex/`, packed by `scripts/tex/pack_terrain.py`) · physical sky bake (`core.js` `atmoScatter`), TOD palettes, exponential height fog with sun in-scatter (overrides `THREE.ShaderChunk.fog_*`; every material gets `atmoUniforms`) |
 | `terrain.js` · `sea.js` · `clouds-vol.js` · `trails.js` | Terrain mesh + baked AO/sun-shadow/curvature + layered shader · sea shader (sky reflection, glitter, whitecaps) · high-tier raymarched volumetric clouds (WebGL2) · contrail/wingtip ribbon trails |
 | `fx-flip.js` · `props.js` | Flipbook sprites from `assets/fx` (explosion, smoke, flak, splash; procedural fallback until loaded) · Blender models (`assets/models`, names per `assets/MANIFEST.json`, units and vegetation share adjacent WebP atlases): trees/rocks/buildings swapped into `buildGroundObjects`, ground/mission units via `unitModel()` (box-model fallback while loading), missiles via `UNIT_MODELS.aam`. Blender sources: `scripts/blender/{veg,rocks,town,units,ordnance,fx,jet_detail}.py` |

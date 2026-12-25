@@ -30,6 +30,7 @@ const SETTINGS = [
   boolSetting('aimAssist', true, v => aimAssist = v),
   boolSetting('haptics', true, v => haptics = v),
   numberSetting('volume', 0.55, v => clamp(v, 0, 1), v => volume = v),
+  numberSetting('musicVolume', 0.6, v => clamp(v, 0, 1), v => musicVolume = v),
   numberSetting('aimStrength', 3, v => clamp(v | 0, 1, 5), v => aimStrength = v),
   numberSetting('controlSensitivity', 1.0, v => clamp(v, 0.5, 2.0), v => controlSensitivity = v),
   numberSetting('buttonOpacity', 0.8, v => clamp(v, 0.4, 1.0), v => buttonOpacity = v, ['applyButtonStyle']),

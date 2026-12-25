@@ -51,6 +51,9 @@ class AudioEngine {
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     this.noiseBuf = b;
     this.on = true;
+    // Browsers keep sound off until the first tap or key, and a hidden tab must not go on playing.
+    for (const type of ['click', 'keydown']) addEventListener(type, () => this.resume());
+    document.addEventListener('visibilitychange', () => document.hidden ? this.ctx.suspend() : this.resume());
     this.startEngine();
     this.effects = {};
     for (const name of EFFECT_FILES) this.loadEffect(name);
@@ -99,7 +102,7 @@ class AudioEngine {
     source.start();
     return true;
   }
-  resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
+  resume() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume(); }
   setMaster(v) { if (this.master) this.master.gain.value = v; }
   noise() { const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true; s.start(); return s; }
   startEngine() {

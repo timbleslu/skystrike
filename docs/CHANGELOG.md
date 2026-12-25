@@ -2,6 +2,7 @@
 
 One line per release, newest first. Detail lives in `git log`.
 
+- **2026-12-25 music** — A soundtrack that follows the flight: patrol, combat and boss loops change on the bar line, stings close a win or a loss, the hangar has its own loop. Own volume slider. Loaded after the first tap, never at volume 0.
 - **v1.9.1** — Bosses survive the AWACS strike, cloaked missiles and EXECUTIONER. Guns hit alike at any frame rate. Boss Rush time, cooldowns and kill streaks stop with the pause menu. The red low-hull edge shows. Each flare gets one try per missile (45% for enemy flares, as designed; before, repeated tries made it nearly certain). Ability names in ZH/KO. Type checking, unit tests (1 s) and browser gates (45 s) run on every push.
 - **2026-12-25** — Shared model textures, directional combat audio, distinct cues for 11 abilities and 15 menu actions, focused game modules and a single flight simulation step. See [cleanup and checks](source-cleanup.md).
 - **2026-12 asset wiring** — Blender SAM/AAA/radar/truck units (turrets track, dishes spin), frigate, outpost and friendly convoy models, painted AAM missiles, rendered smoke, flak and water-splash flipbooks.

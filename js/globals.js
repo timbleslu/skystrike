@@ -112,7 +112,7 @@ const SPAWN_PER_FRAME = 2;
 let camMode = 0;
 let paused = false;
 let bestScore = 0;
-let invertY, volume, muted, autoLock, startWingman, rivalEnabled, groundWar;
+let invertY, volume, musicVolume, muted, autoLock, startWingman, rivalEnabled, groundWar;
 let opMode;                  // Operations chosen in the hangar (vs Endless)
 let campaignMode = false;    // a bounded campaign level's combat is live
 let campaignOpId = null;

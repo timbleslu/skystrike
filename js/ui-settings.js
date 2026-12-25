@@ -100,6 +100,7 @@ function bindRange(id, key, value, scale = 100, after) {
 function bindSettings() {
   const updateVolume = () => audio.setMaster(muted ? 0 : volume);
   bindRange('setVol', 'volume', volume, 100, updateVolume);
+  bindRange('setMusicVol', 'musicVolume', musicVolume);
   bindToggle('setMute', 'muted', muted, updateVolume);
   bindToggle('setInvert', 'invertY', invertY);
   bindToggle('setAutoLock', 'autoLock', autoLock);
@@ -235,7 +236,7 @@ function applyUiScale() {
 }
 function saveSettings() {
   store.set('skystrike_settings', JSON.stringify({
-    volume, muted, invertY, autoLock, startWingman, devUnlockAll, devUnlockLevels, devUnlocked, mouseFlight, gunLead, aimAssist, aimStrength, difficulty, timeOfDay, selectedJet, special2Id, rivalEnabled, groundWar, opMode,
+    volume, musicVolume, muted, invertY, autoLock, startWingman, devUnlockAll, devUnlockLevels, devUnlocked, mouseFlight, gunLead, aimAssist, aimStrength, difficulty, timeOfDay, selectedJet, special2Id, rivalEnabled, groundWar, opMode,
     lang: LANG, controlSensitivity, hudScale, uiScale, controlScheme,
     mobileControl, motionAggression, haptics, buttonOpacity, buttonLayout, gfxQuality, unitSystem
   }));

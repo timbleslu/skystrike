@@ -518,5 +518,6 @@ function showOutroStamp(win, reasonKey) {
   putText(g('outroReason'), reasonKey ? t(reasonKey) : '');
   replayClass(box, 'show');
   audio.stamp(!!win);
+  musicSting(win);
 }
 function hideOutroStamp() { const box = g('outroStamp'); if (box) box.classList.remove('show'); }
