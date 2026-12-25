@@ -44,9 +44,24 @@ function nodeState(node) {
   if (!reqSatisfied(node, owns, TECH_BY_ID, groundWar)) return 'locked';
   return player.tp >= nodeCost(node) ? 'avail' : 'cantafford';
 }
+function bindTechControls() {
+  g('wpCancel').addEventListener('click', () => { closeWingPicker(); audio.ui('back'); });
+  const td = g('techDeploy'); if (td) td.addEventListener('click', deployFromTech);
+  const trr = g('techReroll'); if (trr) trr.addEventListener('click', rerollDraft);
+  const tg = g('techgrid');
+  if (tg) {
+    let panning = false, sx = 0, sy = 0, sl = 0, stp = 0;
+    tg.addEventListener('pointerdown', e => { panning = true; techPanMoved = false; sx = e.clientX; sy = e.clientY; sl = tg.scrollLeft; stp = tg.scrollTop; });
+    tg.addEventListener('pointermove', e => { if (!panning) return; const dx = e.clientX - sx, dy = e.clientY - sy; if (Math.abs(dx) + Math.abs(dy) > 5) techPanMoved = true; tg.scrollLeft = sl - dx; tg.scrollTop = stp - dy; });
+    const endPan = () => { panning = false; };
+    tg.addEventListener('pointerup', endPan); tg.addEventListener('pointerleave', endPan); tg.addEventListener('pointercancel', endPan);
+  }
+}
+
 function openTechScreen() {
   if (!player) return;
   techTab = 'tech';
+  audio.ui('open');
   nextDraftVisit();
   document.querySelectorAll('.tech-tab').forEach(b => { b.classList.toggle('active', b.dataset.tab === 'tech'); b.onclick = () => switchTechTab(b.dataset.tab); });
   renderTechTree(true);
@@ -136,14 +151,14 @@ function renderDraftBar() {
 function togglePin(id) {
   if (!id || !TECH_BY_ID[id]) return;
   draftState.pin = (draftState.pin === id) ? null : id;
-  audio.ui();
+  audio.ui(draftState.pin ? 'on' : 'off');
   if (techTab === 'tech') renderTechTree(false);
 }
 function rerollDraft() {
-  if (draftState.rerollUsed) { audio.ui(); return; }
+  if (draftState.rerollUsed) { audio.ui('deny'); return; }
   draftState.rerollUsed = true;
   rollDraftOffer(draftState.visit * 7 + 1);
-  audio.ui();
+  audio.ui('reroll');
   if (techTab === 'tech') renderTechTree(false);
 }
 function renderArmory() {
@@ -166,6 +181,7 @@ function renderArmory() {
   grid.querySelectorAll('.tnode.avail').forEach(el => el.addEventListener('click', () => buyNode(TECH_BY_ID[el.dataset.id])));
 }
 function switchTechTab(tab) {
+  if (tab !== techTab) audio.ui('tab');
   techTab = tab;
   document.querySelectorAll('.tech-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
   if (tab === 'armory') renderArmory();
@@ -177,7 +193,7 @@ let pendingWingNode = null;
 // Wing nodes (core.js WING_NODES) go through the jet picker first.
 function buyNode(node) {
   if (!choosingUpgrade || !player || !node) return;
-  if (nodeState(node) !== 'avail' || (techTab === 'tech' && !inOffer(node.id))) { audio.ui(); return; }
+  if (nodeState(node) !== 'avail' || (techTab === 'tech' && !inOffer(node.id))) { audio.ui('deny'); return; }
   if (routesToWingPicker(node.id)) { openWingPicker(node); return; }
   commitNode(node);
   if (techTab === 'tech') rerollAfterPick();
@@ -190,15 +206,10 @@ function rerollAfterPick() {
 function commitNode(node) {
   player.tp -= nodeCost(node);
   node.apply(player);
-  // Weekly ordnance caps stay sealed for the whole run: nodes that raise max + refill would otherwise buy it back.
-  if (player._weeklyEffects) {
-    const fx = player._weeklyEffects;
-    if (fx.flares != null)   { player.flares = Math.min(player.flares, fx.flares); player.maxFlares = fx.flares; }
-    if (fx.missiles != null) { player.missiles = Math.min(player.missiles, fx.missiles); player.maxMissiles = fx.missiles; }
-  }
+  capWeeklyAmmo(player);
   if (node.repeat) { player.techRepeat[node.id] = repeatCount(node) + 1; }
   else { player.tech.push(node.id); player.upgrades.push(node.id); }
-  audio.power(); empFlash = 0.26;
+  audio.ui('buy'); empFlash = 0.26;
   showBanner(tf('banner.researched', { name: techText(node, 'name') }));
   if (techTab === 'tech') { draftState.pity[node.id] = 0; return; }
   renderArmory();
@@ -213,7 +224,7 @@ function openWingPicker(node) {
   grid.querySelectorAll('.wp-jet').forEach(el =>
     el.addEventListener('click', () => confirmWingPick(+el.dataset.i)));
   g('wingpick').classList.add('show');
-  audio.ui();
+  audio.ui('open');
 }
 
 function confirmWingPick(i) {
@@ -238,5 +249,5 @@ function deployFromTech() {
   if (campaignPlayerOpId && !campaignMode) { openLevelMap(campaignOpId); return; }   // opened from the level map → return to it
   betweenWaves = true; waveTimer = 1.4;
   showBanner(tf('banner.waveInbound', { n: wave + 1 }));
-  audio.ui();
+  audio.ui('launch');
 }

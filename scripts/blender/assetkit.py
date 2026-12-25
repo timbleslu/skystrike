@@ -15,7 +15,8 @@ scratch = common.ROOT / ".scratch/blender"
 
 
 def start(family):
-    global out, info
+    global out, info, exported_atlases
+    exported_atlases = set()
     common.setup(family)
     out = common.OUT
     info = (
@@ -238,6 +239,47 @@ def pack(g, buf):
     )
 
 
+def share_atlases(path, g, buf):
+    """Keep the family's WebPs beside its GLBs. Geometry stays compressed verbatim."""
+    folder = Path(path).parent
+    views = g["bufferViews"]
+    images = set()
+    for image in g["images"]:
+        i = image.pop("bufferView")
+        images.add(i)
+        view = views[i]
+        start = view.get("byteOffset", 0)
+        data = buf[start : start + view["byteLength"]]
+        image["uri"] = image["name"] + ".webp"
+        filename = str(folder / image["uri"])
+        if filename in exported_atlases:
+            assert (assets / filename).read_bytes() == data, filename
+        else:
+            ship(filename, data, 800000)
+            exported_atlases.add(filename)
+
+    # Blender emits only Draco primitives here. Remove the image views and remap
+    # compressed payload indices without touching vertices, materials or transforms.
+    assert all("bufferView" not in a and "sparse" not in a for a in g["accessors"])
+    packed = bytearray()
+    remap = {}
+    g["bufferViews"] = []
+    for i, view in enumerate(views):
+        if i in images:
+            continue
+        start = view.get("byteOffset", 0)
+        packed.extend(b"\0" * (-len(packed) % 4))
+        remap[i] = len(g["bufferViews"])
+        g["bufferViews"].append(dict(view, byteOffset=len(packed)))
+        packed.extend(buf[start : start + view["byteLength"]])
+    for mesh in g["meshes"]:
+        for primitive in mesh["primitives"]:
+            draco = primitive["extensions"]["KHR_draco_mesh_compression"]
+            draco["bufferView"] = remap[draco["bufferView"]]
+    g["buffers"][0]["byteLength"] = len(packed)
+    return bytes(packed)
+
+
 def export(path, objects, limits, limit, mask=False, aliases=None):
     common.select(objects)
     tmp = out / Path(path).name
@@ -285,6 +327,8 @@ def export(path, objects, limits, limit, mask=False, aliases=None):
     if aliases:
         for node in g["nodes"]:
             node["name"] = aliases.get(node["name"], node["name"])
+    if Path(path).parent.name in ("units", "veg"):
+        buf = share_atlases(path, g, buf)
     data = pack(g, buf)
     print(path, counts, len(data), flush=True)
     ship(path, data, limit)

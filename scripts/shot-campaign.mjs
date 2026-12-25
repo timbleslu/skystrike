@@ -21,7 +21,13 @@ for (const vp of vps) {
     OPERATIONS[0].levels.forEach((l, i) => campaignClearLevel('sarai', i, l.id, 12000, 3));
     const op = OPERATIONS[1];
     [3, 2].forEach((st, i) => campaignClearLevel('kessel', i, op.levels[i].id, 12000, st));
-    window.__ff = (sec) => { const dt = 1 / 30; for (let t = 0; t < sec && state === 'playing' && player; t += dt) { readFlightInput(); updatePlayer(dt); for (let i = 0; i < enemies.length; i++) { const e = enemies[i]; if (e.alive) { tickEnemyStatus(e, dt); if (e.alive) updateEnemy(e, dt); } } updateWingmen(dt); updateBullets(dt, 1); updateMissiles(dt, 1); updateFlares(dt); updateParticles(dt); for (let i = enemies.length - 1; i >= 0; i--) if (!enemies[i].alive) enemies.splice(i, 1); updateMission(dt); tickCampaignEnd(dt); handleWaves(dt); updateDom(dt, hudViewState()); } };
+    window.__ff = seconds => {
+      const dt = 1 / 30;
+      for (let t = 0; t < seconds && state === 'playing' && player; t += dt) {
+        stepFlight(dt);
+        updateDom(dt, hudViewState());
+      }
+    };
   });
   if (which === 'flight') await page.evaluate(() => { if (typeof applySetting === 'function') applySetting('gfx', 'low'); });
   const shot = async (name, fn, wait) => { await page.evaluate(fn); await page.waitForTimeout(wait || 700); await page.screenshot({ path: out + vp.n + '-' + name + '.png' }); };

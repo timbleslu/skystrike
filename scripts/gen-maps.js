@@ -1,5 +1,5 @@
 /* SKYSTRIKE — gen-maps.js: generate ONE stylized tactical SVG per Operation into
-   assets/maps/<opId>.svg. The Operations level-map (ui-flow.js renderLevelMap) uses these
+   assets/maps/<opId>.svg. The Operations level-map (ui-campaign.js renderLevelMap) uses these
    as the geographic backdrop for the clickable mission dots (positioned by lvl.coords %).
 
    These are STYLIZED MILITARY/TACTICAL maps, NOT realistic cartography: a dark-navy sea fill,

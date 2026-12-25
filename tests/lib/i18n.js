@@ -4,8 +4,8 @@ const vm = require('vm'), fs = require('fs'), path = require('path');
 const JS = path.join(__dirname, '..', '..', 'js');
 const LANG_FILES = ['i18n.js', 'lang/messages.js'];
 function loadI18N() {
-  const g = fs.readFileSync(path.join(JS, 'globals.js'), 'utf8').match(/MAX_WINGMEN\s*=\s*(\d+)/);
-  const ctx = { MAX_WINGMEN: g ? +g[1] : 3 };
+  const { MAX_WINGMEN } = require('../../js/upgrades.js');
+  const ctx = { MAX_WINGMEN };
   vm.createContext(ctx);
   vm.runInContext(LANG_FILES.map(f => fs.readFileSync(path.join(JS, f), 'utf8')).join('\n;\n') + '\n;this.__I18N = I18N;', ctx);
   return JSON.parse(JSON.stringify(ctx.__I18N));

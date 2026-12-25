@@ -1,80 +1,65 @@
 /* SKYSTRIKE — prefs.js: player-settings registry + generic save-heal. Require-safe: the setting globals
    (globals.js), apply fns, clamp and store are only referenced inside functions, resolved at call time. */
 
-// Apply fns are function-declaration globals looked up by name; inert if absent (Node).
-function _runPrefFn(name) {
-  var fn = globalThis[name];
-  if (typeof fn === 'function') fn();
+// Loading a save only parses and assigns. Changes from the UI also run the
+// ordered hooks (graphics tier before quality) and persist the resulting state.
+function boolSetting(id, def, set) {
+  return { id, key: id, def, set, accept: v => typeof v === 'boolean', parse: Boolean, apply: null };
+}
+function numberSetting(id, def, parse, set, apply = null) {
+  return { id, key: id, def, set, parse, accept: v => typeof v === 'number', apply };
+}
+function choiceSetting(id, choices, set, apply = null, key = id) {
+  return { id, key, def: choices[0], set, accept: v => choices.includes(v), parse: v => v, apply };
 }
 
-var _prefBool = function (v) { return typeof v === 'boolean'; };
-var _prefNum = function (v) { return typeof v === 'number'; };
-var _prefId = function (v) { return v; };
-var _prefTruthy = function (v) { return !!v; };
-function _prefOneOf() {
-  var opts = Array.prototype.slice.call(arguments);
-  return function (v) { return opts.indexOf(v) !== -1; };
-}
-function _boolRow(id, def, set) {
-  return { id: id, key: id, def: def, accept: _prefBool, parse: _prefTruthy, set: set, apply: null };
-}
-
-/* Row: id (applySetting handle), key (skystrike_settings blob property), def (globals.js default),
-   accept (load guard), parse (parse+clamp), set (mutate the global), apply (ordered apply-fn names or null).
-   Load applies parse+set only; apply chains run on change (gfx's boot apply is run by initThree).
-   lang / hudScale / uiScale / special2Id stay hand-rolled in ui-settings.js loadSettings. */
+// First choice is the default. Language, device scales and slot two load in ui-settings.js.
 const SETTINGS = [
-  _boolRow('muted',           false, function (v) { muted = v; }),
-  _boolRow('invertY',         false, function (v) { invertY = v; }),
-  _boolRow('autoLock',        false, function (v) { autoLock = v; }),
-  _boolRow('startWingman',    true,  function (v) { startWingman = v; }),
-  _boolRow('devUnlockAll',    false, function (v) { devUnlockAll = v; }),
-  _boolRow('devUnlockLevels', false, function (v) { devUnlockLevels = v; }),
-  _boolRow('devUnlocked',     false, function (v) { devUnlocked = v; }),
-  _boolRow('mouseFlight',     false, function (v) { mouseFlight = v; }),
-  _boolRow('rivalEnabled',    true,  function (v) { rivalEnabled = v; }),
-  _boolRow('groundWar',       true,  function (v) { groundWar = v; }),
-  _boolRow('opMode',          false, function (v) { opMode = v; }),
-  _boolRow('gunLead',         true,  function (v) { gunLead = v; }),
-  _boolRow('aimAssist',       true,  function (v) { aimAssist = v; }),
-  _boolRow('haptics',         true,  function (v) { haptics = v; }),
-  { id: 'volume',             key: 'volume',             def: 0.55,       accept: _prefNum, parse: function (v) { return clamp(v, 0, 1); }, set: function (v) { volume = v; }, apply: null },
-  { id: 'aimStrength',        key: 'aimStrength',        def: 3,          accept: _prefNum, parse: function (v) { return clamp(v | 0, 1, 5); }, set: function (v) { aimStrength = v; }, apply: null },
-  { id: 'controlSensitivity', key: 'controlSensitivity', def: 1.0,        accept: _prefNum, parse: function (v) { return clamp(v, 0.5, 2.0); }, set: function (v) { controlSensitivity = v; }, apply: null },
-  { id: 'buttonOpacity',      key: 'buttonOpacity',      def: 0.8,        accept: _prefNum, parse: function (v) { return clamp(v, 0.4, 1.0); }, set: function (v) { buttonOpacity = v; }, apply: ['applyButtonStyle'] },
-  { id: 'difficulty',         key: 'difficulty',         def: 1,          accept: _prefNum, parse: function (v) { return clamp(v | 0, 0, 2); }, set: function (v) { difficulty = v; }, apply: null },
-  { id: 'timeOfDay',          key: 'timeOfDay',          def: 0,          accept: _prefNum, parse: function (v) { return clamp(v | 0, 0, 2); }, set: function (v) { timeOfDay = v; }, apply: null },
-  { id: 'selectedJet',        key: 'selectedJet',        def: 0,          accept: _prefNum, parse: function (v) { return clamp(v | 0, 0, JETS.length - 1); }, set: function (v) { selectedJet = v; }, apply: null },
-  { id: 'controlScheme',      key: 'controlScheme',      def: 'auto',     accept: _prefOneOf('auto', 'pointer', 'rate'), parse: _prefId, set: function (v) { controlScheme = v; }, apply: null },
-  { id: 'mobileControl',      key: 'mobileControl',      def: 'touch',    accept: _prefOneOf('touch', 'motion'), parse: _prefId, set: function (v) { mobileControl = v; }, apply: null },
-  { id: 'motionAggression',   key: 'motionAggression',   def: 'balanced', accept: _prefOneOf('casual', 'balanced', 'direct'), parse: _prefId, set: function (v) { motionAggression = v; }, apply: null },
-  { id: 'buttonLayout',       key: 'buttonLayout',       def: 'right',    accept: _prefOneOf('right', 'left', 'compact'), parse: _prefId, set: function (v) { buttonLayout = v; }, apply: ['applyButtonStyle'] },
-  { id: 'unitSystem',         key: 'unitSystem',         def: 'imperial', accept: _prefOneOf('imperial', 'metric'), parse: _prefId, set: function (v) { unitSystem = v; }, apply: ['applyUnitLabels'] },
-  // refreshGfxTier must run BEFORE applyGfxQuality.
-  { id: 'gfx',                key: 'gfxQuality',         def: 'auto',     accept: _prefOneOf('auto', 'low', 'medium', 'high'), parse: _prefId, set: function (v) { gfxQuality = v; }, apply: ['refreshGfxTier', 'applyGfxQuality'] },
+  boolSetting('muted', false, v => muted = v),
+  boolSetting('invertY', false, v => invertY = v),
+  boolSetting('autoLock', false, v => autoLock = v),
+  boolSetting('startWingman', true, v => startWingman = v),
+  boolSetting('devUnlockAll', false, v => devUnlockAll = v),
+  boolSetting('devUnlockLevels', false, v => devUnlockLevels = v),
+  boolSetting('devUnlocked', false, v => devUnlocked = v),
+  boolSetting('mouseFlight', false, v => mouseFlight = v),
+  boolSetting('rivalEnabled', true, v => rivalEnabled = v),
+  boolSetting('groundWar', true, v => groundWar = v),
+  boolSetting('opMode', false, v => opMode = v),
+  boolSetting('gunLead', true, v => gunLead = v),
+  boolSetting('aimAssist', true, v => aimAssist = v),
+  boolSetting('haptics', true, v => haptics = v),
+  numberSetting('volume', 0.55, v => clamp(v, 0, 1), v => volume = v),
+  numberSetting('aimStrength', 3, v => clamp(v | 0, 1, 5), v => aimStrength = v),
+  numberSetting('controlSensitivity', 1.0, v => clamp(v, 0.5, 2.0), v => controlSensitivity = v),
+  numberSetting('buttonOpacity', 0.8, v => clamp(v, 0.4, 1.0), v => buttonOpacity = v, ['applyButtonStyle']),
+  numberSetting('difficulty', 1, v => clamp(v | 0, 0, 2), v => difficulty = v),
+  numberSetting('timeOfDay', 0, v => clamp(v | 0, 0, 2), v => timeOfDay = v),
+  numberSetting('selectedJet', 0, v => clamp(v | 0, 0, JETS.length - 1), v => selectedJet = v),
+  choiceSetting('controlScheme', ['auto', 'pointer', 'rate'], v => controlScheme = v),
+  choiceSetting('mobileControl', ['touch', 'motion'], v => mobileControl = v),
+  choiceSetting('motionAggression', ['balanced', 'casual', 'direct'], v => motionAggression = v),
+  choiceSetting('buttonLayout', ['right', 'left', 'compact'], v => buttonLayout = v, ['applyButtonStyle']),
+  choiceSetting('unitSystem', ['imperial', 'metric'], v => unitSystem = v, ['applyUnitLabels']),
+  choiceSetting('gfx', ['auto', 'low', 'medium', 'high'], v => gfxQuality = v, ['refreshGfxTier', 'applyGfxQuality'], 'gfxQuality'),
 ];
 
 function settingById(id) {
-  for (var i = 0; i < SETTINGS.length; i++) if (SETTINGS[i].id === id) return SETTINGS[i];
-  return null;
+  return SETTINGS.find(row => row.id === id) || null;
 }
 function runSettingApply(id) {
-  var row = settingById(id);
-  if (!row || !row.apply) return;
-  for (var i = 0; i < row.apply.length; i++) _runPrefFn(row.apply[i]);
+  for (const name of settingById(id)?.apply || []) globalThis[name]?.();
 }
 function applySetting(id, value) {
-  var row = settingById(id);
+  const row = settingById(id);
   if (!row) return;
   row.set(row.parse(value));
   runSettingApply(id);
   if (typeof saveSettings === 'function') saveSettings();
 }
-function loadSettingsFold(s) {
-  s = s || {};
-  for (var i = 0; i < SETTINGS.length; i++) {
-    var row = SETTINGS[i];
-    var raw = s[row.key];
+function loadSettingsFold(saved) {
+  for (const row of SETTINGS) {
+    const raw = saved?.[row.key];
     if (row.accept(raw)) row.set(row.parse(raw));
   }
 }

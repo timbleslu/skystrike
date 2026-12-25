@@ -29,7 +29,7 @@ const GUN_OFFS = [-2.6, 2.6], GUN_OFFS_OD = [-3.6, -1.2, 1.2, 3.6];   // barrel 
 function fireGun() {
   if (player.noCannon) { player.gunCd = 0.3; return; }
   if (player.gunCd > 0) return;
-  if (player.bullets <= 0) { player.gunCd = 0.25; audio.ui(); return; }
+  if (player.bullets <= 0) { player.gunCd = 0.25; audio.empty(); return; }
   const od = player.overdrive > 0;
   const fz = frenzyAmt();
   player.gunCd = (od ? 0.05 : 0.07) * player.fireRateMul * (1 - 0.4 * fz);
@@ -87,9 +87,11 @@ function updateBullets(dt, ts) {
 }
 
 /* ---------------- missiles ---------------- */
+// spawnMissile copies its launch direction before either salvo reuses it.
+const barrageDir = new THREE.Vector3();
 function fireMissile() {
   if (player.missileCd > 0) return;
-  if (player.missiles <= 0) { audio.ui(); return; }
+  if (player.missiles <= 0) { audio.empty(); return; }
   let tgt = (player.lockedTarget && player.lockedTarget.alive && player.lockProgress >= 1) ? player.lockedTarget : null;
   let ambush = false;
   if (player.stealthField > 0) {   // cloaked fire-and-forget: auto-home the nearest enemy in front for an ambush kill
@@ -100,9 +102,8 @@ function fireMissile() {
   player.missileCd = 0.55;
   player.firingT = 0.12;
   const salvo = 1 + player.mslSwarm;   // SWARM RACK birds are free: only one leaves the rack
-  const baseDir = fwdOf(player.group, t1).clone();
   for (let s = 0; s < salvo; s++) {
-    const dir = baseDir.clone();
+    const dir = fwdOf(player.group, barrageDir);
     if (salvo > 1) dir.applyAxisAngle(UPV, (s - (salvo - 1) / 2) * 0.16).normalize();
     const m = spawnMissile(player.group.position, dir, tgt, false, dm);
     if (ambush) { m.ambush = true; m.hardHome = true; }
@@ -110,7 +111,7 @@ function fireMissile() {
     if (player.splashRadius) { m.splash = player.splashRadius; m.splashDmg = player.splashDmg; }
   }
   player.missiles -= 1; run.missiles += salvo; run.pMissiles += salvo;
-  audio.missile();
+  audio.missile(true);
   haptic(25);
 }
 function spawnMissile(pos, dir, target, enemy, dmgMul) {
@@ -217,28 +218,33 @@ function updateMissiles(dt, ts) {
 }
 
 /* ---------------- flares ---------------- */
+// Wingmen share the player's flak bloom, but only a pilot burst redirects incoming missiles.
+function friendlyFlares(pos, back, up, count, life) {
+  for (let i = 0; i < count; i++) {
+    const mesh = new THREE.Mesh(ASSET.flareGeo, ASSET.flareMat);
+    scene.add(mesh);
+    mesh.position.copy(pos).addScaledVector(up, rand(-6, 6));
+    const vel = back.clone().multiplyScalar(rand(60, 150));
+    vel.x += rand(-60, 60);
+    vel.y += rand(-90, -30);
+    vel.z += rand(-60, 60);
+    flares.push({ mesh, vel, life, owner: 'player' });
+  }
+}
 function deployFlares() {
   if (player.flareCd > 0) return;
-  if (player.flares <= 0) { audio.ui(); return; }
+  if (player.flares <= 0) { audio.empty(); return; }
   player.flareCd = 0.45; player.flares--;
   run.pFlares++;
-  const back = fwdOf(player.group, t1).multiplyScalar(-1), up = upOf(player.group, t2);
-  const count = 3 + (player.flarePro ? 2 : 0);
-  const fresh = [];
-  for (let i = 0; i < count; i++) {
-    const m = new THREE.Mesh(ASSET.flareGeo, ASSET.flareMat); scene.add(m);
-    m.position.copy(player.group.position).addScaledVector(up, rand(-6, 6));
-    const v = back.clone().multiplyScalar(rand(60, 150)); v.x += rand(-60, 60); v.y += rand(-90, -30); v.z += rand(-60, 60);
-    const f = { mesh: m, vel: v, life: player.flarePro ? 4.0 : 3.2, owner: 'player' };
-    flares.push(f); fresh.push(f);
-  }
+  const first = flares.length, count = player.flarePro ? 5 : 3;
+  friendlyFlares(player.group.position, fwdOf(player.group, t1).negate(), upOf(player.group, t2), count, player.flarePro ? 4 : 3.2);
   // actively seduce missiles already tracking the player so popping flares feels decisive
   const grab = clamp(0.85 + player.mslEvade * 0.3 + (player.flarePro ? 0.1 : 0), 0, 0.99);
   for (let i = 0; i < missiles.length; i++) {
     const m = missiles[i];
     if (!m.enemy || m.decoyed) continue;
     if (m.mesh.position.distanceToSquared(player.group.position) < 1440000 && Math.random() < grab) {
-      m.decoy = fresh[(Math.random() * fresh.length) | 0]; m.decoyed = true;
+      m.decoy = flares[first + Math.floor(Math.random() * count)]; m.decoyed = true;
     }
   }
   audio.flare();
@@ -323,7 +329,7 @@ function collectLoot(l) {
   if (give.missiles) player.missiles = Math.min(player.maxMissiles, player.missiles + give.missiles);
   if (give.flares)   player.flares   = Math.min(player.maxFlares,   player.flares   + give.flares);
   if (give.hp)       player.hp       = Math.min(player.maxHp,       player.hp       + give.hp);
-  audio.power(); empFlash = 0.4;
+  audio.pickup(l.kind === 'crate'); empFlash = 0.4;
   if (l.kind === 'crate') showBanner(t('banner.supplyCrate'));
 }
 
@@ -375,7 +381,7 @@ function spawnFlip(name, pos, size, life, tint, vel, grow) {
   return s;
 }
 function explode(pos, big) {
-  audio.explode(big);
+  audio.explode(big, pos);
   // white-hot core flash
   const f = particleSprite(glowTex(), true, false, 0xfff2cc, 1);
   f.position.copy(pos); f.scale.setScalar(big ? 110 : 55); scene.add(f);
@@ -493,6 +499,7 @@ function updateParticles(dt) {
 }
 
 /* ---------------- combat resolution ---------------- */
+function lowHull() { return player.hp / player.maxHp < 0.3; }
 function damagePlayer(amt, src) {
   if (player.invuln > 0) return;
   amt *= DIFFS[difficulty].dmg;
@@ -502,9 +509,11 @@ function damagePlayer(amt, src) {
   player.shieldT = 4.0;
   const hadShield = player.shield > 0;
   if (player.shield > 0) { const s = Math.min(player.shield, amt); player.shield -= s; amt -= s; }
+  const wasLow = lowHull();
   player.hp -= amt; player.damageFlash = 0.5; player.shake = Math.max(player.shake, 0.4); shakeCam(0.5);
   if (src) { (player.hurtDir || (player.hurtDir = new THREE.Vector3())).copy(src).sub(player.group.position).normalize(); player.hurtT = 1.0; }
-  audio.hurt();
+  audio.hurt(hadShield, player.shield);
+  if (!wasLow && lowHull() && player.hp > 0) audio.critical();
   haptic(60);
   if (player.reactive && hadShield && player.shield <= 0) reactivePulse();
   if (player.hp <= 0) {
@@ -726,13 +735,11 @@ function awacsAction(key) {
     if (tgt) { explode(tgt.group.position, true); killEnemy(tgt, true); }
     empFlash = Math.max(empFlash, 0.45);
   } else if (res.effect === 'resupply') {
-    player.bullets = player.maxBullets;
-    player.flares = player.maxFlares;
-    player.missiles = player.maxMissiles;
+    refillAmmo(player);
   } else if (res.effect === 'jam') {
     player.jammer = Math.max(player.jammer, AWACS_JAM_TIME);   // reuses the SPECTRA jam path in updateMissiles
   }
-  showBanner(t(res.banner)); audio.power();
+  showBanner(t(res.banner)); audio.command(res.effect);
   return true;
 }
 function cycleLock() {
@@ -749,7 +756,7 @@ function cycleLock() {
   cand.sort((a, b) => a.ang - b.ang);
   const idx = cand.findIndex(o => o.e === player.lockTarget);
   selectLock(cand.length ? cand[(idx + 1) % cand.length].e : null);
-  audio.ui();
+  audio.ui(cand.length ? 'select' : 'deny');
 }
 function selectLock(target) {
   player.lockTarget = target;
@@ -800,22 +807,27 @@ function hasSpecial(jet) { return !!(jet && jet.ability); }
 // slot 1 = the native jet special (KeyR), slot 2 = the equipped secondary (KeyB); each slot owns its cooldown
 function useSpecial(slot) {
   const st = (slot === 2) ? player.special2 : player.special;
-  if (!st || !st.id) { audio.ui(); return; }
-  if (st.cd > 0) { audio.ui(); return; }
-  st.cd = st.max; audio.power();
+  if (!st?.id || st.cd > 0) { audio.ui('deny'); return; }
+  st.cd = st.max;
+  audio.special(st.id);
   applySpecialEffect(st.id);
 }
 
-// n hard-homing player missiles fanned ±yaw, spread round-robin over the nearest live enemies (lock as fallback)
-function missileBarrage(n, yaw, yLo, yHi, dmgMul) {
-  const pp = player.group.position, tg = aliveByDistance(pp);
+// Round-robin over the nearest live targets. Only the pilot can fire a blind salvo.
+function missileBarrage(shooter, n, yaw, yLo, yHi, damage) {
+  const ai = shooter !== player;
+  const pos = shooter.group.position, targets = aliveByDistance(pos);
+  if (ai && !targets.length) return;
+  const rotation = ai ? shooter.logicQuat : shooter.group.quaternion;
   for (let k = 0; k < n; k++) {
-    const target = tg[k % Math.max(1, tg.length)] || player.lockedTarget;
-    const dir = fwdOf(player.group, new THREE.Vector3()).applyAxisAngle(UPV, rand(-yaw, yaw)); dir.y += rand(yLo, yHi); dir.normalize();
-    const m = spawnMissile(pp, dir, target, false, dmgMul * player.missileDmgMul);
+    const target = targets.length ? targets[k % targets.length] : player.lockedTarget;
+    const dir = fwdQ(rotation, barrageDir).applyAxisAngle(UPV, rand(-yaw, yaw));
+    dir.y += rand(yLo, yHi);
+    const m = spawnMissile(pos, dir.normalize(), target, false, damage);
     if (target) m.hardHome = true;
+    if (ai) m.ai = true;
   }
-  run.missiles += n;
+  if (!ai) run.missiles += n;
 }
 
 // Keyed purely on the ability id (not player.jet), so slot 2 can run another jet's ability.
@@ -843,13 +855,13 @@ function applySpecialEffect(id) {
     player.stealthField = 7; showBanner(t('banner.cloakAmbush'));
 
   } else if (id === 'EFT') {   // MISSILE SALVO; SWARM RACK / HYDRA multiply it like a normal launch
-    missileBarrage(6 * (1 + player.mslSwarm), 0.4, -0.1, 0.18, 1.4);
-    showBanner('MISSILE SALVO'); audio.missile();
+    missileBarrage(player, 6 * (1 + player.mslSwarm), 0.4, -0.1, 0.18, 1.4 * player.missileDmgMul);
+    showBanner('MISSILE SALVO');
 
   } else if (id === 'RAFALE') {   // SPECTRA JAMMER: incoming go blind, enemies can't launch
     player.jammer = 6; empFlash = 0.4;
     for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy) { m.decoyed = true; if (m.maxSpeed > 600) m.maxSpeed = 600; } }
-    showBanner('SPECTRA JAMMER'); audio.power();
+    showBanner('SPECTRA JAMMER');
 
   } else if (id === 'TEJAS') {   // HOLO-DECOYS draw fire and pull current missiles off you
     spawnDecoys(3);
@@ -857,12 +869,12 @@ function applySpecialEffect(id) {
     showBanner('HOLO-DECOYS'); empFlash = 0.25;
 
   } else if (id === 'FA18') {   // COMBAT TRANCE: the world drops to 40% speed, you don't
-    player.slow = 4; empFlash = 0.3; showBanner('COMBAT TRANCE'); audio.power();
+    player.slow = 4; empFlash = 0.3; showBanner('COMBAT TRANCE');
 
   } else if (id === 'J-36') {   // ORDNANCE STORM: saturation barrage + ablative over-shield
-    missileBarrage(10 * (1 + player.mslSwarm), 0.55, -0.12, 0.22, 1.55);
+    missileBarrage(player, 10 * (1 + player.mslSwarm), 0.55, -0.12, 0.22, 1.55 * player.missileDmgMul);
     player.shield = Math.max(player.shield, player.maxShield) + 90; player.shieldT = 6;
-    empFlash = 0.4; showBanner('ORDNANCE STORM'); audio.missile();
+    empFlash = 0.4; showBanner('ORDNANCE STORM');
 
   } else if (id === 'F-47') {   // CCA SWARM far ahead; SWARM RACK / HYDRA add ranks (3 / 6 / 9)
     const fwd = fwdOf(player.group, new THREE.Vector3()), right = rightOf(player.group, new THREE.Vector3());
@@ -887,17 +899,21 @@ function applySpecialEffect(id) {
     spawnShockwave(pp);
     explode(pp, false);
     empFlash = Math.max(empFlash, 0.5);
-    audio.power();
     showBanner(tf('banner.ccaSwarm', { n: launched }));
 
   } else if (id === 'J-50') {   // VECTOR SURGE: agility + thrust, missiles lose lock, plasma wake (updatePlayer)
     player.vectorSurge = 6; player.invuln = 0.4; empFlash = 0.3;
     for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy) { m.decoyed = true; if (m.maxSpeed > 640) m.maxSpeed = 640; } }
-    showBanner('VECTOR SURGE'); audio.power();
+    showBanner('VECTOR SURGE');
   }
 }
 
 /* ---------------- player update ---------------- */
+function coolSpecial(special, slot, dt) {
+  if (special.cd <= 0) return;
+  special.cd -= dt;
+  if (special.cd <= 0) audio.specialReady(slot);
+}
 const PLAYER_TIMERS = ['overdrive', 'empBurst', 'stealthField', 'invuln', 'jammer', 'slow', 'vectorSurge', 'damageFlash', 'lockFlash', 'firingT', 'shake'];
 function updatePlayer(dt) {
   const st = player.stats, pos = player.group.position;
@@ -906,8 +922,8 @@ function updatePlayer(dt) {
   if (barrelRollCooldown > 0) barrelRollCooldown -= dt;
   if (barrelRollAnim > 0) barrelRollAnim -= dt;
   if (player.frenzy > 0) player.frenzy = Math.max(0, player.frenzy - dt);
-  if (player.special.cd > 0) player.special.cd -= dt;
-  if (player.special2.cd > 0) player.special2.cd -= dt;
+  coolSpecial(player.special, 1, dt);
+  coolSpecial(player.special2, 2, dt);
   if (player.muzzleT > 0) { player.muzzleT -= dt; if (player.muzzleT <= 0 && player.group.userData.muzzle) player.group.userData.muzzle.visible = false; }
   if (player.comboTimer > 0) { player.comboTimer -= dt; if (player.comboTimer <= 0) player.combo = 0; }
   if (player.shieldT > 0) player.shieldT -= dt;
@@ -931,6 +947,7 @@ function updatePlayer(dt) {
     barrelRollCooldown = BARREL_ROLL_COOLDOWN;
     (player._brQuat0 || (player._brQuat0 = new THREE.Quaternion())).copy(player.group.quaternion);   // the roll is anchored here
     player.invuln = Math.max(player.invuln, BARREL_ROLL_INVULN);
+    audio.roll();
     haptic(80);
     showBanner(t('banner.evade'), 1.2);
   }
@@ -1029,6 +1046,9 @@ function updatePlayer(dt) {
   if (thr) tT += dt * (0.35 + st.accel * 0.22);
   if (brake) tT -= dt * (0.5 + st.accel * 0.3);
   player.throttle = clamp(tT, 0, 1);
+  const boosting = player.throttle > 0.85 || player.overdrive > 0;
+  if (boosting && !player.afterburning) audio.boost();
+  player.afterburning = boosting;
   let maxS = st.maxSpeed * player.speedMul * (player.overdrive > 0 ? 1.75 : player.vectorSurge > 0 ? 1.4 : 1);
   if (player.highG) maxS *= 0.42;
   const tgtSpeed = lerp(st.minSpeed, maxS, player.throttle);
@@ -1092,7 +1112,8 @@ function updatePlayer(dt) {
   const wantFire = down('Space') || touchBtns.gun || mouseFiring;
   const heatRes = heatStep({ heat: player.gunHeat ?? 0, locked: player.gunLocked ?? false }, wantFire && !player.noCannon, dt);
   player.gunHeat = heatRes.heat; player.gunLocked = heatRes.locked;
-  if (heatRes.justLocked) { showBanner(t('banner.gunsOverheat')); haptic([40, 60, 40]); }
+  if (heatRes.justLocked) { audio.overheat(); showBanner(t('banner.gunsOverheat')); haptic([40, 60, 40]); }
+  if (heatRes.justArmed) audio.rearm();
   if (wantFire && !heatRes.locked) fireGun();
   updateLockOn(dt);
 
@@ -1111,10 +1132,10 @@ function updatePlayer(dt) {
   }
 
   animEngines(player.group, player.throttle);
-  player._gpwsT -= dt; if (player.gpws && player._gpwsT <= 0) { audio.warn(); player._gpwsT = 0.5; }
+  player._gpwsT -= dt; if (player.gpws && player._gpwsT <= 0) { audio.ground(); player._gpwsT = 0.5; }
   player.incoming = false;   // once per frame; the HUD MISSILE warning reads it too
   for (let i = 0; i < missiles.length; i++) if (missiles[i].enemy) { player.incoming = true; break; }
-  player._missT -= dt; if (player.incoming && player._missT <= 0) { audio.blip(900, 0.1, 'square', 0.13); player._missT = 0.55; }
+  player._missT -= dt; if (player.incoming && player._missT <= 0) { audio.incoming(); player._missT = 0.55; }
 }
 
 /* ---------------- point-defense laser bolts ---------------- */

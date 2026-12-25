@@ -7,7 +7,7 @@ page.on('pageerror', e => { errors.push(e.message); console.error(e.message); })
 try {
   await bootToHangar(page, { port, returnToHangar: true });
   await page.evaluate(() => {
-    window.stepFlight = animate;
+    window.advanceRangeFrame = animate;
     window.animate = () => {};
     window.beforeRange = JSON.stringify([meta, bestScore]);
     g('launch').click();
@@ -21,7 +21,7 @@ try {
       const raf = window.requestAnimationFrame;
       window.requestAnimationFrame = () => 0;
       renderFrame = () => {};
-      try { for (let i = 0; i < n; i++) stepFlight(); }
+      try { for (let i = 0; i < n; i++) advanceRangeFrame(); }
       finally { window.requestAnimationFrame = raf; renderFrame = draw; }
     };
     clock.getDelta = () => { clock.elapsedTime += 1 / 60; return 1 / 60; };

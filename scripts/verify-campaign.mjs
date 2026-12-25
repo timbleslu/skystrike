@@ -21,13 +21,7 @@ await page.evaluate(() => {
   devUnlockLevels = true; window.__sw0 = startWingman;
   tutorial.active = false; tutorial.done = true;
   window.animate = function () {};
-  window.__step = function (dt) {
-    readFlightInput(); updateWeather(dt); if (!(campaignEnd && campaignEnd.frozen)) updatePlayer(dt);
-    for (let i = 0; i < enemies.length; i++) { const e = enemies[i]; if (!e.alive) continue; tickEnemyStatus(e, dt); if (e.alive) updateEnemy(e, dt); }
-    updateWingmen(dt); updateBullets(dt, 1); updateMissiles(dt, 1); updateFlares(dt); updateDecoys(dt); updateLoot(dt); updateParticles(dt);
-    for (let i = enemies.length - 1; i >= 0; i--) if (!enemies[i].alive) enemies.splice(i, 1);
-    updateMission(dt); tickCampaignEnd(dt); handleWaves(dt);
-  };
+
 });
 
 const levels = await page.evaluate(() => OPERATIONS.flatMap(op => op.levels.map((l, i) => ({ op: op.id, idx: i, id: l.id, type: l.type }))));
@@ -61,7 +55,7 @@ for (const { L, mode, want } of runs) {
         const e = enemies.filter(e => e.alive && !e.stealthThreat && !(mode === 'passive' && e.raid)).sort((a, b) => (b.raid ? 1 : 0) - (a.raid ? 1 : 0))[0];
         if (e) { if (e.type === 'boss' || e.finalCap) damageEnemy(e, e.maxHp * 0.12, undefined, true); else killEnemy(e, true); }
       }
-      __step(DT); simT += DT;
+      stepFlight(DT); simT += DT;
       if (state !== 'playing' && !outcome) outcome = 'STATE:' + state;
     }
     window.campaignLevelComplete = origComplete; window.campaignLevelFailed = origFail;

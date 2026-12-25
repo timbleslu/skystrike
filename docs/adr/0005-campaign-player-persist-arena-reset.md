@@ -10,8 +10,8 @@ That persistence leaked into the *flight feel*. Because `createPlayer` only ran 
 ## Decision
 Keep the persistent player (it owns the economy), but make every flight a **clean sortie** with a full reset applied BEFORE the first rendered frame, hidden by a loading curtain:
 
-- **`freshSortie(player)`** (ui-flow.js) — runway respawn (position/orientation/velocity/throttle mirror `createPlayer`), all ability timers → ready (`special.cd`/`special2.cd`/AWACS/barrel-roll), buff/debuff timers cleared, consumables refilled, `stealthBlown` cleared.
-- **`resetArenaForLevel(lvl)`** (ui-flow.js) — `clearCampaignArena` + apply THIS level's `spawn.weather`/`spawn.tod` now (idempotent with `nextWave`'s later re-apply) + rebuild ground scatter + `freshSortie`.
+- **`freshSortie(player)`** (ui-campaign.js) — runway respawn (position/orientation/velocity/throttle mirror `createPlayer`), all ability timers → ready (`special.cd`/`special2.cd`/AWACS/barrel-roll), buff/debuff timers cleared, consumables refilled, `stealthBlown` cleared.
+- **`resetArenaForLevel(lvl)`** (ui-campaign.js) — `clearCampaignArena` + apply THIS level's `spawn.weather`/`spawn.tod` now (idempotent with `nextWave`'s later re-apply) + rebuild ground scatter + `freshSortie`.
 - **Loading curtain** (`#loadingScreen`, `showLoading`/`hideLoading` in ui-hud.js) — an opaque overlay raised in `launchLevel` before the swap and faded out once the new arena is built + live, so no stale-mission frame is ever painted.
 
 The player object itself, its tech tree, and `player.tp`/score are NOT rebuilt — only the sortie state.

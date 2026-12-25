@@ -51,7 +51,7 @@ const live = await page.evaluate(() => {
     aceSeason:   () => player._weeklyAces >= 2,
   };
   ok('real launch reached flight (state = playing)', state === 'playing');
-  ok('weeklyMode flag is set', weeklyMode === true);
+  ok('active run is weekly', run.mode === 'weekly');
   ok('player carries the 2 active modifier ids', Array.isArray(player._weeklyMods) && player._weeklyMods.length === 2);
   for (const id of wk.mods) ok('modifier "' + id + '" took effect in live globals', EFFECT[id] ? EFFECT[id]() : false);
   return { out, mods: wk.mods, weatherType: (typeof weather !== 'undefined' ? weather.type : '?'), maxFlares: player.maxFlares, maxMissiles: player.maxMissiles, turnMul: player.turnMul, aces: player._weeklyAces };

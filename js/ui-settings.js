@@ -29,65 +29,10 @@ function applyUnitLabels() {
   setTxt('lblSpd', t(unitSystem === 'metric' ? 'hud.kph' : 'hud.mph'));
   setTxt('lblAlt', t(unitSystem === 'metric' ? 'hud.metres' : 'hud.ft'));
 }
-// static DOM labels: [element id, i18n key]
-const LANG_TEXT = [
-  ['langTagline', 'lang.tagline'], ['langBegin', 'lang.begin'], ['obTitle', 'onboard.title'],
-  ['obSub', 'onboard.sub'], ['obFlightH', 'onboard.flight'], ['obFlightK', 'onboard.flightKeys'],
-  ['obCombatH', 'onboard.combat'], ['obCombatK', 'onboard.combatKeys'], ['obViewH', 'onboard.view'],
-  ['obViewK', 'onboard.viewKeys'], ['obTouch', 'onboard.touch'], ['obMore', 'onboard.more'], ['tutSkip', 'tut.skip'],
-  ['obContinue', 'onboard.continue'], ['hangarSub', 'hangar.sub'], ['hangarBestLbl', 'hangar.best'],
-  ['lblDiff', 'hangar.difficulty'], ['lblEnv', 'hangar.environment'], ['rbTitle', 'hangar.rivalBoard'],
-  ['rangeName', 'range.name'], ['rangeDesc', 'range.desc'],
-  ['modeTitle', 'mode.title'], ['modeEndlessName', 'mode.endless'], ['modeEndlessDesc', 'mode.endlessDesc'],
-  ['modeOperationName', 'mode.operation'], ['modeOperationDesc', 'mode.operationDesc'],
-  ['endlessTitle', 'mode.endless'], ['manualBtn', 'hangar.manualBtn'], ['hangarSpLbl', 'meta.sp'],
-  ['metaBtn', 'meta.btn'], ['lblCallsign', 'pilot.callsign'], ['lblEmblem', 'pilot.emblem'],
-  ['dbtn0', 'diff.ROOKIE'], ['dbtn1', 'diff.VETERAN'], ['dbtn2', 'diff.ACE'], ['tbtn0', 'tod.DAY'],
-  ['tbtn1', 'tod.DUSK'], ['tbtn2', 'tod.NIGHT'], ['hangarCtl1', 'hangar.controls1'],
-  ['hangarCtl2', 'hangar.controls2'], ['hangarCtl3', 'hangar.controls3'], ['goLblScore', 'go.score'],
-  ['goLblWave', 'go.wave'], ['goLblBest', 'go.best'], ['goLblKills', 'go.kills'], ['goLblAcc', 'go.accuracy'],
-  ['goLblMsl', 'go.missiles'], ['goLblTime', 'go.time'], ['goLblSp', 'meta.spEarned'],
-  ['goLblSpTotal', 'meta.banked'], ['goLblGrade', 'grade.title'], ['goLblStars', 'stars.title'],
-  ['redeploy', 'go.redeploy'], ['goHangar', 'go.hangar'], ['metaTitle', 'meta.title'], ['metaSub', 'meta.sub'],
-  ['metaSpLbl', 'meta.sp'], ['metaTab_perks', 'meta.tabPerks'], ['metaTab_ach', 'meta.tabAch'],
-  ['metaClose', 'meta.back'], ['metaHint', 'meta.hint'], ['rplab', 'tech.researchPoints'],
-  ['techHeadTitle', 'tech.title'], ['techHeadSub', 'tech.sub'], ['techDeploy', 'tech.deploy'],
-  ['wpTitle', 'wing.title'], ['wpSub', 'wing.sub'], ['wpCancel', 'wing.cancel'], ['lblHp', 'hud.hp'],
-  ['lblShd', 'hud.shd'], ['lblThr', 'hud.thr'], ['lblScore', 'hud.score'], ['lblRd', 'hud.rd'],
-  ['lblCombo', 'hud.combo'], ['lblGun', 'hud.gun'], ['lblFlares', 'hud.flares'], ['lblMsl', 'hud.msl'],
-  ['manTitle', 'manual.title'], ['manSub', 'manual.sub'], ['manualClose', 'manual.resume'],
-  ['manualAbort', 'manual.abort'], ['manH_Flight', 'manual.hFlight'], ['manH_Combat', 'manual.hCombat'],
-  ['manH_Lock', 'manual.hLock'], ['manH_Stats', 'manual.hStats'], ['manH_Hud', 'manual.hHud'],
-  ['manH_Wingman', 'manual.hWingman'], ['manH_Enemies', 'manual.hEnemies'], ['manH_Tech', 'manual.hTech'],
-  ['manH_Settings', 'manual.hSettings'], ['manH_Sorties', 'manual.hSorties'], ['manH_Special', 'manual.hSpecial'],
-  ['manH_Missions', 'manual.hMissions'], ['manTab_guide', 'manual.tabGuide'],
-  ['manTab_systems', 'manual.tabSystems'], ['manTab_tactics', 'manual.tabTactics'],
-  ['manTab_settings', 'manual.tabSettings'], ['lblLang', 'set.language'], ['lblSens', 'set.sensitivity'],
-  ['lblVol', 'set.volume'], ['lblInvert', 'set.invert'], ['lblMouseFlight', 'set.mouseFlight'],
-  ['lblAutoLock', 'set.autoLock'], ['lblWingman', 'set.wingman'], ['lblRival', 'set.rival'],
-  ['lblGroundWar', 'set.groundWar'], ['lblGunLead', 'set.gunLead'], ['lblAimAssist', 'set.aimAssist'],
-  ['lblAimStrength', 'set.aimStrength'], ['lblMute', 'set.mute'], ['setLangEN', 'set.langEN'],
-  ['setLangZH', 'set.langZH'], ['setLangKO', 'set.langKO'], ['lblControlScheme', 'set.controlScheme'],
-  ['lblMobileControl', 'set.mobileControl'], ['lblAggression', 'set.aggression'], ['lblMotion', 'set.motionSensor'],
-  ['lblHaptics', 'set.haptics'], ['lblBtnOpacity', 'set.btnOpacity'], ['lblBtnLayout', 'set.btnLayout'],
-  ['lblGfx', 'set.gfx'], ['lblDevUnlock', 'set.devUnlock'], ['awacsLblStrike', 'awacs.chipStrike'],
-  ['awacsLblResupply', 'awacs.chipResupply'], ['awacsLblJam', 'awacs.chipJam'], ['manH_Awacs', 'manual.awacs'],
-  ['callsignHint', 'pilot.hint'], ['lblHudScale', 'set.hudScale'], ['lblUiScale', 'set.uiScale'],
-  ['lblSkin', 'set.skin'], ['lblPalette', 'set.palette'], ['ssetTab_display', 'set.tab.display'],
-  ['ssetTab_controls', 'set.tab.controls'], ['ssetTab_audio', 'set.tab.audio'], ['ssetTab_game', 'set.tab.game'],
-  ['ssecAppearance', 'set.sec.appearance'], ['ssecReadout', 'set.sec.readout'], ['ssecSteering', 'set.sec.steering'],
-  ['ssecTouch', 'set.sec.touch'], ['ssecMotion', 'set.sec.motion'], ['ssecMix', 'set.sec.mix'],
-  ['ssecAim', 'set.sec.aim'], ['ssecModes', 'set.sec.modes'], ['ssecDev', 'set.sec.dev'],
-  ['setEnableMotion', 'set.enableMotion'], ['setRecenter', 'set.recenter'], ['lblUnits', 'set.units'],
-  ['w_pull', 'hud.pullUp'], ['w_missile', 'hud.missileAlert'], ['w_drone', 'hud.droneSwarm'],
-  ['w_highg', 'hud.highG'], ['w_stealth', 'hud.stealthActive'], ['wingStatus', 'hud.escort'], ['hint', 'hud.hint'],
-  ['btnPause', 'hud.pause'], ['tb-gun', 'touch.gun'], ['tb-msl', 'touch.msl'], ['tb-flr', 'touch.flr'],
-  ['tb-spc', 'touch.spc'], ['tb-thr-lbl', 'touch.thr'], ['tb-cam', 'touch.cam'], ['tb-lck', 'touch.lck'],
-  ['tb-aws', 'touch.aws'], ['tb-ars', 'touch.ars'], ['tb-ajm', 'touch.ajm'], ['tb-weng', 'touch.weng'],
-  ['tb-wcov', 'touch.wcov'], ['tb-wrgp', 'touch.wrgp']
-];
 function applyLang() {
-  for (const [id, key] of LANG_TEXT) setTxt(id, t(key));
+  for (const label of document.querySelectorAll('[data-i18n]')) label.textContent = t(label.dataset.i18n);
+  // Only the bundled manual entries contain trusted markup.
+  for (const body of document.querySelectorAll('#manual [data-manual]')) body.innerHTML = t(body.dataset.manual);
   if (tutorial.active && !tutorial.done) renderTutorial();
   setTxt('modeBack', '◀ ' + t('common.back'));
   setTxt('endlessBack', '◀ ' + t('common.back'));
@@ -104,24 +49,11 @@ function applyLang() {
   if (el.abIndicator) el.abIndicator.textContent = t('hud.ab');
   { const lw = g('lblWave'); if (lw) putText(lw, t('hud.wave')); }
   applyUnitLabels();
-  const _maw = g('manP_Awacs'); if (_maw) _maw.innerHTML = t('manBody.awacs');
   refreshSkinGallery(activeSkin);
   const sizeKeys = ['set.hudXs', 'set.hudSmall', 'set.hudNormal', 'set.hudLarge', 'set.hudXl'];
   ['setHudScale', 'setUiScale'].forEach(id => { const sel = g(id); if (sel && sel.options.length >= 5) sizeKeys.forEach((k, i) => { sel.options[i].textContent = t(k); }); });
-  const segTxt = (sel, key) => { const b = document.querySelector(sel); if (b) b.textContent = t(key); };
-  segTxt('#controlSchemeTog [data-cs="auto"]', 'set.csAuto'); segTxt('#controlSchemeTog [data-cs="pointer"]', 'set.csPointer'); segTxt('#controlSchemeTog [data-cs="rate"]', 'set.csClassic');
-  segTxt('#mobileControlTog [data-mc="touch"]', 'set.mcTouch'); segTxt('#mobileControlTog [data-mc="motion"]', 'set.mcMotion');
-  segTxt('#aggressionTog [data-ag="casual"]', 'set.agCasual'); segTxt('#aggressionTog [data-ag="balanced"]', 'set.agBalanced'); segTxt('#aggressionTog [data-ag="direct"]', 'set.agDirect');
-  segTxt('#btnLayoutTog [data-bl="right"]', 'set.blRight'); segTxt('#btnLayoutTog [data-bl="left"]', 'set.blLeft'); segTxt('#btnLayoutTog [data-bl="compact"]', 'set.blCompact');
-  segTxt('#gfxQualityTog [data-gq="auto"]', 'set.gfxAuto'); segTxt('#gfxQualityTog [data-gq="low"]', 'set.gfxLow'); segTxt('#gfxQualityTog [data-gq="medium"]', 'set.gfxMedium'); segTxt('#gfxQualityTog [data-gq="high"]', 'set.gfxHigh');
-  segTxt('#unitsTog [data-un="imperial"]', 'set.unitsImperial'); segTxt('#unitsTog [data-un="metric"]', 'set.unitsMetric');
   document.querySelectorAll('.langbtn').forEach(b => b.classList.toggle('on', b.dataset.lang === LANG));
   { const wl = g('w_lock'); if (wl) putText(wl, t('hud.targetLocked')); }   // updateDom's guarded-write cache owns this node
-  const setHTML = (id, key) => { const e = g(id); if (e) e.innerHTML = t(key); };
-  setHTML('manUL_Flight', 'manBody.flight'); setHTML('manUL_Combat', 'manBody.combat'); setHTML('manP_Lock', 'manBody.lock');
-  setHTML('manUL_Stats', 'manBody.stats'); setHTML('manUL_Hud', 'manBody.hud'); setHTML('manUL_Wingman', 'manBody.wingman');
-  setHTML('manUL_Enemies', 'manBody.enemies'); setHTML('manP_Tech', 'manBody.tech');
-  setHTML('manUL_Sorties', 'manBody.sorties'); setHTML('manUL_Special', 'manBody.special'); setHTML('manUL_Missions', 'manBody.missions');
   if (player && choosingUpgrade) { techTab === 'armory' ? renderArmory() : renderTechTree(false); }
   renderJetCard(selectedJet);
   renderKillBoard();
@@ -129,6 +61,78 @@ function applyLang() {
   if (isShown('meta')) renderMetaScreen();
 }
 
+function updateAimStrengthVis() { const r = g('rowAimStrength'); if (r) r.style.display = aimAssist ? '' : 'none'; }
+function syncDevPanel() {
+  const lock = g('devLock'), panel = g('devPanel');
+  if (lock) lock.hidden = !!devUnlocked;
+  if (panel) panel.hidden = !devUnlocked;
+}
+function bindDeveloperPanel() {
+  syncDevPanel();
+  const dpb = g('devUnlockBtn'), dpf = g('devPass'), dpd = g('devDeny');
+  const tryDevUnlock = () => {
+    if (!dpf) return;
+    if (dpf.value === 'timbles') { devUnlocked = true; saveSettings(); if (dpd) dpd.hidden = true; dpf.value = ''; syncDevPanel(); audio.ui('on'); }
+    else { if (dpd) dpd.hidden = false; audio.ui('deny'); const dl = g('devLock'); if (dl) replayClass(dl, 'deny-shake'); }
+  };
+  if (dpb) dpb.addEventListener('click', tryDevUnlock);
+  if (dpf) dpf.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tryDevUnlock(); } });
+}
+function bindToggle(id, key, value, after) {
+  const input = g(id);
+  input.checked = value;
+  input.addEventListener('change', () => {
+    applySetting(key, input.checked);
+    after?.();
+    const enabled = key === 'muted' ? !input.checked : input.checked;
+    audio.ui(enabled ? 'on' : 'off');
+  });
+}
+function bindRange(id, key, value, scale = 100, after) {
+  const input = g(id);
+  input.value = Math.round(value * scale);
+  input.addEventListener('change', () => audio.ui('adjust'));
+  input.addEventListener('input', () => {
+    applySetting(key, input.valueAsNumber / scale);
+    after?.();
+  });
+}
+function bindSettings() {
+  const updateVolume = () => audio.setMaster(muted ? 0 : volume);
+  bindRange('setVol', 'volume', volume, 100, updateVolume);
+  bindToggle('setMute', 'muted', muted, updateVolume);
+  bindToggle('setInvert', 'invertY', invertY);
+  bindToggle('setAutoLock', 'autoLock', autoLock);
+  bindToggle('setWingman', 'startWingman', startWingman);
+  bindToggle('setDevUnlock', 'devUnlockAll', devUnlockAll, () => renderJetCard(selectedJet));
+  bindToggle('setDevUnlockLevels', 'devUnlockLevels', devUnlockLevels);
+  bindDeveloperPanel();
+  bindToggle('setRival', 'rivalEnabled', rivalEnabled);
+  bindToggle('setGroundWar', 'groundWar', groundWar);
+  bindToggle('setGunLead', 'gunLead', gunLead);
+  bindToggle('setAimAssist', 'aimAssist', aimAssist, updateAimStrengthVis);
+  bindRange('setAimStrength', 'aimStrength', aimStrength, 1);
+  updateAimStrengthVis();
+  bindToggle('setMouseFlight', 'mouseFlight', mouseFlight);
+  bindToggle('setHaptics', 'haptics', haptics, () => { if (haptics) haptic(20); });
+  bindRange('setSens', 'controlSensitivity', controlSensitivity);
+  bindRange('setBtnOpacity', 'buttonOpacity', buttonOpacity);
+  bindSegmentedSettings();
+  bindScale('setHudScale', hudScale, 0.6, v => { hudScale = v; }, applyHudScale);
+  bindScale('setUiScale', uiScale, 0.5, v => { uiScale = v; }, applyUiScale);
+  const storedSkin = store.get('skystrike_skin') || 'standard';
+  const storedPalette = store.get('skystrike_palette') || 'amber';
+  applySkin(storedSkin);
+  applyPalette(storedPalette);
+  buildSkinGallery(storedSkin);
+  const spal = g('setPalette');
+  if (spal) { spal.value = storedPalette; spal.addEventListener('change', () => { applyPalette(spal.value); audio.ui('paint'); }); }
+  const sem = g('setEnableMotion'); if (sem) sem.addEventListener('click', () => { mobileControl = 'motion'; enableMotionFlow(); audio.ui('on'); });
+  const srec = g('setRecenter'); if (srec) srec.addEventListener('click', () => { recenterMotion(); audio.ui('adjust'); });
+  installMotionStatus();
+  syncControlSettingsUI();
+  document.querySelectorAll('.langbtn').forEach(b => b.addEventListener('click', () => { if (LANG === b.dataset.lang) return; LANG = b.dataset.lang; saveSettings(); applyLang(); audio.ui('select'); }));
+}
 function bindScale(id, value, min, set, apply) {
   const select = g(id);
   if (select) {
@@ -138,7 +142,7 @@ function bindScale(id, value, min, set, apply) {
     select.value = String(value);
     select.addEventListener('change', () => {
       set(clamp(parseFloat(select.value) || 1, min, 1.6));
-      apply(); audio.ui(); saveSettings();
+      apply(); audio.ui('adjust'); saveSettings();
     });
   }
   apply();
@@ -159,7 +163,7 @@ function bindSegmentedSettings() {
       if (value === read()) return;
       applySetting(key, value);
       if (key === 'mobileControl' && value === 'motion') enableMotionFlow();
-      syncControlSettingsUI(); audio.ui();
+      syncControlSettingsUI(); audio.ui('select');
     }));
   }
 }
@@ -170,8 +174,7 @@ function syncControlSettingsUI() {
   }
   const sh = g('setHaptics'); if (sh) sh.checked = haptics;
   const sbo = g('setBtnOpacity'); if (sbo) sbo.value = Math.round(buttonOpacity * 100);
-  const smf = g('setMouseFlight');
-  if (smf) { smf.checked = mouseFlight; if (!smf._bound) { smf._bound = true; smf.addEventListener('change', () => { mouseFlight = smf.checked; audio.ui(); saveSettings(); }); } }
+  g('setMouseFlight').checked = mouseFlight;
 }
 function enableMotionFlow() {
   const note = g('motionNote'), txt = g('motionNoteTxt');
@@ -236,55 +239,55 @@ function saveSettings() {
     mobileControl, motionAggression, haptics, buttonOpacity, buttonLayout, gfxQuality, unitSystem
   }));
 }
-// THE per-arena entity teardown (enemies, projectiles, particles, decoys, wingmen + spawn/HUD queues),
-// shared by clearArena (→ hangar), clearCampaignArena (between levels) and startGame. Keeps the player.
-function clearArenaEntities() {
-  for (let i = 0; i < enemies.length; i++) { if (player) clearLocks(enemies[i]); despawnEnemy(enemies[i]); }
-  const lists = [bullets, missiles, flares, loots];
-  for (let l = 0; l < lists.length; l++) for (let i = 0; i < lists[l].length; i++) scene.remove(lists[l][i].mesh);
-  for (let i = 0; i < particles.length; i++) releaseParticle(particles[i].mesh);   // pooled sprites stay warm for the next arena
-  for (let i = 0; i < decoys.length; i++) despawnObject(decoys[i].mesh);
-  clearWingmen(); clearRibbons();
-  enemies.length = bullets.length = missiles.length = flares.length = loots.length = particles.length = decoys.length = 0;
-  pendingSpawns.length = 0; BPOOL.length = 0; hitMarkers.length = 0; dmgNumbers.length = 0;
-  clearAllies();
-  campaignEnd = null;
-  hideOutroStamp();
-  hideMissionIntro();
+
+const SKIN_IDS = ['standard', 'futuristic', 'analog', 'manual', 'flat', 'blueprint'];
+function buildSkinGallery(current) {
+  const gal = g('skinGallery');
+  if (!gal) return;
+  if (!gal._built) {
+    gal._built = true;
+    SKIN_IDS.forEach(id => {
+      const card = document.createElement('button');
+      card.type = 'button'; card.className = 'skin-card'; card.dataset.skin = id; card.dataset.id = id;
+      card.setAttribute('role', 'radio');
+      card.innerHTML =
+        '<span class="sc-name"></span>' +
+        '<span class="sc-prev" aria-hidden="true">' +
+          '<span class="pv pv-spd"><i class="pv-dial"></i><i class="pv-needle"></i><b class="pv-val">340</b></span>' +
+          '<span class="pv pv-alt"><i class="pv-dial"></i><i class="pv-needle"></i><b class="pv-val">12.4k</b></span>' +
+          '<span class="pv pv-thr"><i class="pv-bar"></i><i class="pv-dial"></i><i class="pv-needle"></i></span>' +
+        '</span>' +
+        '<span class="sc-desc"></span>';
+      card.addEventListener('click', () => selectSkinCard(id));
+      gal.appendChild(card);
+    });
+    gal.addEventListener('keydown', (e) => {
+      const cur = SKIN_IDS.indexOf(activeSkin);
+      let ni = -1;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') ni = (cur + 1) % SKIN_IDS.length;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') ni = (cur - 1 + SKIN_IDS.length) % SKIN_IDS.length;
+      if (ni < 0) return;
+      e.preventDefault();
+      selectSkinCard(SKIN_IDS[ni]);
+      const c = gal.children[ni]; if (c) c.focus();
+    });
+  }
+  refreshSkinGallery(current || activeSkin);
 }
-function clearArena() {
-  clearArenaEntities();
-  clearGroundObjects();
-  if (player) despawnObject(player.group);
-  player = null;
-  if (h2d) h2d.clearRect(0, 0, W, H);
-  if (radarCtx) radarCtx.clearRect(0, 0, radarCanvas.width, radarCanvas.height);
-  ['wPull', 'wMissile', 'wHighG', 'wStealth', 'wLock'].forEach(k => { if (el[k]) el[k].classList.remove('show'); });
-  if (el.vignette) putStyle(el.vignette, 'opacity', '0');   // via putStyle so updateDom's write cache stays true
-  if (el.dmg) putStyle(el.dmg, 'opacity', '0');
-  if (el.flash) putStyle(el.flash, 'opacity', '0');
-  if (el.bossbar) el.bossbar.classList.remove('show');
-  if (el.banner) el.banner.classList.remove('show');
-  closeUpgrade();
+function selectSkinCard(id) {
+  applySkin(id);
+  refreshSkinGallery(id);
+  audio.ui('paint');
 }
-function returnToHangar() {
-  if (rangeRun) leaveRange();
-  audio.stopEngine();
-  clearArena();
-  campaignMode = false; sortie = null; campaignPlayerOpId = null; campaignOpId = null; campaignLevelIdx = -1; opSector = null;
-  hideAllScreens();
-  makePlatform();
-  buildGroundObjects();
-  camMode = 0;
-  camera.position.set(0, 6, 42); camera.lookAt(0, 2, 0);
-  state = 'hangar'; paused = false;
-  clock.getDelta();
-  showScreen('hangar');
-  hangarPreview.clear(); _previewJetIdx = -1;
-  selectJet(selectedJet);
-  updateBest();
-  renderKillBoard();
-  refreshDailyEntry();
-  refreshWeeklyEntry();
-  refreshBossRushEntry();
+function refreshSkinGallery(current) {
+  const gal = g('skinGallery');
+  if (!gal) return;
+  Array.prototype.forEach.call(gal.children, (card) => {
+    const id = card.dataset.id, on = id === current;
+    card.classList.toggle('sel', on);
+    card.setAttribute('aria-checked', on ? 'true' : 'false');
+    card.tabIndex = on ? 0 : -1;
+    const nm = card.querySelector('.sc-name'); if (nm) nm.textContent = t('skin.' + id);
+    const ds = card.querySelector('.sc-desc'); if (ds) ds.textContent = t('skin.' + id + '.d');
+  });
 }
