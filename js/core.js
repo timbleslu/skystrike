@@ -337,6 +337,8 @@ function waveCount(wave, diffDelta, cap) {
   return clamp(3 + wave + diffDelta, 2, (cap === undefined ? WAVE_COUNT_CAP : cap));
 }
 // Rare (≈18%) denser non-boss "spike" wave from wave 5 on.
+function groundSpawnsAllowed(wave, on) { return !!on && wave >= 2; }
+function isStrikeWave(wave, on) { return !!on && wave >= 5 && wave % 5 === 0 && wave % 4 !== 0; }
 function isWildcardWave(wave, isBoss, roll) {
   return !isBoss && wave >= 5 && roll < 0.18;
 }
@@ -398,9 +400,6 @@ function composeWave(ctx) {
     banner: boss ? 'boss' : (wildcard ? 'wildcard' : 'wave'), strikeSite: false,
     bossWaveNext, bossWaveActive: boss,
   };
-}
-function spawnDrainCount(queueLength, perFrame) {
-  return Math.max(0, Math.min(perFrame, queueLength));
 }
 
 /* ---------------- barrel roll ---------------- */
@@ -1284,26 +1283,6 @@ function vetRank(kills) {
   return r;
 }
 
-/* ---------------- run-mode policy ---------------- */
-// opensTechShop: a wave clear always opens the hub (campaign); endless/daily/weekly use the
-// shouldOpenTechScreen cadence; bossRush has no shop.
-const MODE_POLICY = {
-  endless:  { bounded: false, opensTechShop: false },
-  campaign: { bounded: true,  opensTechShop: true  },
-  daily:    { bounded: false, opensTechShop: false },
-  weekly:   { bounded: false, opensTechShop: false },
-  bossRush: { bounded: false, opensTechShop: false },
-};
-// The mode flags are mutually exclusive at runtime; precedence mirrors that.
-function modeKeyFor(f) {
-  f = f || {};
-  if (f.bossRush) return 'bossRush';
-  if (f.campaignMode || f.opMode) return 'campaign';
-  if (f.weeklyActive) return 'weekly';
-  if (f.dailyMode) return 'daily';
-  return 'endless';
-}
-
 /* ---------------- weekly challenge ---------------- */
 // ISO-8601 weeks from a 'YYYY-MM-DD' string with integer math only (no Date), so one ISO week yields
 // the same seed on any weekday in any timezone.
@@ -1557,7 +1536,8 @@ if (typeof module !== 'undefined' && module.exports) {
     AWACS_COOLDOWNS, AWACS_USES_MAX, AWACS_JAM_TIME, AWACS_EFFECTS, awacsCall, awacsResolve,
     shouldOpenTechScreen,
     BOSS_WINDOW_MIN, BOSS_WINDOW_MAX, WAVE_COUNT_CAP, nextBossOffset, isBossWave, waveCount, isWildcardWave,
-    composeWave, spawnDrainCount,
+    groundSpawnsAllowed, isStrikeWave,
+    composeWave,
     rollDetect, rollCooldownGate,
     STEER, steerCommand,
     AIM_ASSIST, AIM_ASSIST_LEVELS, AIM_MAGNET_K, aimAssistCfg, aimAssistStep,
@@ -1588,7 +1568,6 @@ if (typeof module !== 'undefined' && module.exports) {
     HEAT, heatStep,
     FORMATIONS, formationSlots, formationBreak,
     VET_THRESHOLDS, vetRank,
-    MODE_POLICY, modeKeyFor,
     weeklySeedFor, weekIdFor, WEEKLY_MODIFIERS, weeklyModifiers,
     WING_NODES, routesToWingPicker,
     PACK_LIMITS, validatePack, applyContentPacks, weeklyEffectsFor, weeklyWavePattern,

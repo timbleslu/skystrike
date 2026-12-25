@@ -11,8 +11,8 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 ## Commands
 | | |
 |---|---|
-| `npm test` | Node unit tests (`tests/*.test.js`, plain `assert`, ~5 s) |
-| `npm run verify` | ALL headless browser gates `scripts/verify-*.mjs`, four at a time (~1 min, retries a failure once, logs in `.scratch/gates/`) — **merge gate**. `npm run verify -- runs weekly` runs only those two |
+| `npm test` | Node unit tests (`tests/*.test.js`, plain `assert`, under 1 s, prints only failures). `npm test -- weekly meta` runs only those two |
+| `npm run verify` | ALL headless browser gates `scripts/verify-*.mjs`, four at a time (~40 s, retries a failure once, logs in `.scratch/gates/`) — **merge gate**. `npm run verify -- runs weekly` runs only those two |
 | `node scripts/verify-<name>.mjs` | one gate. `GATE_SHOTS=1` also saves its pictures to `.scratch/gates/` |
 | `node scripts/verify-campaign.mjs [op:idx] [passive]` | campaign bot — all missions, or one (`sarai:2`) |
 | `node scripts/bench-flight.mjs medium --paired` | Seeded 960×540 render benchmark with hull batching off/on/on/off. Each pair of values is median and p95. |
@@ -26,7 +26,7 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 | `npm run build:www && node scripts/bench-download.mjs` | Check cold Chromium downloads against a 50% code budget. An optional prior checkout path supplies the uncompressed baseline. |
 
 GitHub runs `npm test`, the package build and every gate on each push (`.github/workflows/check.yml`).
-Gates skip WebGL draw calls (software drawing runs at ~2.5 fps) and only `verify-render` checks pixels; pass `launchGame({ draw: true })` when a script needs a picture. Drive the sim with fixed `dt` steps in `page.evaluate` (`stepFlight(dt)` as in `verify-overheat.mjs`) rather than waiting in real time. New browser scripts MUST boot via `scripts/lib/boot.mjs` (`launchGame`/`bootToHangar`), never copied glue. `node --check` + `npm test` do NOT load most browser files — a refactor isn't verified until the browser gates pass.
+New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It opens a returning player's hangar with the game loop stopped and WebGL draw calls skipped (software drawing runs at ~2.5 fps): move the game with `stepFrames(n)` or `stepFlight(1 / 60)` inside `page.evaluate`, never by sleeping. Options `draw`, `live` and `firstRun` turn each of those off. Only `verify-render` checks pixels. A gate must fail when the thing it guards breaks: break it once by hand before trusting it. `node --check` + `npm test` do NOT load most browser files — a refactor isn't verified until the browser gates pass.
 
 ## Load order (index.html — defines what exists when)
 `vendor/three → GLTFLoader → DRACOLoader → storage → core → prefs → roster → content-packs → globals → upgrades → i18n → lang/messages → audio → engine → gfx-textures → atmosphere → terrain → sea → clouds-vol → trails → fx-flip → props → airframes → models → entities → rival → meta → opmap → missions → combat → hud → nav → ui-hud → ui-tech → ui-hangar → ui-flow → ui-campaign → ui-settings → controls → range → wingmen → main`
@@ -79,7 +79,7 @@ Gates skip WebGL draw calls (software drawing runs at ~2.5 fps) and only `verify
 - **Add/tune a level or radio line:** `docs/level-authoring.md` → `node scripts/verify-campaign.mjs <op:idx>`.
 - **Add a mission verb:** pure machine in `missions.js` `MISSIONS` + `planPhase` fields + props in `spawnMissionProps`; test in `tests/missions.test.js`; star defaults in meta.js `STAR_TYPE_CONDS`.
 - **Add a jet:** `roster.js` `JETS` + `airframes.js` `SHAPES` (+ `.glb` in models.js `JET_MODELS`) + `jet.<id>.*` strings; check with `jets-sheet.mjs`.
-- **Add a browser gate:** `scripts/verify-<name>.mjs` via `scripts/lib/boot.mjs`, exit 1 on failure — `npm run verify` picks it up.
+- **Add a browser gate:** `scripts/verify-<name>.mjs` via `scripts/lib/boot.mjs`, ending in `report(name, checks)` — `npm run verify` picks it up.
 
 ## Hard rules
 - User-facing text only via `t()`/`tf()` (or `jetText`/`techText`/`metaText`), all three languages.

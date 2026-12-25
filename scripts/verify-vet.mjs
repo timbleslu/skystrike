@@ -1,79 +1,21 @@
-/* F9 veterancy — headless verification (REQUIRED by SPEC).
-   Boots the game headless (shot.mjs pattern), then:
-     1. sets meta.veterancy[<flown jet>] to a rank-3 value, re-renders the jet card, and asserts the
-        rank insignia chip (.cvet) exists in the DOM with resolved rank-name text; picture: vet-check-chip.png.
-     2. runs applyMetaPerks on a fresh player and asserts the turn-rate multiplier is +3% vs baseline.
-   Exits non-zero on any failure. Not part of the shipped game.
-   Usage: node scripts/verify-vet.mjs */
-import { launchGame } from './lib/boot.mjs';
+/* Veterancy in the hangar: a jet at rank 3 shows the rank chip on its card and turns 3% faster.
+   Picture: vet-chip.png. */
+import { launchGame, report } from './lib/boot.mjs';
 
-const failures = [];
-function check(cond, msg) { if (cond) { console.log('  ok  - ' + msg); } else { failures.push(msg); console.error('  FAIL- ' + msg); } }
-
-const { page, port, shoot, close } = await launchGame({
-  viewport: { width: 1280, height: 900 },
-  initScript: () => {
-    try {
-      localStorage.setItem('skystrike_onboarded', '1');
-      localStorage.setItem('skystrike_settings', JSON.stringify({ lang: 'EN' }));
-    } catch (e) {}
-  },
-});
-const pageErrors = [];
-page.on('pageerror', e => { pageErrors.push(e.message); console.error('PAGE ERROR:', e.message); });
-page.on('console', m => { if (m.type() === 'error') console.error('CONSOLE ERROR:', m.text()); });
-await page.goto(`http://127.0.0.1:${port}/`);
-await page.waitForTimeout(1400);
-
-const chip = await page.evaluate(() => {
-  if (typeof LANG !== 'undefined') LANG = 'EN';
-  const jetId = JETS[selectedJet].id;
-  meta.veterancy[jetId] = VET_THRESHOLDS[2];
-  renderJetCard(selectedJet);
-  const el = document.querySelector('#jetCard .cvet');
-  return {
-    jetId,
-    state: (typeof state !== 'undefined') ? state : '?',
-    rank: vetRank(meta.veterancy[jetId]),
-    exists: !!el,
-    text: el ? el.textContent.trim() : '',
-    wantName: t('vet.rank3'),
-    wantLabel: t('vet.label'),
-  };
-});
-check(chip.state === 'hangar', 'app is on a stable hangar screen for the shot (state=' + chip.state + ')');
-check(chip.rank === 3, 'VET_THRESHOLDS[2] resolves to rank 3 (jet ' + chip.jetId + ')');
-check(chip.exists, 'insignia chip (.cvet) is present in the jet-card DOM at rank 3');
-check(chip.text.includes(chip.wantName), 'chip shows the resolved rank-3 name "' + chip.wantName + '" (got "' + chip.text + '")');
-check(/❯/.test(chip.text), 'chip shows chevron glyphs alongside the rank name');
-
-await page.waitForTimeout(150);
-const card = await page.$('#jetCard');
-if (card) await shoot('vet-check-chip.png', card);
-else await shoot('vet-check-chip.png');
-
-const perk = await page.evaluate(() => {
-  const jetId = JETS[selectedJet].id;
+const { page, boot, shoot, close } = await launchGame({ viewport: { width: 1280, height: 900 } });
+await boot();
+const r = await page.evaluate(() => {
+  const jet = { id: JETS[selectedJet].id };
+  const turn = () => { const p = { jet, stats: { turnRate: 1 }, turnMul: 1 }; applyMetaPerks(p); return p.turnMul; };
   meta.veterancy = {};
-  const pBase = { jet: { id: jetId }, stats: { turnRate: 1 }, turnMul: 1 };
-  applyMetaPerks(pBase);
-  const base = pBase.turnMul;
-  meta.veterancy[jetId] = VET_THRESHOLDS[2];
-  const pVet = { jet: { id: jetId }, stats: { turnRate: 1 }, turnMul: 1 };
-  applyMetaPerks(pVet);
-  const buffed = pVet.turnMul;
-  return { base, buffed, ratio: buffed / base };
+  const rookie = turn();
+  meta.veterancy[jet.id] = VET_THRESHOLDS[2];
+  renderJetCard(selectedJet);
+  return { chip: document.querySelector('#jetCard .cvet')?.textContent || '', name: t('vet.rank3'), gain: turn() / rookie };
 });
-check(Math.abs(perk.base - 1) < 1e-9, 'baseline turn multiplier is 1.00 with no veterancy');
-check(Math.abs(perk.ratio - 1.03) < 1e-9, 'rank-3 veterancy gives +3% turn rate (ratio ' + perk.ratio.toFixed(4) + ')');
-
-check(pageErrors.length === 0, 'no uncaught page errors during boot + veterancy render');
-
+await shoot('vet-chip.png', await page.$('#jetCard'));
 await close();
-
-if (failures.length) {
-  console.error('\nverify-vet: ' + failures.length + ' FAILURE(S)');
-  process.exit(1);
-}
-console.log('\nverify-vet: ALL CHECKS PASSED');
-process.exit(0);
+report('vet', [
+  [`the jet card shows the rank-3 chip (${r.chip.trim()})`, r.chip.includes(r.name) && r.chip.includes('❯❯❯')],
+  ['rank 3 turns 3% faster', Math.abs(r.gain - 1.03) < 1e-9],
+]);

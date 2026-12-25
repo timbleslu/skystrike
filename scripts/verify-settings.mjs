@@ -1,19 +1,17 @@
 // Start with an existing player's save. Each control should update only its own key.
-import { launchGame, bootToHangar } from './lib/boot.mjs';
+import { launchGame } from './lib/boot.mjs';
 import assert from 'node:assert/strict';
 
-const { page, port, close } = await launchGame({
+const { page, boot, close } = await launchGame({
   initScript: () => {
     localStorage.setItem('skystrike_settings', JSON.stringify({
       volume: 0.36, muted: true, aimStrength: 7, selectedJet: 0, controlScheme: 'pointer',
       mobileControl: 'touch', gfxQuality: 'medium', lang: 'KO', unitSystem: 'metric', hudScale: 0.8, uiScale: 1.15
     }));
-    const raf = requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = fn => fn.name === 'animate' ? 0 : raf(fn);
   }
 });
 try {
-  await bootToHangar(page, { port, mode: 'hide' });
+  await boot();
   const result = await page.evaluate(() => {
     saveSettings();
     const read = () => JSON.parse(store.get('skystrike_settings'));

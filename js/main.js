@@ -1,6 +1,4 @@
 
-function groundSpawnsAllowed(wave, on) { return !!on && wave >= 2; }
-function isStrikeWave(wave, on) { return !!on && wave >= 5 && wave % 5 === 0 && wave % 4 !== 0; }
 function currentCampaignLevel() {
   if (!campaignOpId) return null;
   const op = opById(campaignOpId);
@@ -71,9 +69,7 @@ function nextWave() {
   for (let k = 0; k < m.ground; k++) pendingSpawns.push(spawnGround);
 }
 function processSpawnQueue(n) {
-  // core.js spawnDrainCount owns the pure "how many to build this frame" decision; the FIFO drain +
-  // closure invocation stay here (impure — the closures run THREE-bound spawn side effects).
-  for (let i = spawnDrainCount(pendingSpawns.length, n); i > 0; i--) pendingSpawns.shift()();
+  while (n-- > 0 && pendingSpawns.length) pendingSpawns.shift()();
 }
 function airSpawnPos(rMin, rMax, yJitMin, yJitMax, minAGL, maxY) {
   const ang = rand(0, TWO_PI), r = rand(rMin, rMax);
@@ -420,7 +416,7 @@ function handleWaves(dt) {
       // Tech-screen cadence (balance pass 2026-06): the shop opens on a cadence (skip wave 1, then every 2nd
       // wave + after any boss) so it stops ejecting the player from the dogfight every ~60-90s; RP banks in
       // player.tp between visits. When skipped, the waveTimer above auto-advances to the next wave.
-      if (MODE_POLICY[run.mode].opensTechShop || shouldOpenTechScreen(wave, lastWaveWasBoss)) openTechScreen();
+      if (shouldOpenTechScreen(wave, lastWaveWasBoss)) openTechScreen();
     }
   } else if (!choosingUpgrade) {
     waveTimer -= dt;

@@ -40,12 +40,6 @@ assert.strictEqual(g2.mult, 1.0, 'C multiplier should be 1.0');
 var g3 = gradeRun(null, null);
 assert.strictEqual(g3.letter, 'C', 'null run should gracefully return C');
 
-var letters = ['C', 'B', 'A', 'S'];
-var mults   = [1.0, 1.15, 1.3, 1.5];
-for (var i = 1; i < mults.length; i++) {
-  assert.ok(mults[i] >= mults[i - 1], 'mults must be monotonic: ' + letters[i - 1] + '→' + letters[i]);
-}
-
 var validLetters = new Set(['S', 'A', 'B', 'C']);
 var runs = [perfectRun(1), perfectRun(5), poorRun(1), poorRun(10), { waveReached: 3, kills: 6, ground: 2, boss: 0, timeSecs: 60, damageTaken: 150, missions: 1 }];
 for (var j = 0; j < runs.length; j++) {
@@ -66,4 +60,4 @@ assert.strictEqual(zero.mult, 1.0, 'zero run earns no SP bonus');
 var objOnly = gradeRun({ waveReached: 2, kills: 0, ground: 0, boss: 0, timeSecs: 40, damageTaken: 0, missions: 1 }, {});
 assert.ok(objOnly.letter === 'A' || objOnly.letter === 'B', 'objective-only clean run grades B/A (got ' + objOnly.letter + ')');
 
-console.log('ok - gradeRun: near-perfect→S, poor→C, null→C, monotonic mults, only S/A/B/C, score in [0,1], byte-identity guard passed');
+console.log('ok - gradeRun: near-perfect run S, poor and empty runs C, scores within 0 to 1');

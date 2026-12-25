@@ -1,17 +1,10 @@
 // Cross-mode transitions in one isolated browser save, with no real-time simulation.
 import assert from 'node:assert/strict';
-import { launchGame, bootToHangar } from './lib/boot.mjs';
+import { launchGame } from './lib/boot.mjs';
 
-const { page, port, close } = await launchGame({
-  initScript: () => {
-    const raf = requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = fn => fn.name === 'animate' ? 0 : raf(fn);
-  }
-});
-const errors = [];
-page.on('pageerror', e => errors.push(e.message));
+const { page, boot, errors, close } = await launchGame();
 try {
-  await bootToHangar(page, { port, returnToHangar: true });
+  await boot();
   const result = await page.evaluate(() => {
     const records = {};
     const saved = () => JSON.parse(store.get('skystrike_meta'));

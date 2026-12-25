@@ -73,7 +73,7 @@ function returnToHangar() {
 
 // The saved menu preference chooses the default launch. Once airborne the mode
 // belongs to the run, even through a checkpoint retry or the last boss debrief.
-function startGame(i, mode = modeKeyFor({ opMode }), challenge) {
+function startGame(i, mode = opMode ? 'campaign' : 'endless', challenge) {
   const seeded = mode === 'daily' || mode === 'weekly';
   const rush = mode === 'bossRush', training = mode === 'range';
   if (state !== 'hangar') return;
@@ -166,7 +166,7 @@ function settleRun(win, result) {
   stampVeterancy(jet, runKills(run));
 
   let objectives = null;
-  if (win || MODE_POLICY[run.mode].bounded) {
+  if (win || run.mode === 'campaign') {
     const { lr = run, conds, stars = evalStarsFor(run, player, conds) } = result || {};
     objectives = { lr, conds, stars, best: bestStars(meta, jet, stars) };
     saveMeta();

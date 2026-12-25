@@ -1,15 +1,14 @@
 // Check the delivered samples through the actual game graph with deterministic Web Audio timing.
 import assert from 'node:assert/strict';
-import { launchGame, bootToHangar } from './lib/boot.mjs';
+import { launchGame } from './lib/boot.mjs';
 
-const { page, port, close } = await launchGame({ directory: process.argv[2] || '.' });
-const errors = [], requests = [];
-page.on('pageerror', e => errors.push(e.message));
+const { page, boot, errors, close } = await launchGame({ directory: process.argv[2] || '.' });
+const requests = [];
 page.on('response', r => {
   if (r.url().endsWith('.wav')) requests.push([r.status(), r.headers()['content-type']]);
 });
 try {
-  await bootToHangar(page, { port, returnToHangar: true });
+  await boot();
   await page.waitForFunction(() => EFFECT_FILES.every(name => audio.effects[name]));
   const result = await page.evaluate(async () => {
     const effects = audio.effects;

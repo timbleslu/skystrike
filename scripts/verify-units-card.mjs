@@ -3,12 +3,9 @@
    (F2) the MISSION INTRO CARD — DOM, content (type name + mechanical desc + lore blurb), and the
    first-encounter (interactive, persistent) vs repeat (5s auto-dismiss) behaviour.
    Usage: node scripts/verify-units-card.mjs */
-import { launchGame, bootToHangar } from './lib/boot.mjs';
-const { page, port, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
-const errs = [];
-page.on('pageerror', e => errs.push('PAGEERR ' + e.message));
-page.on('console', m => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()); });
-await bootToHangar(page, { port, gotoWait: 1400, mode: 'langOnly', langSelector: '[data-lang="EN"]', wait: 200 });
+import { launchGame, report } from './lib/boot.mjs';
+const { page, boot, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
+await boot();
 
 const R = await page.evaluate(() => {
   const out = [];
@@ -75,8 +72,4 @@ const R = await page.evaluate(() => {
 });
 
 await close();
-let fail = 0;
-for (const r of R) { console.log((r.pass ? 'ok   - ' : 'FAIL - ') + r.name); if (!r.pass) fail++; }
-if (errs.length) { console.log('\nconsole/page errors:'); errs.forEach(e => console.log('  ' + e)); }
-console.log('\n' + (fail === 0 && errs.length === 0 ? 'UNITS+CARD VERIFY PASS' : 'UNITS+CARD VERIFY FAIL (' + fail + ' assertion(s), ' + errs.length + ' error(s))'));
-process.exit(fail === 0 && errs.length === 0 ? 0 : 1);
+report('units-card', R.map(r => [r.name, r.pass]));

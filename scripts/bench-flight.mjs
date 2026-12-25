@@ -1,19 +1,17 @@
 // Seeded render stress test. Fixed formations isolate submission from AI and HUD work.
-import { launchGame, bootToHangar } from './lib/boot.mjs';
+import { launchGame } from './lib/boot.mjs';
 
 const tier = process.argv[2] || 'medium';
 const paired = process.argv.includes('--paired');
-const { page, port, close } = await launchGame({
+const { page, boot, close } = await launchGame({
   draw: true,
   viewport: { width: 960, height: 540 },
-  initScript: () => {
+  initScript: `localStorage.setItem('skystrike_settings', '{"lang":"EN","gfxQuality":"${tier}"}'); (${() => {
     window.seedScene = seed => {
       Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
     };
     seedScene(42);
-    const raf = requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = fn => fn.name === 'animate' ? 0 : raf(fn);
-  }
+  }})()`,
 });
 const errors = [];
 page.on('console', msg => {
@@ -22,9 +20,7 @@ page.on('console', msg => {
 page.on('pageerror', e => errors.push(e.message));
 page.on('response', r => { if (!r.ok() && r.url().includes('/assets/')) errors.push(r.url()); });
 try {
-  await page.goto(`http://127.0.0.1:${port}/`);
-  await page.evaluate(gfxQuality => store.set('skystrike_settings', JSON.stringify({ gfxQuality })), tier);
-  await bootToHangar(page, { port });
+  await boot();
   await page.waitForLoadState('networkidle');
   await page.evaluate(() => {
     seedScene(123);

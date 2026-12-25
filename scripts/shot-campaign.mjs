@@ -3,7 +3,7 @@
    outro stamp) and both debriefs. Headless flight renders ~2-5 fps, so flight shots force Low gfx and
    fast-forward the sim with __ff(seconds).
    Usage: node scripts/shot-campaign.mjs [label] [all|menus|flight]   → .scratch/shots/<label>/<vp>-<screen>.png */
-import { launchGame, bootToHangar } from './lib/boot.mjs';
+import { launchGame } from './lib/boot.mjs';
 import { mkdir } from 'fs/promises';
 const label = process.argv[2] || 'after';
 const which = process.argv[3] || 'all';
@@ -12,11 +12,8 @@ await mkdir(out, { recursive: true });
 const vps = [{ n: 'desk', width: 1280, height: 800 }, { n: 'mob', width: 390, height: 844 }, { n: 'land', width: 844, height: 390 }];
 for (const vp of vps) {
   if (which === 'flight' && vp.n === 'mob') continue;
-  const { page, port, close } = await launchGame({ draw: true, viewport: { width: vp.width, height: vp.height } });
-  const errs = [];
-  page.on('pageerror', e => errs.push('PAGEERR ' + e.message));
-  page.on('console', m => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()); });
-  await bootToHangar(page, { port, returnToHangar: true });
+  const { page, boot, errors: errs, close } = await launchGame({ draw: true, live: true, viewport: { width: vp.width, height: vp.height } });
+  await boot();
   await page.evaluate(() => {
     OPERATIONS[0].levels.forEach((l, i) => campaignClearLevel('sarai', i, l.id, 12000, 3));
     const op = OPERATIONS[1];

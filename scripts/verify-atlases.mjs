@@ -1,15 +1,14 @@
 // Verify both sides of atlas sharing. A skipped model also makes fewer requests.
-import { launchGame, bootToHangar } from './lib/boot.mjs';
+import { launchGame } from './lib/boot.mjs';
 import assert from 'node:assert/strict';
 
-const { page, port, close } = await launchGame({ directory: process.argv[2] });
-const requests = [], errors = [];
-page.on('pageerror', err => errors.push(err.message));
+const { page, boot, errors, close } = await launchGame({ directory: process.argv[2] });
+const requests = [];
 page.on('request', req => {
   if (/models\/(units|veg)\/.*\.webp$/.test(req.url())) requests.push(req.url());
 });
 try {
-  await bootToHangar(page, { port });
+  await boot();
   await page.waitForFunction(() => PROPS.veg && UNIT_NAMES.every(name => UNIT_MODELS[name]));
   const stats = await page.evaluate(() => {
     const units = new Set(), plants = new Set();

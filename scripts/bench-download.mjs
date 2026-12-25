@@ -1,10 +1,10 @@
 // Cold browser load. Resource Timing reports encoded response bodies without HTTP headers.
 // Optional argument: a clean prior checkout served with its original identity encoding.
-import { launchGame, bootToHangar } from './lib/boot.mjs';
+import { launchGame } from './lib/boot.mjs';
 import assert from 'node:assert/strict';
 
 async function measure(directory, compress) {
-  const { page, port, close } = await launchGame({ draw: true, directory, compress });
+  const { page, boot, close } = await launchGame({ draw: true, live: true, directory, compress });
   const errors = [], encodings = new Set();
   page.on('pageerror', e => errors.push(e.message));
   page.on('response', r => {
@@ -12,7 +12,7 @@ async function measure(directory, compress) {
     if (/\.(js|css)$/.test(r.url())) encodings.add(r.headers()['content-encoding'] || 'identity');
   });
   try {
-    await bootToHangar(page, { port, returnToHangar: true });
+    await boot();
     await page.waitForLoadState('networkidle');
     const stats = await page.evaluate(() => {
       if (state !== 'hangar') throw Error('Hangar did not load');

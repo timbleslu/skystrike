@@ -8,11 +8,9 @@ const view = process.argv[3] || '3q';
 const shapesArg = process.argv[4] || '';
 const skinId = process.argv[5] || '';
 
-const { page, port, root, close } = await launchGame({ draw: true, viewport: { width: 1500, height: 1150 } });
-page.on('pageerror', e => console.error('PAGEERR', e.message));
-await page.goto(`http://127.0.0.1:${port}/`);
+const { page, boot, root, close } = await launchGame({ draw: true, viewport: { width: 1500, height: 1150 } });
+await boot();
 await page.waitForFunction(() => typeof jetGLTF !== 'undefined' && Object.keys(jetGLTF).length >= 13, { timeout: 20000 }).catch(() => {});
-await page.waitForTimeout(400);
 
 const dataUrl = await page.evaluate(({ view, shapesArg, skinId }) => {
   const ALL = ['F22', 'SU57', 'J20', 'F35', 'EFT', 'TEJAS', 'RAFALE', 'FA18', 'J36', 'F47', 'J50', 'STD', 'BOMBER'];

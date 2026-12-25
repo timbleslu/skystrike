@@ -1,0 +1,59 @@
+/* Menu layout: the settings gear stays pinned top-right while a menu scrolls and hides in flight, and the
+   "UI size" setting shrinks menu content without resizing the box or touching the in-flight HUD. */
+import { launchGame, report } from './lib/boot.mjs';
+
+const { page, boot, shoot, close } = await launchGame({ viewport: { width: 480, height: 560 } });
+await boot();
+const checks = [];
+
+const gear = () => page.evaluate(() => {
+  stepFrames(1);   // the loop shows and hides the gear
+  const button = g('manualBtn'), r = button.getBoundingClientRect();
+  return { shown: !button.classList.contains('hide') && r.width > 0, top: r.top, gap: innerWidth - r.right };
+});
+const pinned = b => b.shown && b.top <= 40 && b.gap <= 40;
+const inHangar = await gear();
+const scrolled = await page.evaluate(() => { const h = g('hangar'); h.scrollTop = 99999; return h.scrollTop; });
+const afterScroll = await gear();
+await shoot('menus-hangar-scrolled.png');
+await page.evaluate(() => { g('hangar').scrollTop = 0; opMode = true; openOperationsSelect(); });
+const inMenu = await gear();
+await shoot('menus-operations.png');
+await page.evaluate(() => { returnToHangar(); opMode = false; startGame(selectedJet); });
+const inFlight = await gear();
+checks.push(
+  ['the gear sits top-right in the hangar', pinned(inHangar)],
+  [`it stays put when the hangar scrolls (${scrolled} px)`, scrolled > 0 && Math.abs(afterScroll.top - inHangar.top) < 2],
+  ['it shows on the operations menu', pinned(inMenu)],
+  ['it hides in flight', !inFlight.shown],
+);
+
+await page.setViewportSize({ width: 1280, height: 860 });
+const size = await page.evaluate(() => {
+  returnToHangar();
+  openManual(); showManualTab('settings'); showSettingsSubtab('display');
+  const out = { hud: [g('setHudScale').options.length, g('lblHudScale').textContent], ui: [g('setUiScale').options.length, g('lblUiScale').textContent] };
+  closeManual();
+  opMode = true;
+  openBriefing(OPERATIONS[0].id, 0);
+  const measure = scale => {
+    uiScale = scale;
+    applyUiScale();
+    const box = document.querySelector('#briefing .brief-box, #briefing .cmp-box, #briefing > div').getBoundingClientRect();
+    const dense = document.querySelector('#briefing .ui-dense, #briefing .ui-dense-fill').getBoundingClientRect();
+    return { box: box.width, content: dense.height };
+  };
+  out.full = measure(1);
+  out.small = measure(0.65);
+  out.hudScale = getComputedStyle(g('hud')).getPropertyValue('--hud-scale').trim();
+  return out;
+});
+checks.push(
+  ['both size settings offer 5 steps', size.hud.join() === '5,HUD size' && size.ui.join() === '5,UI size'],
+  ['a smaller UI keeps the briefing box the same width', Math.abs(size.small.box - size.full.box) <= 2],
+  [`and shrinks its content (${Math.round(size.full.content)} to ${Math.round(size.small.content)} px)`, size.small.content < size.full.content * 0.9],
+  ['the in-flight HUD size does not move with it', ['', '1'].includes(size.hudScale)],
+);
+
+await close();
+report('menus', checks);

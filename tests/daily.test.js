@@ -39,17 +39,4 @@ assert.notStrictEqual(dailySeedFor(2026, 6, 14), dailySeedFor(2026, 6, 15), 'con
 assert.notStrictEqual(dailySeedFor(2026, 6, 14), dailySeedFor(2026, 7, 14), 'consecutive months differ');
 assert.notStrictEqual(dailySeedFor(2026, 6, 14), dailySeedFor(2027, 6, 14), 'consecutive years differ');
 
-function rollWeatherStub(seed) {
-  let x = (seed | 0) ^ 0x9e3779b9;
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
-  x = Math.imul(x ^ (x >>> 16), 0x45d9f3b);
-  x = (x ^ (x >>> 16)) >>> 0;
-  const r = x / 4294967296;
-  return r < 0.6 ? 'clear' : r < 0.8 ? 'fog' : 'storm';
-}
-const dseed = dailySeedFor(2026, 6, 14);
-for (let wave = 1; wave <= 12; wave++) {
-  assert.strictEqual(rollWeatherStub(dseed + wave), rollWeatherStub(dseed + wave), 'daily weather per wave is stable (wave ' + wave + ')');
-}
-
 console.log('ok - daily seeded challenge (makeRng determinism + dailySeedFor stability/uniqueness)');
