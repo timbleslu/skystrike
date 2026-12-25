@@ -4,6 +4,13 @@ import { readFileSync, statSync } from 'node:fs';
 import vm from 'node:vm';
 import * as THREE from 'three';
 
+const html = readFileSync('www/index.html', 'utf8');
+const ids = new Set();
+for (const [, id] of html.matchAll(/\sid="([^"]+)"/g)) {
+  if (ids.has(id)) throw Error('Duplicate element ID: ' + id);
+  ids.add(id);
+}
+
 const requests = new Set();
 class CaptureLoader {
   register() {}
