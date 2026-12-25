@@ -1,6 +1,7 @@
 /* SKYSTRIKE — models.js: builds every jet, vehicle and ship, and loads the Blender jets. */
 import * as THREE from '../vendor/three.module.min.js';
 import { clamp, lerp, TWO_PI } from './core.js';
+import { vary } from './random.js';
 import { disposeGroup, gfxTier, glowTex, makeMarker, scene } from './engine.js';
 import { atmoUniforms } from './atmosphere.js';
 import { unitModel } from './props.js';
@@ -107,7 +108,7 @@ export function animEngines(group, thr) {
   if (hm) hm.emissiveIntensity = 0.3 + thr * 0.85;
   for (let i = 0; i < eng.length; i++) {
     const en = eng[i];
-    const fl = 0.92 + Math.random() * 0.16;
+    const fl = vary(0.92, 1.08);
     en.flame.scale.set(fl, fl, (0.55 + thr * 1.05) * fl);
     en.flame.material.opacity = (0.28 + thr * 0.42) * fl;
     en.glow.material.opacity = 0.1 + thr * 0.16;
@@ -729,7 +730,7 @@ export function buildOutpost() {
 }
 export function buildFriendlyTruck() {
   // own silhouettes (cab-over truck / armoured carrier), never the enemy truck's shared materials
-  const u = unitModel(Math.random() < 0.5 ? 'truck_friendly' : 'transport', 2.2);
+  const u = unitModel(vary() < 0.5 ? 'truck_friendly' : 'transport', 2.2);
   if (u) { allyBeacon(u, 22, 0, 16, 0, 0.85); return u; }
   const g = buildTruck();
   g.children.forEach(c => { if (c.material && c.material.color) { c.material.color.setHex(0x4f6a3a); c.material.emissive = new THREE.Color(0x0c2a10); c.material.emissiveIntensity = 0.6; } });

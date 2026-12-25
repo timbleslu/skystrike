@@ -1,15 +1,18 @@
 /* SKYSTRIKE — wingmen.js: wingmen and drones: orders, flying and weapons. */
 import * as THREE from '../vendor/three.module.min.js';
-import { clamp, damp, lerp, rand, WINGMAN_ORDERS, wingmanOrder } from './core.js';
+import { clamp, damp, lerp, WINGMAN_ORDERS, wingmanOrder } from './core.js';
+import { rand, randInt, vary } from './random.js';
 import { jetNameForShape } from './roster.js';
 import { enemies, game, missiles, player, wingmen } from './state.js';
 import { dirToQuat, fwdOf, fwdQ, q1, q2, rightOf, t1, t2, t3, t4, t5, tA, tLead, UPV, ZAX, ZERO } from './vec.js';
 import { t, tf } from './i18n.js';
 import { audio } from './audio.js';
-import { despawnObject, inCloud, scene, spawnTrail, terrainH } from './engine.js';
+import { despawnObject, scene, terrainH } from './engine.js';
+import { inCloud } from './weather.js';
+import { explode, spawnTrail } from './effects.js';
 import { SHAPES } from './airframes.js';
 import { animEngines, buildJet } from './models.js';
-import { damageEnemy, explode, friendlyFlares, interceptPoint, nearestEnemyInFront, spawnBullet, spawnMissile } from './combat.js';
+import { damageEnemy, friendlyFlares, interceptPoint, nearestEnemyInFront, spawnBullet, spawnMissile } from './combat.js';
 import { wingmanSpecial } from './specials.js';
 import { showBanner } from './ui-hud.js';
 
@@ -55,7 +58,7 @@ export function spawnCCA(spawnPos) {
   mesh.position.copy(spawnPos);
   mesh.quaternion.copy(player.group.quaternion);
   scene.add(mesh);
-  const nm = 'CCA-' + (Math.random() * 99 | 0);
+  const nm = 'CCA-' + randInt(0, 98);
   const w = wingmanState(mesh, 340, {
     hp: 100, maxHp: 100, side: wingmen.length % 2 === 0 ? 1 : -1, fireCd: 0.08, missileCd: rand(1.2, 2.5),
     name: nm, temp: true, expire: 16, cca: true, shape: ccaShape, jetName: ccaShape, flares: 2,
@@ -76,7 +79,7 @@ export function spawnWingman(temp, explicit) {
   wingmanSlot(side, t1); mesh.position.copy(t1).addScaledVector(rightOf(player.group, t4), side * (temp ? rand(20, 60) : 0));
   mesh.quaternion.copy(player.group.quaternion);
   scene.add(mesh);
-  const nm = temp ? ('CCA-' + (1 + ((Math.random() * 9) | 0))) : WING_NAMES[(Math.random() * WING_NAMES.length) | 0];
+  const nm = temp ? ('CCA-' + randInt(1, 9)) : WING_NAMES[randInt(0, WING_NAMES.length - 1)];
   wingmen.push(wingmanState(mesh, 320, {
     hp: temp ? 80 : 130, maxHp: temp ? 80 : 130, side, fireCd: rand(0.2, 0.8), missileCd: rand(2, 5),
     name: nm, temp: !!temp, expire: temp ? 15 : 0, cca: !!temp,
@@ -158,7 +161,7 @@ function flyWingman(w, desired, turnRate, dt) {
   w.group.position.addScaledVector(w.vel, dt);
 
   const u = w.group.userData;
-  if (u.engines) for (let k = 0; k < u.engines.length; k++) u.engines[k].flame.material.opacity = 0.45 + Math.random() * 0.25;
+  if (u.engines) for (let k = 0; k < u.engines.length; k++) u.engines[k].flame.material.opacity = vary(0.45, 0.7);
   w.trailT -= dt;
   if (w.trailT <= 0 && !inCloud(w.group.position)) { spawnTrail(w.group.position, w.cca ? 0x49b6ff : WING_TEAL, 0.3); w.trailT = 0.06; }
   if (w.hitFlash > 0) { w.hitFlash -= dt; w.group.scale.setScalar(w.baseScale * (1 + (w.hitFlash > 0 ? 0.12 : 0))); }
@@ -310,7 +313,7 @@ function wingmanFireGun(w) {
   const b = spawnBullet(false, 5.5 * player.wingDmgMul, 1.6, w.group.position, fwd, 14, dir, 1500);
   b.ai = true; b.byCCA = !!w.cca;
   b.vel.addScaledVector(w.vel, 0.4);
-  if (Math.random() < 0.5) audio.blip(900, 0.035, 'square', 0.04, 560);
+  if (vary() < 0.5) audio.blip(900, 0.035, 'square', 0.04, 560);
 }
 /** @param {Wingman} w */
 function wingmanFireMissile(w) {

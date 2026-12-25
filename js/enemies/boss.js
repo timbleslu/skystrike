@@ -1,12 +1,14 @@
 /* SKYSTRIKE — enemies/boss.js: the wave boss with its three special attacks, and the phases every boss goes through. */
 import * as THREE from '../../vendor/three.module.min.js';
-import { clamp, nextBossPhase, rand, resolveBossPhase } from '../core.js';
+import { clamp, nextBossPhase, resolveBossPhase } from '../core.js';
+import { dice, rand } from '../random.js';
 import { game, player, run, wingmen } from '../state.js';
 import { fwdQ, t1, t3, UPV } from '../vec.js';
 import { t } from '../i18n.js';
 import { audio } from '../audio.js';
-import { applyWeather, ASSET, camera, particles, scene } from '../engine.js';
-import { damagePlayer, spawnMissile, spawnSmoke } from '../combat.js';
+import { setWeather } from '../weather.js';
+import { spawnPulseRing, spawnSmoke } from '../effects.js';
+import { damagePlayer, spawnMissile } from '../combat.js';
 import { radioKey, shakeCam, showBanner } from '../ui-hud.js';
 import { haptic } from '../controls.js';
 import { damageWingman } from '../wingmen.js';
@@ -74,7 +76,7 @@ export function applyPhase(e, ph) {
   e.phaseState = resolveBossPhase(e._phaseCfg || null, ph, base);
   e.turnRate = e.phaseState.turnRate;
   const weather = e._phaseCfg?.[ph - 1]?.weather;
-  if (weather) applyWeather(weather, true);
+  if (weather) setWeather(weather, true);
 }
 
 /* ---------------- special attacks: shockwave, missile barrage, drones ---------------- */
@@ -102,7 +104,7 @@ function tickSpecial(e, dt, dist) {
   if (dist > 3400) { e.specialCd = Math.min(e.specialCd, 1.5); return; }
   e.specialCd -= dt;
   if (e.specialCd <= 0) {
-    const roll = Math.random();
+    const roll = dice();
     e.attack = dist < 1000 && roll < 0.4 ? 'pulse' : roll < 0.7 ? 'barrage' : 'drones';
     e.tele = e.teleMax = e.attack === 'pulse' ? 0.9 : 1.2;
     showBanner(e.attack === 'pulse' ? t('banner.shockwavePulse') : e.attack === 'barrage' ? t('banner.missileBarrage') : t('banner.droneDeploy'));
@@ -136,10 +138,4 @@ function fireSpecial(e) {
     }
     for (let i = 0; i < wingmen.length; i++) { const w = wingmen[i]; if (w.alive && pp.distanceToSquared(w.group.position) < 810000) damageWingman(w, p3 ? 85 : enr ? 70 : 50); }
   }
-}
-function spawnPulseRing(pos) {
-  const ring = new THREE.Mesh(ASSET.bigRingGeo,
-    new THREE.MeshBasicMaterial({ color: 0xff39c8, transparent: true, opacity: 0.9, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-  ring.position.copy(pos); if (camera) ring.lookAt(camera.position); scene.add(ring);
-  particles.push({ mesh: ring, vel: null, life: 0.9, max: 0.9, type: 'ring', ringK: 150 });
 }

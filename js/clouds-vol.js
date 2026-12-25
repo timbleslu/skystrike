@@ -1,6 +1,6 @@
 /* Volumetric clouds (2026-12 graphics pass; high tier, WebGL2 post path only).
-   The gameplay clouds stay what they were: the `clouds` groups (positions + radius) that inCloud() tests
-   for stealth. On the high tier those sprite groups are hidden and the SAME clusters are rendered as a
+   The clouds of the fight stay what they were: `clouds` in weather.js (positions + radius), which inCloud() tests
+   for stealth. On the high tier their sprites are not drawn and the SAME clusters are rendered as a
    raymarched volume instead:
    - a coverage map is splatted on the CPU from every cluster's puffs (R coverage, G base height,
      B thickness), sampled with the wind drift, so each volume sits exactly where its cluster is;
@@ -12,7 +12,8 @@
    Storm (weather deck) raises coverage into a full overcast ceiling instead of the flat deck sheet. */
 import * as THREE from '../vendor/three.module.min.js';
 import { clamp } from './core.js';
-import { _pfxSize, _wx, bloomSupported, camera, clock, clouds, gfxTier, makePostPass, postPass, renderer, scene, timeOfDay } from './engine.js';
+import { _pfxSize, _wx, bloomSupported, camera, clock, cloudPuffs, gfxTier, makePostPass, postPass, renderer, scene, timeOfDay } from './engine.js';
+import { cloudLayout, clouds } from './weather.js';
 import { _fogSun, skyMat, TODS, todSunDir } from './atmosphere.js';
 
 const CLOUD_VOL = { res: 0.5, steps: 44, lightSteps: 5, slabLo: 600, slabHi: 3600, domain: 26000 };
@@ -69,9 +70,9 @@ function cloudCoverageTex() {
   const S = 512, D = CLOUD_VOL.domain, data = new Uint8Array(S * S * 4);
   const cov = new Float32Array(S * S), base = new Float32Array(S * S).fill(9999), top = new Float32Array(S * S);
   const v = new THREE.Vector3();
-  for (const g of clouds) {
-    for (const sp of g.children) {
-      v.copy(sp.position).add(g.position);
+  for (const [i, puffs] of cloudPuffs.entries()) {
+    for (const sp of puffs) {
+      v.copy(sp.position).add(clouds[i].position);
       const rx = sp.scale.x * 0.42;   // puff footprint (sprites are wider than tall)
       const b = v.y - sp.scale.y * 0.32, t = v.y + sp.scale.y * 0.5;
       const cx = (v.x / D + 0.5) * S, cz = (v.z / D + 0.5) * S, r = rx / D * S;
@@ -215,7 +216,7 @@ function buildCloudVol(P) {
     '  gl_FragColor = acc / wsum;',
     '}'].join('\n'), { src: { value: null }, tDepth: { value: null }, dir: { value: new THREE.Vector2() }, cNear: { value: 1 }, cFar: { value: 40000 } });
   const tmp = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
-  cloudVol = { rt, tmp, mat, blur, merge, out, cov, noise, drift0: clouds.length ? clouds[0].position.x : 0, frame: 0 };
+  cloudVol = { rt, tmp, mat, blur, merge, out, cov, noise, layout: cloudLayout, drift0: clouds[0].position.x, frame: 0 };
   sizeCloudVol();
   return cloudVol;
 }
@@ -240,8 +241,12 @@ export function renderCloudVol(P) {
   U.sunCol.value.setHex(T.sun).multiplyScalar((T.sunI / 4.2) * 3.2 * (1 - _wx.ov * 0.75) + _wx.flash * 6);
   U.ambTop.value.setHex(T.top).lerp(skyMat.uniforms.ocCol.value, _wx.ov).multiplyScalar(1.6 + _wx.flash * 3);
   U.ambBot.value.setHex(T.fog).multiplyScalar(0.55 * (1 - _wx.ov * 0.35));
-  const dx = clouds.length ? clouds[0].position.x - C.drift0 : 0;
-  U.drift.value.set(dx, 0);
+  if (C.layout !== cloudLayout) {   // a new run placed them anew
+    C.cov.dispose();
+    U.tCov.value = C.cov = cloudCoverageTex();
+    C.layout = cloudLayout; C.drift0 = clouds[0].position.x;
+  }
+  U.drift.value.set(clouds[0].position.x - C.drift0, 0);
   U.time.value = clock ? clock.elapsedTime : 0;
   U.boost.value = _wx.deck;
   U.flash.value = _wx.flash;

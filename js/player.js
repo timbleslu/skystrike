@@ -1,8 +1,8 @@
 /* SKYSTRIKE — player.js: builds the player for a run: jet, starting numbers and the jet's passive. */
 import * as THREE from '../vendor/three.module.min.js';
 import { JETS, jetStats } from './roster.js';
-import { DIFFS, settings } from './prefs.js';
-import { player, setPlayer } from './state.js';
+import { DIFFS } from './prefs.js';
+import { player, run, setPlayer } from './state.js';
 import { glowTex, scene, terrainH } from './engine.js';
 import { SHAPES } from './airframes.js';
 import { buildHeroJet } from './models.js';
@@ -17,7 +17,7 @@ export function createPlayer(idx) {
   const muzzle = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffd76a, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
   muzzle.position.set(0, 0, -14); muzzle.scale.setScalar(14); muzzle.visible = false; mesh.add(muzzle);
   mesh.userData.muzzle = muzzle;
-  const maxHp = Math.round(st.maxHp * DIFFS[settings.difficulty].hp);
+  const maxHp = Math.round(st.maxHp * DIFFS[run.rules.difficulty].hp);
   const maxShield = Math.round(36 + j.armor * 3);
   setPlayer({
     jet: j, stats: st, group: mesh,

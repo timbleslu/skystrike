@@ -1,5 +1,6 @@
 /* SKYSTRIKE — audio.js: the sound engine: cannon, engine, warnings, menu cues, and the samples in assets/audio. */
 import { clamp } from './core.js';
+import { vary } from './random.js';
 import { settings } from './prefs.js';
 import { game, weather } from './state.js';
 import { camera } from './engine.js';
@@ -39,7 +40,7 @@ export class AudioEngine {
     this.master.connect(this.ctx.destination);
     const b = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
     const d = b.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    for (let i = 0; i < d.length; i++) d[i] = vary(-1, 1);
     this.noiseBuf = b;
     this.on = true;
     // Browsers keep sound off until the first tap or key, and a hidden tab must not go on playing.

@@ -1,6 +1,7 @@
 /* SKYSTRIKE — enemies/patrol.js: the fighter that searches for the player on a stealth mission (ADR-0006). */
 import * as THREE from '../../vendor/three.module.min.js';
-import { clamp, rand, TWO_PI } from '../core.js';
+import { clamp, TWO_PI } from '../core.js';
+import { rand } from '../random.js';
 import { game, player } from '../state.js';
 import { fwdQ, t3, UPV } from '../vec.js';
 import { animEngines } from '../models.js';

@@ -1,12 +1,11 @@
 /* SKYSTRIKE — core.js: the rules as plain functions of their arguments: flight, aiming, damage, waves, weather, stars.
    They never read live state, so tests call them directly. */
+import { makeRng, rand } from './random.js';
 
 export const TWO_PI = Math.PI * 2;
 export const DEG = Math.PI / 180;
 export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
-export const rand = (a, b) => a + Math.random() * (b - a);
-export const randInt = (a, b) => Math.floor(rand(a, b + 1));
 export const damp = (a, b, rate, dt) => lerp(a, b, 1 - Math.exp(-rate * dt));
 
 // 32-bit avalanche shared by the weather / daily / weekly seeds.
@@ -20,11 +19,10 @@ function _mix32(x) {
 
 /* ---------------- weather ---------------- */
 export const NIGHT_RADAR_MUL = 0.75;   // night (TOD index 2) additionally shortens radar detection
-// fogMul is the gameplay-facing fog factor; the actual scene.fog.density comes from fogDensityFor.
 export const WEATHER = {
-  clear: { radarMul: 1.0, lockRangeMul: 1.0,  lockSpeedMul: 1.0,  fogMul: 1.0 },
-  fog:   { radarMul: 0.6, lockRangeMul: 0.65, lockSpeedMul: 1.15, fogMul: 11.4 },
-  storm: { radarMul: 0.7, lockRangeMul: 0.6,  lockSpeedMul: 1.35, fogMul: 5.7 },
+  clear: { radarMul: 1.0, lockRangeMul: 1.0,  lockSpeedMul: 1.0 },
+  fog:   { radarMul: 0.6, lockRangeMul: 0.65, lockSpeedMul: 1.15 },
+  storm: { radarMul: 0.7, lockRangeMul: 0.6,  lockSpeedMul: 1.35 },
 };
 export function resolveWeather(type, tod) {
   const w = WEATHER[type] || WEATHER.clear;
@@ -34,7 +32,6 @@ export function resolveWeather(type, tod) {
     radarMul: w.radarMul * night,
     lockRangeMul: w.lockRangeMul,
     lockSpeedMul: w.lockSpeedMul,
-    fogMul: w.fogMul,
   };
 }
 export function rollWeather(seed) {
@@ -273,17 +270,6 @@ export function tutorialNext(step, event) {
 }
 
 /* ---------------- daily challenge ---------------- */
-// mulberry32: same seed → same stream of floats in [0,1).
-export function makeRng(seed) {
-  let a = (seed | 0) >>> 0;
-  return function () {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 // Never reads the clock — the caller passes the date in.
 export function dailySeedFor(y, m, d) {
   return _mix32((((y | 0) * 12 + ((m | 0) - 1)) * 31 + ((d | 0) - 1)) | 0);
@@ -357,8 +343,7 @@ export function isWildcardWave(wave, isBoss, roll) {
 }
 // Decides a whole Endless wave up front; nextWave (waves.js) carries it out. ctx = { wave, strike, difficulty,
 // weatherSeed, lockWeather, weeklyAces, weeklyWavePlan, countDelta, groundAllowed, bossWaveNext, rivalDue, rng }.
-// CONTRACT: rng() is drawn in the exact order (with randInt(a,b) expanded as a + floor(rng()·(b+1−a)))
-// of the old inline nextWave, so rng === Math.random consumes the global stream byte-identically.
+// CONTRACT: the order of the rng() draws. Changing it changes every Daily and Weekly.
 // Boss-schedule state comes in via ctx and goes out on the manifest — never a side effect.
 export function composeWave(ctx) {
   const rng = ctx.rng, wave = ctx.wave;

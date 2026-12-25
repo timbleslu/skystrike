@@ -1,8 +1,9 @@
 import './lib/blank-page.js';
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.min.js';
+import { buildEffectRenderer, particles, releaseParticle, spawnMissileTrail, spawnTrail } from '../js/effects.js';
 import { spawnBullet } from '../js/combat.js';
-import { buildAssets, buildEffectRenderer, camera, particles, releaseParticle, scene, spawnMissileTrail, spawnTrail } from '../js/engine.js';
+import { buildAssets, camera, scene } from '../js/engine.js';
 import { bullets } from '../js/state.js';
 
 buildAssets();

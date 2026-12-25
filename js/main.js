@@ -1,15 +1,19 @@
-/* SKYSTRIKE — main.js: the game loop. stepFlight moves the world by dt; animate draws one frame. */
+/* SKYSTRIKE — main.js: the game loop. stepFlight moves the fight on by one step; animate draws one picture. */
 import { clamp } from './core.js';
 import { enemies, game, player, run } from './state.js';
 import { audio } from './audio.js';
 import { tickMusic } from './music.js';
 import {
-  camera, clock, cullDistantEnemies, drawWeatherOverlay, h2d, platform, renderFrame, seaMat, updateClouds, updatePlayerShadow, updateSunRig, updateWeather
+  camera, clock, cullDistantEnemies, drawWeather, drawWeatherOverlay, h2d, platform, renderFrame, seaMat, updatePlayerShadow, updateSunRig
 } from './engine.js';
+import { stepWeather } from './weather.js';
+import { updateParticles } from './effects.js';
 import { updateRibbons } from './trails.js';
+import { drawAhead, rememberPoses } from './smooth.js';
+import { drawPlayer } from './view.js';
 import { updateEnemies } from './enemies/index.js';
 import { updateMission } from './missions.js';
-import { maybeSpawnCrate, updateBullets, updateDecoys, updateFlares, updateLoot, updateMissiles, updateParticles, updatePlayer } from './combat.js';
+import { maybeSpawnCrate, updateBullets, updateDecoys, updateFlares, updateLoot, updateMissiles, updatePlayer } from './combat.js';
 import { handleBossRush, handleWaves } from './waves.js';
 import { drawHUD, drawRadar } from './hud.js';
 import { currentScreen } from './nav.js';
@@ -21,35 +25,44 @@ import { readFlightInput } from './controls.js';
 import { rangeRun, tickRange } from './range.js';
 import { updateWingmen } from './wingmen.js';
 
-// One simulation step for live flight, campaign checks and screenshot tooling.
-// Combat Trance slows the world. Controls, campaign outro timers and friendly shots use real dt.
+/* Combat Trance slows the world, but not the player's own flying and shooting. */
+const worldSpeed = () => player.slow > 0 ? 0.4 : 1;
+
+/* Moves the fight on by dt. The game always takes steps of 1/60 s, so a seed gives the same fight on every device. */
 export function stepFlight(dt) {
   run.time += dt;
-  const speed = player?.slow > 0 ? 0.4 : 1;
-  const worldDt = dt * speed;
+  const speed = worldSpeed(), worldDt = dt * speed;
   readFlightInput();
-  updateWeather(worldDt);
+  stepWeather(worldDt);
   if (!game.campaignEnd?.frozen) updatePlayer(dt);
   tickTutorial();
   updateEnemies(worldDt);
-  cullDistantEnemies();
   updateWingmen(worldDt);
   updateBullets(dt, speed);
   updateMissiles(dt, speed);
   updateFlares(worldDt);
   updateDecoys(dt);
   updateLoot(dt);
-  updateParticles(worldDt);
   for (let i = enemies.length - 1; i >= 0; i--) if (!enemies[i].alive) enemies.splice(i, 1);
   updateMission(worldDt);
   tickCampaignEnd(dt);
-  if (rangeRun) tickRange(dt);
-  else {
-    if (run.mode === 'bossRush') handleBossRush(dt);
-    else handleWaves(dt);
-    maybeSpawnCrate(dt);
+  if (rangeRun) return tickRange(dt);
+  if (run.mode === 'bossRush') handleBossRush(dt);
+  else handleWaves(dt);
+  maybeSpawnCrate(dt);
+}
+
+const STEP = 1 / 60;
+let ahead = 0;                         // seconds between the last step and now
+/* The steps that are due: often one, none or two when screen and clock drift apart, three after a slow frame. */
+function fly(dt) {
+  ahead += dt;
+  while (ahead > STEP - 1e-6 && game.state === 'playing' && !game.paused) {
+    ahead -= STEP;
+    rememberPoses();
+    stepFlight(STEP);
   }
-  return worldDt;
+  if (ahead > STEP) ahead = 0;         // a step paused or ended the run
 }
 
 let hangarCoverT = 0;
@@ -66,17 +79,26 @@ export function animate() {
   const covered = hangarVisible && currentScreen === 'hangar';
   if (!covered) hangarCoverT = 0; else if (!hangarCoverT) hangarCoverT = performance.now();
   if (covered && performance.now() - hangarCoverT > 600) return;
-  if (seaMat) seaMat.uniforms.time.value = clock.elapsedTime;
-  updateSunRig();
-  if (game.paused) { renderFrame(); return; }
-  updateClouds(dt);
-
+  const paused = game.paused;
+  if (game.state === 'playing' && !paused) fly(dt);
+  drawAhead(ahead / STEP, () => {
+    if (seaMat) seaMat.uniforms.time.value = clock.elapsedTime;
+    updateSunRig();
+    if (!paused) draw(dt);
+    renderFrame();
+  });
+}
+/* Everything in the picture that moves with time and not only with the fight. */
+function draw(dt) {
   if (game.state === 'hangar') {
     if (platform) platform.children[1].rotation.z += dt * 0.6;
   } else if (game.state === 'playing') {
-    const worldDt = stepFlight(dt);
-    if (rangeRun && game.state !== 'playing') { renderFrame(); return; }
+    const worldDt = dt * worldSpeed();
+    cullDistantEnemies();
+    drawPlayer(dt);
+    updateParticles(worldDt);
     updateCamera(dt);
+    drawWeather(worldDt);
     updateRibbons(worldDt);
     updatePlayerShadow();
     audio.setEngineJet(player.jet && player.jet.id, player.throttle, clamp(player.speed / player.stats.maxSpeed, 0, 1));
@@ -87,5 +109,4 @@ export function animate() {
     updateParticles(dt); updateRibbons(dt);
     camera.updateMatrixWorld();
   }
-  renderFrame();
 }

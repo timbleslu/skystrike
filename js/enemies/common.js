@@ -1,10 +1,13 @@
 /* SKYSTRIKE — enemies/common.js: what several enemies share: where they appear, how they fly, their weapons, trails and markers. */
 import * as THREE from '../../vendor/three.module.min.js';
-import { clamp, clearLockIf, damp, EVADE, evadeDecision, rand, randInt, TWO_PI } from '../core.js';
+import { clamp, clearLockIf, damp, EVADE, evadeDecision, TWO_PI } from '../core.js';
+import { dice, rand, randInt } from '../random.js';
 import { decoys, flares, missiles, player, run } from '../state.js';
 import { dirToQuat, fwdQ, q1, q2, t1, t2, t4, t5, tLead, ZAX } from '../vec.js';
 import { audio } from '../audio.js';
-import { ASSET, despawnEnemy, inCloud, scene, SEA_LEVEL_Y, spawnTrail, terrainH } from '../engine.js';
+import { ASSET, despawnEnemy, scene, SEA_LEVEL_Y, terrainH } from '../engine.js';
+import { inCloud } from '../weather.js';
+import { spawnTrail } from '../effects.js';
 import { interceptPoint, spawnBullet, spawnMissile } from '../combat.js';
 
 /* ---------------- describing one ---------------- */
@@ -152,7 +155,7 @@ export function enemyFireGun(e, at = null) {
   e.bulletAmmo--;
   let aimPos;
   if (at && at.alive) { aimPos = interceptPoint(e.group.position, at.group.position, at.vel, 1100, tLead) || at.group.position; }
-  else if (decoys.length && Math.random() < 0.6) { aimPos = decoys[(Math.random() * decoys.length) | 0].mesh.position; }
+  else if (decoys.length && dice() < 0.6) { aimPos = decoys[randInt(0, decoys.length - 1)].mesh.position; }
   else { aimPos = interceptPoint(e.group.position, player.group.position, player.vel, 1100, tLead) || player.group.position; }
   const dir = t1.copy(aimPos).sub(e.group.position).normalize();
   dir.x += rand(-0.03, 0.03); dir.y += rand(-0.03, 0.03); dir.normalize();

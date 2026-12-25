@@ -1,8 +1,9 @@
 /* SKYSTRIKE — enemies/bomber.js: big, slow and passing through: the bomber, the courier to chase, the bomber on a raid. */
 import * as THREE from '../../vendor/three.module.min.js';
-import { clamp, damp, rand } from '../core.js';
-import { DIFFS, settings } from '../prefs.js';
-import { player } from '../state.js';
+import { clamp, damp } from '../core.js';
+import { rand } from '../random.js';
+import { DIFFS } from '../prefs.js';
+import { player, run } from '../state.js';
 import { dirToQuat, fwdOf, fwdQ, q1, q2, t1, t2, t3, t4, t5, ZAX } from '../vec.js';
 import { t, tf } from '../i18n.js';
 import { terrainH } from '../engine.js';
@@ -110,11 +111,11 @@ function crossSky(e, dt) {
   tickHitFlash(e, dt, 0.08);
   const d = e.group.position.distanceTo(player.group.position);
   const canShoot = !player.stealth && player.empBurst <= 0 && !(e.stun > 0);
-  if (d < 1500 && canShoot && e.bulletAmmo > 0) { e.fireCd -= dt; if (e.fireCd <= 0) { enemyFireGun(e); e.fireCd = rand(0.5, 1.0) * DIFFS[settings.difficulty].fire; } }
+  if (d < 1500 && canShoot && e.bulletAmmo > 0) { e.fireCd -= dt; if (e.fireCd <= 0) { enemyFireGun(e); e.fireCd = rand(0.5, 1.0) * DIFFS[run.rules.difficulty].fire; } }
   e.missileCd -= dt;
   if (d < 2600 && canShoot && player.jammer <= 0 && e.missileAmmo > 0 && e.missileCd <= 0 && activeEnemyMissiles() < 6) {
     enemyFireMissile(e, t1.copy(player.group.position).sub(e.group.position).normalize());
-    e.missileCd = rand(4, 7) * DIFFS[settings.difficulty].missile;
+    e.missileCd = rand(4, 7) * DIFFS[run.rules.difficulty].missile;
   }
   if (nearestMissileSq(e) < 640000) { e.flareCd -= dt; if (e.flareCd <= 0 && e.flareAmmo > 0) { enemyFlares(e); e.flareCd = 2.2; } }
   if (e.group.position.distanceToSquared(e.spawnPos) > 144000000) {

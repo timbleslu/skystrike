@@ -1,5 +1,6 @@
 /* SKYSTRIKE — state.js: what is happening in the game right now. Only state that several files change lives here.
    Anything one file changes belongs to that file; the player's saved choices are `settings` in prefs.js. */
+import { seedDice } from './random.js';
 
 /* ---------------- flags and timers ---------------- */
 
@@ -48,17 +49,24 @@ export function resetFlight() { Object.assign(game, freshFlight()); }
 
 /* ---------------- one of each: read them directly, replace them through the function ---------------- */
 
+/* What the player's settings decide about a fight. In the Daily and the Weekly it is this, the same for everyone. */
+export const SHARED_RULES = { difficulty: 1, groundWar: true, rivalEnabled: false, startWingman: true };
+
 /* The run's counters, for grading, stars and achievements. A campaign operation is one run. */
-function freshRun(mode = 'endless', seed = 1) {
+function freshRun(mode = 'endless', seed = 1, rules = SHARED_RULES) {
   return {
-    mode, seed,
+    mode,
+    seed,                        // everything the fight leaves to chance follows from it (random.js)
+    rules,                       // the settings, or SHARED_RULES
+    queued: 0, crates: 0,        // spawns and supply crates so far; each rolls its own dice
     time: 0,                     // seconds flown. Pausing stops it, so rules and in-flight timers read this, never the real clock
     shots: 0, hits: 0, missiles: 0, kills: 0, ground: 0, boss: 0, missions: 0, escortKills: 0,
     pMissiles: 0, pGunKills: 0, pFlares: 0, lastRivalWave: 0, damageTaken: 0, cleanWaves: 0,
   };
 }
 export let run = freshRun();
-export function startRun(mode, seed) { run = freshRun(mode, seed); }
+/** @param {string} [mode] @param {number} [seed] @param {typeof SHARED_RULES} [rules] */
+export function startRun(mode, seed, rules) { run = freshRun(mode, seed, rules); seedDice(run.seed); }
 
 /** @type {Player | null} */
 export let player = null;
@@ -93,5 +101,10 @@ export const decoys = [];
 export const loots = [];
 /** Spawns waiting their turn; a few run each frame, so a wave does not cause a hitch. @type {(() => void)[]} */
 export const pendingSpawns = [];
-/** Weather now. engine.js sets it; lock range, radar and fog read it. */
-export const weather = { type: 'clear', radarMul: 1.0, lockRangeMul: 1.0, lockSpeedMul: 1.0, fogMul: 1.0 };
+/** The weather now. setWeather in weather.js changes it. */
+export const weather = {
+  type: 'clear',
+  blend: 1,                      // 0..1, how far it has built up
+  lockRangeMul: 1, lockSpeedMul: 1,
+  fullLockRangeMul: 1,           // lockRangeMul down in the fog; it recovers as the player climbs out
+};

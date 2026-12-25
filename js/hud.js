@@ -1,11 +1,11 @@
 /* SKYSTRIKE — hud.js: canvas HUD renderer. Reads global game state, writes the 2D canvas context. No DOM. */
-import { clamp, DEG, lerp, nextWaypoint, TWO_PI } from './core.js';
+import { clamp, DEG, lerp, nextWaypoint, resolveWeather, TWO_PI } from './core.js';
 import { enemies, game, loots, missiles, mission, player, run, sortie, weather, wingmen } from './state.js';
 import { fwdOf, fwdQ, rightOf, t1, t2, t3, t4, t5, upOf } from './vec.js';
 import { HUD, HUDFONT, prefersReducedMotion, rgba } from './theme.js';
 import { t, tf } from './i18n.js';
 import { audio } from './audio.js';
-import { camera, H, h2d, radarCanvas, radarCtx, terrainH, W } from './engine.js';
+import { camera, H, h2d, radarCanvas, radarCtx, terrainH, timeOfDay, W } from './engine.js';
 import { levelRunDelta, runKills, STAR_KILL_FRAC, starCondLive } from './meta.js';
 import { allies, fmtClock, objectiveText, playerAGL } from './missions.js';
 import { lowHull } from './combat.js';
@@ -838,7 +838,7 @@ export function drawRadar() {
   const Fx = fx / fl, Fz = fz / fl, Rx = -Fz, Rz = Fx;
   const range = 6500;
   // weather + night shorten detection: contacts beyond detR drop off the scope entirely
-  const detR = range * (weather.radarMul || 1);
+  const detR = range * resolveWeather(weather.type, timeOfDay).radarMul;
   const detR2 = detR * detR;
 
   ctx.fillStyle = 'rgba(255,185,56,0.07)';   // forward FOV wedge

@@ -1,7 +1,8 @@
 /* SKYSTRIKE — enemies/fighter.js: the plain fighter, and the dogfight every enemy jet flies. */
-import { clamp, enemyIsAimingPlayer, enemyTacticalState, gunRunCadence, lerp, pickArchetype, pincerSign, rand, shouldJink } from '../core.js';
-import { DIFFS, settings } from '../prefs.js';
-import { enemies, game, player, wingmen } from '../state.js';
+import { clamp, enemyIsAimingPlayer, enemyTacticalState, gunRunCadence, lerp, pickArchetype, pincerSign, shouldJink } from '../core.js';
+import { dice, rand } from '../random.js';
+import { DIFFS } from '../prefs.js';
+import { enemies, game, player, run, wingmen } from '../state.js';
 import { fwdQ, t1, t2, t3, t4, t5, tA, tLead, UPV } from '../vec.js';
 import { terrainH } from '../engine.js';
 import { FIGHTER_SHAPES } from '../airframes.js';
@@ -43,9 +44,9 @@ export function dogfightNumbers(changes = {}) {
 /* Character: some are aggressive, and the archetype decides the habits (pickArchetype in core.js). */
 /** @param {Enemy} e @param {boolean} exotic */
 export function temper(e, exotic = false) {
-  e.aggressive = Math.random() < 0.4;
+  e.aggressive = dice() < 0.4;
   if (e.aggressive) e.fireCd = rand(0.45, 1.1);
-  e.archetype = pickArchetype(Math.random, game.wave, { elite: exotic });
+  e.archetype = pickArchetype(dice, game.wave, { elite: exotic });
 }
 /** @param {Enemy} e */
 export function fighterSetup(e) {
@@ -144,14 +145,14 @@ export function dogfight(e, dt) {
   e.aimingPlayer = false;
   if (e.state === 'engage' && visible && !scrambled) {
     const ang = nf.angleTo(toP);
-    const df = DIFFS[settings.difficulty].fire, dms = DIFFS[settings.difficulty].missile;
+    const df = DIFFS[run.rules.difficulty].fire, dms = DIFFS[run.rules.difficulty].missile;
     const enr = e.phase >= 3 ? 0.42 : e.phase >= 2 ? 0.55 : 1;   // boss phases tighten fire cadence
     e.fireCd -= dt;
     const gunCone = e.gunRun > 0 ? 0.34 : 0.24;
     const ai = _aimIn; ai.ang = ang; ai.dist = dist; ai.gunCone = gunCone; ai.gunRange = d.gunRange; ai.canSee = visible;
     e.aimingPlayer = enemyIsAimingPlayer(ai);
     if (ang < gunCone && dist < d.gunRange && e.fireCd <= 0 && e.bulletAmmo > 0) {
-      const wm = (wingmen.length && Math.random() < (e.headhunter ? 0.75 : 0.34)) ? firstAliveWingman() : null;
+      const wm = (wingmen.length && dice() < (e.headhunter ? 0.75 : 0.34)) ? firstAliveWingman() : null;
       enemyFireGun(e, wm);
       for (let i = 1; i < d.rounds; i++) enemyFireGun(e);
       if (elite && e.gunRun > 0 && dist < 900) enemyFireGun(e);

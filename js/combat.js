@@ -1,23 +1,21 @@
-/* SKYSTRIKE — combat.js: the player's flight and weapons, bullets, missiles, flares, pickups, particles, damage and target selection. */
+/* SKYSTRIKE — combat.js: the player's flight and weapons, bullets, missiles, flares, pickups, damage and target selection. */
 import * as THREE from '../vendor/three.module.min.js';
 import {
   advanceLock, aimAssistCfg, aimAssistStep, AWACS_COOLDOWNS, AWACS_JAM_TIME, AWACS_USES_MAX, awacsResolve, awardHit, awardKill, clamp, damp, EVADE, heatStep,
-  lerp, rand, randInt, resolveDamage, STEER, steerCommand, streakStep, sweepHit, TERRAIN_MAX_H, TWO_PI
+  lerp, resolveDamage, STEER, steerCommand, streakStep, sweepHit, TERRAIN_MAX_H, TWO_PI
 } from './core.js';
+import { dice, ownDice, rand, vary } from './random.js';
 import { DIFFS, settings } from './prefs.js';
 import { bullets, decoys, enemies, flares, game, loots, missiles, mission, player, run, sortie, weather, wingmen } from './state.js';
 import { dirToQuat, fwdOf, q1, q2, rightOf, t1, t2, t3, t4, t5, tA, tLead, upOf, UPV, ZAX, ZERO } from './vec.js';
 import { refillAmmo } from './upgrades.js';
 import { t, tf } from './i18n.js';
 import { audio } from './audio.js';
-import {
-  ASSET, buildCrate, buildMissileMesh, camera, cloudPuffTex, despawnObject, detachFromScene, fireTex, glowTex,
-  holoTint, inCloud, particles, particleSpark, particleSprite, releaseParticle, scene, SEA_LEVEL_Y, spawnMissileTrail, spawnShockwave, spawnTrail, terrainH
-} from './engine.js';
-import { playerRibbons, ribbonEmit } from './trails.js';
-import { FLIPBOOKS, flipReady, flipSprite, setFlipFrame } from './fx-flip.js';
+import { ASSET, buildCrate, buildMissileMesh, despawnObject, detachFromScene, holoTint, scene, terrainH } from './engine.js';
+import { inCloud } from './weather.js';
+import { explode, firePdBeam, spawnMissileTrail, spawnShockwave, spawnSmoke, spawnTrail, updatePdBeams } from './effects.js';
 import { SHAPES } from './airframes.js';
-import { animEngines, buildJet } from './models.js';
+import { buildJet } from './models.js';
 import { removeEnemy } from './enemies/common.js';
 import { allyGroundY, missionKill, onStealthKill } from './missions.js';
 import { spawnDamageNumber, spawnHitMarker } from './hud.js';
@@ -85,7 +83,7 @@ export function fireGun() {
   }
   player.bullets = Math.max(0, player.bullets - offs.length);
   const mz = player.group.userData.muzzle;
-  if (mz) { mz.visible = true; mz.scale.setScalar(rand(11, 18)); mz.material.rotation = rand(0, TWO_PI); player.muzzleT = 0.045; }
+  if (mz) { mz.visible = true; mz.scale.setScalar(vary(11, 18)); mz.material.rotation = vary(0, TWO_PI); player.muzzleT = 0.045; }
   player.shake = Math.max(player.shake, 0.12);
   player.firingT = 0.12;   // stealth detection tell (missions.js)
   audio.gun();
@@ -187,7 +185,7 @@ export function spawnMissile(pos, dir, target, enemy, dmgMul) {
 export function lureFor(m, lures, reachSq, chance, owner = undefined) {
   for (const lure of lures) {
     if (lure.owner !== owner || lure.life <= 0 || (m.resisted && m.resisted.includes(lure)) || m.mesh.position.distanceToSquared(lure.mesh.position) >= reachSq) continue;
-    if (Math.random() < chance) return lure;
+    if (dice() < chance) return lure;
     (m.resisted || (m.resisted = [])).push(lure);
   }
   return null;
@@ -226,13 +224,13 @@ export function updateMissiles(dt, ts) {
     m.mesh.position.addScaledVector(m.vel, sdt);
     dirToQuat(cur, m.mesh.quaternion);
 
-    if (m.exhaust) m.exhaust.scale.setScalar(5.5 + 1.6 * (m.speed / m.maxSpeed) + rand(-0.5, 0.5));
+    if (m.exhaust) m.exhaust.scale.setScalar(5.5 + 1.6 * (m.speed / m.maxSpeed) + vary(-0.5, 0.5));
     m.smokeT -= sdt; if (m.smokeT <= 0) { spawnMissileTrail(m.mesh.position, m.trailColor); m.smokeT = 0.02; }
 
     let hit = false;
     if (m.enemy) {
       // POINT-DEFENSE LASER
-      if (player.pointDefense && m.armed <= 0 && m.mesh.position.distanceToSquared(player.group.position) < 810000 && Math.random() < player.pointDefense * sdt * 3.2) {
+      if (player.pointDefense && m.armed <= 0 && m.mesh.position.distanceToSquared(player.group.position) < 810000 && dice() < player.pointDefense * sdt * 3.2) {
         firePdBeam(player.group.position, m.mesh.position, 0x9ff0ff);
         explode(m.mesh.position, false); audio.blip(1500, 0.05, 'square', 0.07, 900); hit = true;
       }
@@ -240,7 +238,7 @@ export function updateMissiles(dt, ts) {
       if (!hit && player.escortPD && m.armed <= 0) {
         for (let wi = 0; wi < wingmen.length; wi++) {
           const w = wingmen[wi]; if (!w.alive) continue;
-          if (m.mesh.position.distanceToSquared(w.group.position) < 422500 && Math.random() < 0.55 * sdt * 3.2) {
+          if (m.mesh.position.distanceToSquared(w.group.position) < 422500 && dice() < 0.55 * sdt * 3.2) {
             firePdBeam(w.group.position, m.mesh.position, w.cca ? 0x49b6ff : 0x2dffb0);
             explode(m.mesh.position, false); audio.blip(1400, 0.05, 'square', 0.06, 850); hit = true; break;
           }
@@ -305,8 +303,8 @@ export function deployFlares() {
   for (let i = 0; i < missiles.length; i++) {
     const m = missiles[i];
     if (!m.enemy || m.decoyed) continue;
-    if (m.mesh.position.distanceToSquared(player.group.position) < 1440000 && Math.random() < grab) {
-      m.decoy = flares[first + Math.floor(Math.random() * count)]; m.decoyed = true;
+    if (m.mesh.position.distanceToSquared(player.group.position) < 1440000 && dice() < grab) {
+      m.decoy = flares[first + Math.floor(dice() * count)]; m.decoyed = true;
     }
   }
   audio.flare();
@@ -370,7 +368,9 @@ function spawnCrate(pos) {
 export function maybeSpawnCrate(dt) {
   if (game.campaignMode && sortie.noSupport) return;
   game.crateTimer -= dt;
-  if (game.crateTimer > 0) return;
+  if (game.crateTimer <= 0) ownDice('crate ' + run.crates++, dropCrate);
+}
+function dropCrate() {
   // gap stretches from ~11-17s to ~18-28s by wave 14 so late-game resource pressure returns
   const lateF = clamp((game.wave - 4) / 10, 0, 1);
   game.crateTimer = rand(11 + 7 * lateF, 17 + 11 * lateF);
@@ -427,141 +427,11 @@ export function updateLoot(dt) {
   }
 }
 
-/* ---------------- particles ---------------- */
-const _xpV = new THREE.Vector3(), _xpW = new THREE.Vector3();   // explode()-only scratch: callers may pass the shared t1 as `pos` (flakBurst)
-/* one Blender flipbook sprite as a particle (fx-flip.js); bottom-pivot books sit on `pos` */
-export function spawnFlip(name, pos, size, life, tint, vel, grow) {
-  const F = FLIPBOOKS[name];
-  const s = flipSprite(name, 1, F.bottom ? 0 : rand(0, TWO_PI));
-  if (tint != null) s.material.color.setHex(tint);
-  s.position.copy(pos); if (F.bottom) s.position.y += size * 0.5;
-  s.scale.setScalar(size); scene.add(s);
-  particles.push({ mesh: s, vel: vel || null, life, max: life, type: 'flip', flip: name, frames: F.frames, grow: grow || 0, rot: F.bottom ? 0 : rand(-0.3, 0.3) });
-  return s;
-}
-export function explode(pos, big) {
-  audio.explode(big, pos);
-  // white-hot core flash
-  const f = particleSprite(glowTex(), true, false, 0xfff2cc, 1);
-  f.position.copy(pos); f.scale.setScalar(big ? 110 : 55); scene.add(f);
-  particles.push({ mesh: f, life: 0.22, max: 0.22, type: 'flash', grow: big ? 320 : 180 });
-  // additive fireball bloom
-  const glow = particleSprite(glowTex(), true, false, 0xff8a30, 0.5);
-  glow.position.copy(pos); glow.scale.setScalar(big ? 190 : 100); scene.add(glow);
-  particles.push({ mesh: glow, life: 0.5, max: 0.5, type: 'flash', grow: big ? 110 : 60, op: 0.5 });
-  // fireball: rendered flipbook (fireball → smoke) when loaded, else churning procedural sprites
-  if (flipReady('explosion')) {
-    for (let i = 0; i < (big ? 3 : 2); i++) {
-      const fb = flipSprite('explosion', 1, rand(0, TWO_PI));
-      fb.position.copy(pos).add(_xpV.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(big ? 14 : 6));
-      fb.scale.setScalar(rand(0.85, 1.15) * (big ? 260 : 130)); scene.add(fb);
-      const life = rand(1.7, 2.2);
-      particles.push({ mesh: fb, vel: new THREE.Vector3(rand(-8, 8), rand(4, 14), rand(-8, 8)), life, max: life, type: 'flip', flip: 'explosion', frames: 64, grow: big ? 40 : 22, rot: rand(-0.4, 0.4) });
-    }
-  }
-  const nf = flipReady('explosion') ? 0 : big ? 7 : 4;
-  for (let i = 0; i < nf; i++) {
-    const fb = particleSprite(fireTex(), true, false, 0xffffff, 0.95, rand(0, TWO_PI));
-    fb.position.copy(pos).add(_xpV.set(rand(-1, 1), rand(-1, 1), rand(-1, 1)).multiplyScalar(big ? 16 : 7));
-    fb.scale.setScalar(rand(0.7, 1.3) * (big ? 95 : 48)); scene.add(fb);
-    particles.push({ mesh: fb, vel: new THREE.Vector3(rand(-26, 26), rand(-6, 44), rand(-26, 26)), life: rand(0.45, 0.8), max: 0.8, type: 'fire', grow: (big ? 70 : 42), rot: rand(-2.4, 2.4) });
-  }
-  // over the particle budget: keep the flash + fireball (the feedback), skip the secondary dressing
-  const rich = particles.length < 620;
-  const n = rich ? (big ? 24 : 13) : 0;
-  for (let i = 0; i < n; i++) {
-    const s = particleSpark(i % 2 ? 0xffaa33 : 0xff6633);
-    s.position.copy(pos);
-    const v = new THREE.Vector3(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize().multiplyScalar(rand(90, 260) * (big ? 1.6 : 1));
-    dirToQuat(_xpV.copy(v).normalize(), s.quaternion); scene.add(s);
-    particles.push({ mesh: s, vel: v, life: rand(0.5, 1.1), max: 1.1, type: 'spark' });
-  }
-
-  const numDebris = !rich ? 0 : big ? randInt(7, 14) : randInt(3, 7);
-  for (let i = 0; i < numDebris; i++) {
-    const m = new THREE.Mesh(ASSET.fragGeo, ASSET.fragMat);
-    m.position.copy(pos).add(_xpV.set(rand(-3, 3), rand(-3, 3), rand(-3, 3)));
-    const vel = new THREE.Vector3(rand(-1, 1), rand(-0.2, 1.5), rand(-1, 1)).normalize().multiplyScalar(rand(80, 220));
-    m.rotation.set(rand(0, TWO_PI), rand(0, TWO_PI), rand(0, TWO_PI));
-    scene.add(m);
-    particles.push({ mesh: m, vel, life: rand(1.5, 3.5), max: 3.5, type: 'debris', emberT: 0 });
-  }
-
-  if (rich && flipReady('smoke')) {   // rendered smoke billows up out of the fireball
-    for (let i = 0; i < (big ? 2 : 1); i++)
-      spawnFlip('smoke', _xpV.copy(pos).add(_xpW.set(rand(-8, 8), rand(0, 10), rand(-8, 8))), (big ? 230 : 130) * rand(0.9, 1.1), rand(2.4, 3.0), 0x7c7f84, new THREE.Vector3(rand(-6, 6), rand(10, 20), rand(-6, 6)), big ? 30 : 16);
-  } else if (rich) for (let i = 0; i < (big ? 9 : 5); i++) spawnSmoke(pos, 0x20242a, big ? 2.6 : 1.5);
-  // ground strikes throw up a ring of dust hugging the deck; at sea, a water column
-  const gh = Math.max(terrainH(pos.x, pos.z), -10);
-  const atSea = terrainH(pos.x, pos.z) < SEA_LEVEL_Y && pos.y - SEA_LEVEL_Y < 40;
-  if (rich && atSea && flipReady('splash')) {
-    spawnFlip('splash', _xpV.set(pos.x, SEA_LEVEL_Y, pos.z), big ? 240 : 140, 1.1, null, null, 0);
-  } else if (rich && pos.y - gh < 30) {
-    for (let i = 0; i < (big ? 8 : 5); i++) {
-      const a = rand(0, TWO_PI), r = rand(10, big ? 60 : 34);
-      const d = particleSprite(cloudPuffTex(), false, true, 0x8a7a62, 0.55, rand(0, TWO_PI));
-      d.position.set(pos.x + Math.cos(a) * r, gh + rand(4, 14), pos.z + Math.sin(a) * r);
-      d.scale.setScalar(rand(26, 54)); scene.add(d);
-      particles.push({ mesh: d, vel: new THREE.Vector3(Math.cos(a) * 28, rand(6, 16), Math.sin(a) * 28), life: rand(1.2, 2.0), max: 2.0, type: 'smokeS', grow: 30, rot: rand(-0.8, 0.8) });
-    }
-  }
-  if (big) spawnShockwave(pos, 15, 0.5);
-}
-export function spawnSmoke(pos, color, scl) {
-  if (particles.length > 620) return;
-  const m = particleSprite(cloudPuffTex(), false, true, color, 0.55, rand(0, TWO_PI));
-  m.position.copy(pos).add(t1.set(rand(-4, 4), rand(-4, 4), rand(-4, 4)));
-  m.scale.setScalar(scl * rand(16, 26)); scene.add(m);
-  particles.push({ mesh: m, vel: new THREE.Vector3(rand(-8, 8), rand(8, 22), rand(-8, 8)), life: rand(1.0, 1.9), max: 1.9, type: 'smokeS', grow: 26, rot: rand(-1.2, 1.2) });
-}
-export function updateParticles(dt) {
-  // Only advance particles present at frame start. Debris may append fresh embers.
-  for (let i = particles.length - 1; i >= 0; i--) {
-    const p = particles[i];
-    p.life -= dt;
-    if (p.life <= 0) {
-      releaseParticle(p.mesh);
-      const last = particles.pop();
-      if (i < particles.length) particles[i] = last;
-      continue;
-    }
-    const t = clamp(p.life / p.max, 0, 1);
-    if (p.vel) p.mesh.position.addScaledVector(p.vel, dt);
-    if (p.type === 'flash') { p.mesh.scale.addScalar(p.grow * dt); p.mesh.material.opacity = t * (p.op || 0.9); }
-    else if (p.type === 'spark') { p.vel.multiplyScalar(1 - 2 * dt); p.mesh.material.opacity = t; }
-    else if (p.type === 'ring') { const k = 1 + (1 - t) * (p.ringK || 46); p.mesh.scale.setScalar(k); p.mesh.material.opacity = t * t * (p.ringOp || 0.85); if (camera) p.mesh.lookAt(camera.position); }
-    else if (p.type === 'trail') { p.mesh.scale.addScalar(p.grow * dt); p.mesh.material.opacity = t * 0.4; }
-    else if (p.type === 'flip') {
-      setFlipFrame(p.mesh, p.flip, Math.min(p.frames - 1, ((1 - t) * p.frames) | 0));
-      p.mesh.scale.addScalar(p.grow * dt);
-      p.mesh.material.rotation += p.rot * dt;
-      if (p.vel) p.vel.multiplyScalar(1 - 1.5 * dt);
-    }
-    else if (p.type === 'fire' || p.type === 'smokeS') {
-      const fire = p.type === 'fire';
-      p.mesh.scale.addScalar(p.grow * dt);
-      p.mesh.material.rotation += p.rot * dt;
-      p.mesh.material.opacity = fire ? t * t * 0.95 : t * 0.55;
-      p.vel.multiplyScalar(1 - (fire ? 1.2 : 0.9) * dt);
-    }
-    else if (p.type === 'debris') {
-      p.vel.y -= 150 * dt;
-      p.vel.multiplyScalar(1 - 0.5 * dt);
-      p.mesh.rotation.x += dt * 3;
-      p.mesh.rotation.y += dt * 4;
-      p.mesh.scale.setScalar(t * 1.2);
-      p.emberT -= dt;   // hot fragments shed embers for the first half of their life
-      if (p.emberT <= 0 && t > 0.5) { spawnTrail(p.mesh.position, 0xff9540, 0.5, 0.45); p.emberT = 0.07; }
-    }
-    else { p.mesh.scale.addScalar(p.grow * dt); p.mesh.material.opacity = t * 0.5; if (p.vel) p.vel.multiplyScalar(1 - 1.5 * dt); }
-  }
-}
-
 /* ---------------- combat resolution ---------------- */
 export function lowHull() { return player.hp / player.maxHp < 0.3; }
 export function damagePlayer(amt, src) {
   if (player.invuln > 0) return;
-  amt *= DIFFS[settings.difficulty].dmg;
+  amt *= DIFFS[run.rules.difficulty].dmg;
   if (player.dmgReduce) amt *= (1 - player.dmgReduce);
   run.damageTaken += amt;
   game.noDamageWave = false;
@@ -617,7 +487,7 @@ let lastCrit = false;   // set per hit by damageEnemy so the cannon can spawn an
 export function damageEnemy(e, amt, wp, byPlayer = true, byCCA = false) {
   const dr = resolveDamage(
     { hp: e.hp, maxHp: e.maxHp, boss: e.kind.boss, playerDmg: e.playerDmg },
-    { amt, byPlayer, rand: Math.random(),
+    { amt, byPlayer, rand: dice(),
       alphaMul: player.alphaMul, comboDmg: player.comboDmg, combo: player.combo,
       critChance: player.critChance, critMul: player.critMul,
       execThresh: player.execThresh, rpMul: player.rpMul, tpDmg: RP_PER_DAMAGE }
@@ -666,7 +536,7 @@ export function killEnemy(e, byPlayer = true, byCCA = false) {
   if (player.shieldOnKill) player.shield = Math.min(shieldCap, player.shield + player.shieldOnKill);
   if (player.gunScavenge) player.bullets = Math.min(player.maxBullets, player.bullets + player.gunScavenge);
   if (byPlayer && player.slowOnKill) player.slow = Math.max(player.slow, player.slowOnKill);
-  if (player.mslRefund && Math.random() < player.mslRefund) player.missiles = Math.min(player.maxMissiles, player.missiles + 1);
+  if (player.mslRefund && dice() < player.mslRefund) player.missiles = Math.min(player.maxMissiles, player.missiles + 1);
   if (player.chainDmg && !chaining) { chaining = true; chainBlast(e.group.position); if (player.chainProp) chainBlast(e.group.position); chaining = false; }
   if (byPlayer && player.empKill) {   // EMP SUBMUNITIONS: stun nearby foes
     spawnShockwave(e.group.position);
@@ -681,7 +551,7 @@ export function killEnemy(e, byPlayer = true, byCCA = false) {
   if (byPlayer && player.frenzyOnKill) player.frenzy = Math.min(player.frenzyMax, player.frenzy + player.frenzyOnKill);
   for (const counter of kind.counts) run[counter]++;
   kind.killed?.(e);
-  if (kind.loot === 1 || Math.random() < kind.loot) spawnLoot(e.group.position);
+  if (kind.loot === 1 || dice() < kind.loot) spawnLoot(e.group.position);
   removeEnemy(e);
 
   player.killStreak = kr.killStreak;
@@ -954,7 +824,6 @@ export function updatePlayer(dt) {
   player.speed = damp(player.speed, tgtSpeed, (player.highG ? 3.0 : 0.9) * st.accel, dt);
 
   const fwd = fwdOf(player.group, t1);
-  const rgt = rightOf(player.group, t3);
   player.vel.lerp(t2.copy(fwd).multiplyScalar(player.speed), 1 - Math.exp(-3.5 * dt));
   pos.addScaledVector(player.vel, dt);
 
@@ -972,40 +841,7 @@ export function updatePlayer(dt) {
 
   player.stealth = player.stealthField > 0 || inCloud(pos);
 
-  // wingtip vortices while pulling hard: continuous ribbons (trails.js), strength eases in/out
-  const rb = playerRibbons();
-  {
-    const pull = (player.highG || Math.abs(player.pitchRate) > tb * 0.8) && player.speed > 240;
-    rb.tipK += ((pull ? 1 : 0) - rb.tipK) * Math.min(1, dt * 6);
-    const { span } = player.group.userData;
-    ribbonEmit(rb.tipL, t4.copy(pos).addScaledVector(rgt, -span), rb.tipK);
-    ribbonEmit(rb.tipR, t4.copy(pos).addScaledVector(rgt, span), rb.tipK);
-  }
-
-  const engs = player.group.userData.engines;
-  if (engs) {
-    const baseFl = 0.5 + player.throttle * 1.5 + (player.overdrive > 0 ? 2.4 : 0);
-    const glowS = 1 + player.throttle * 1.6 + (player.overdrive > 0 ? 1.8 : 0);
-    for (let i = 0; i < engs.length; i++) {
-      const en = engs[i];
-      // the glow is only the hot nozzle mouth; the faded flame cone carries the plume
-      en.glow.scale.set(1, 1, (0.6 + glowS * 0.15) * (0.9 + Math.random() * 0.2));
-      en.glow.material.opacity = 0.1 + player.throttle * 0.16;
-      en.flame.scale.set(1, 1, baseFl * (0.82 + Math.random() * 0.36));
-      en.flame.material.opacity = 0.32 + player.throttle * 0.45;
-      en.flame.material.color.setHex(player.overdrive > 0 ? 0xff7a2a : player.jet.accent);
-    }
-  }
-
-  // contrails: at full burner, and always in the cold air up high (persistent contrail layer)
-  {
-    const hot = player.overdrive > 0 ? 1 : (player.throttle > 0.95 && player.speed > st.maxSpeed * 0.92) ? 0.55 : 0;
-    const high = clamp((pos.y - 3000) / 900, 0, 1) * 0.8;
-    rb.conK += (Math.max(hot, high) - rb.conK) * Math.min(1, dt * 3);
-    const bk = fwdOf(player.group, t4).multiplyScalar(-1);
-    ribbonEmit(rb.conL, t5.copy(pos).addScaledVector(rgt, -3).addScaledVector(bk, 10), rb.conK);
-    ribbonEmit(rb.conR, t5.copy(pos).addScaledVector(rgt, 3).addScaledVector(bk, 10), rb.conK);
-  }
+  player.pulling = (player.highG || Math.abs(player.pitchRate) > tb * 0.8) && player.speed > 240;
 
   // gun overheat: gunHeat/gunLocked aren't in createPlayer, hence the ?? defaults
   const wantFire = down('Space') || touchBtns.gun || mouseFiring;
@@ -1020,7 +856,7 @@ export function updatePlayer(dt) {
 
   // VECTOR SURGE: plasma wake guts anything you cut close past; missiles keep losing lock
   if (player.vectorSurge > 0) {
-    for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy && Math.random() < 0.6) m.decoyed = true; }
+    for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy && dice() < 0.6) m.decoyed = true; }
     player._wakeT -= dt;
     if (player._wakeT <= 0) {
       const bk = fwdOf(player.group, t4).multiplyScalar(-1);
@@ -1030,43 +866,8 @@ export function updatePlayer(dt) {
     blastEnemies(pos, 38000, 110 * dt, null, true);
   }
 
-  animEngines(player.group, player.throttle);
   player._gpwsT -= dt; if (player.gpws && player._gpwsT <= 0) { audio.ground(); player._gpwsT = 0.5; }
   player.incoming = false;   // once per frame; the HUD MISSILE warning reads it too
   for (let i = 0; i < missiles.length; i++) if (missiles[i].enemy) { player.incoming = true; break; }
   player._missT -= dt; if (player.incoming && player._missT <= 0) { audio.incoming(); player._missT = 0.55; }
-}
-
-/* ---------------- point-defense laser bolts ---------------- */
-const PD_POOL = [];
-const pdBeams = [];
-function getPdBeam() {
-  let b = PD_POOL.pop();
-  if (!b) {
-    const geo = new THREE.CylinderGeometry(0.7, 0.7, 1, 6, 1, true);
-    geo.rotateX(Math.PI / 2); geo.translate(0, 0, -0.5);   // unit length from origin toward -Z (Object3D.lookAt's forward)
-    const mat = new THREE.MeshBasicMaterial({ color: 0x9ff0ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
-    b = new THREE.Mesh(geo, mat); scene.add(b);
-  }
-  b.visible = true; return b;
-}
-function firePdBeam(from, to, color) {
-  const len = from.distanceTo(to); if (len < 1) return;
-  const b = getPdBeam();
-  b.material.color.setHex(color);
-  b.position.copy(from);
-  b.lookAt(to);
-  b.scale.set(1, 1, len);
-  b.material.opacity = 0.95;
-  pdBeams.push({ mesh: b, t: 0.13, max: 0.13 });
-  spawnTrail(to, color, 0.9);   // hit flash at the intercept point
-}
-function updatePdBeams(dt) {
-  for (let i = pdBeams.length - 1; i >= 0; i--) {
-    const p = pdBeams[i]; p.t -= dt;
-    const k = clamp(p.t / p.max, 0, 1);
-    p.mesh.material.opacity = 0.95 * k;
-    p.mesh.scale.x = p.mesh.scale.y = 0.5 + (1 - k) * 1.8;
-    if (p.t <= 0) { p.mesh.visible = false; PD_POOL.push(p.mesh); pdBeams.splice(i, 1); }
-  }
 }

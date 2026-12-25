@@ -8,8 +8,10 @@ const uses = (pattern, among = Object.keys(source)) => among.filter(file => patt
 assert.deepEqual(uses(/localStorage/), ['storage.js'], 'only storage.js may touch localStorage; use store.get and store.set');
 
 // The real clock keeps running while the game is paused. In-flight rules read run.time.
-const RULES = ['core.js', 'combat.js', 'missions.js', 'player.js', 'range.js', 'waves.js', 'wingmen.js', ...Object.keys(source).filter(file => file.startsWith('enemies/'))];
+const RULES = ['core.js', 'combat.js', 'missions.js', 'player.js', 'range.js', 'specials.js', 'waves.js', 'weather.js', 'wingmen.js', ...Object.keys(source).filter(file => file.startsWith('enemies/'))];
 assert.deepEqual(uses(/performance\.now|Date\.now|new Date/, RULES), [], 'read run.time, not the real clock');
+
+assert.deepEqual(uses(/Math\.random/), ['random.js'], 'roll dice() for what decides the fight, vary() for what only looks or sounds');
 
 assert.deepEqual(uses(/showBanner\(\s*['"`]/), [], 'banner text comes from t() or tf(), in all three languages');
 
@@ -23,4 +25,4 @@ const needed = new Set();
 })('js/boot.js');
 for (const file of Object.keys(source)) assert.ok(needed.has('js/' + file), `js/${file} is never loaded: import it where it is used, or delete it`);
 assert.deepEqual(listed.toSorted(), [...needed].toSorted(), 'the modulepreload links in index.html must name exactly the files the game loads');
-console.log('ok - storage, clock, banner and file list rules');
+console.log('ok - storage, clock, dice, banner and file list rules');

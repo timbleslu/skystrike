@@ -38,16 +38,25 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 - A new file needs a `modulepreload` line in `index.html` (test-enforced).
 - Rules that need no live state go in `core.js` as plain functions, with a test.
 
+## The same seed gives the same fight (ADR-0008)
+- `stepFlight` always moves the fight by 1/60 s. What only looks good (camera, particles, contrails, engine glow) runs once per picture, in `draw` of `main.js`.
+- The fight rolls `dice()`, `rand(a, b)`, `randInt(a, b)`. Looks and sounds use `vary()`, `varyInt()`. `Math.random` is allowed in `random.js` only (test-enforced).
+- What must be the same however the player flies gets dice of its own: `ownDice('wave ' + n, fn)`. `queueEnemy` and `queueSpawn` do it for you.
+- Rules read `run.rules.difficulty` (`groundWar`, `rivalEnabled`, `startWingman`), never `settings`: Daily and Weekly have the same rules for everyone.
+- `verify-repeat` flies one seed on three imitation devices and names the first thing that differs.
+
 ## File map
 | File | Owns |
 |---|---|
+| `random.js` | The dice, see above |
 | `core.js` | Pure cores: math, weather, boss phases, wave composition (`composeWave` — rng draw order is a contract), AWACS, aim-assist, steering, targeting, enemy tactical state, campaign progression/rewards, raids/convoys/escort outcomes, terrain height, instruments, units |
 | `state.js` | What is happening now: `game` (flags, timers), `run` (counters, `run.time`), `player`, `mission`, `sortie` (campaign level in progress), `enemies` and the other lists of things in the air, `weather` |
 | `prefs.js` | `settings` (the player's saved choices) and the `SETTINGS` table: default and accepted values of each |
 | `types.d.ts` | What `Player`, `Enemy`, `Missile`, `Mission`, `Level` … contain. Read by the type checker and editors only |
 | `vec.js` · `theme.js` | Shared scratch vectors (`t1…tA`, `q1/q2`) and direction helpers · HUD palettes, menu skins, reduced motion |
 | `i18n.js` + `lang/messages.js` | `t(key)`/`tf(key,vars)`/`jetText`/`techText`/`metaText`; one row per key (EN, ZH, KO) |
-| `engine.js` | Renderer, biomes, ground scatter, post (bloom, grade, sun lens flare; `renderFrame()` — never `renderer.render`), env map, particle pool |
+| `engine.js` | Renderer, biomes, ground scatter, how the weather looks, post (bloom, grade, sun lens flare; `renderFrame()` — never `renderer.render`), env map |
+| `weather.js` · `effects.js` | What the weather does to a flight, and the clouds to hide in · explosions, smoke, flak, trails, particle pool |
 | `audio.js` | Cue levels, variation, spatial playback and the assets/audio WAV list |
 | `music.js` | Soundtrack: which loop fits the moment, download, bar-line blending, stings. Volume `musicVolume`; 0 downloads nothing |
 | `gfx-textures.js` · `atmosphere.js` | GPU-baked tileable noise textures (`bakeTexture`) + CC0 photo terrain detail (`assets/tex/`, packed by `scripts/tex/pack_terrain.py`) · physical sky bake (`core.js` `atmoScatter`), TOD palettes, exponential height fog with sun in-scatter (overrides `THREE.ShaderChunk.fog_*`; every material gets `atmoUniforms`) |
@@ -60,7 +69,7 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 | `combat.js` | Player flight/weapons, shared flare and missile salvos, damage, target selection (`selectLock`), `killEnemy`, AWACS calls |
 | `waves.js` | What attacks and when: `nextWave`/`handleWaves`, `queueEnemy(id, n)`, strike sites, Boss Rush |
 | `range.js` | Training range passes, moving targets, HUD, scoring and per-jet records. Uses `run.time` and bypasses progression. |
-| `main.js` | Game loop `animate` and the shared simulation step `stepFlight` |
+| `main.js` · `smooth.js` · `view.js` | Game loop `animate`, one step of the fight `stepFlight` · movement between two steps · how the player's jet looks in each picture |
 | `wingmen.js` | Wingmen and CCA drones, orders, steering and weapons |
 | `meta.js` | Persistent progression (SP, jets, skins, perks, achievements, stars, campaign saves) |
 | `opmap.js` | `OPERATIONS` campaign data with briefingKeys prefixes (one war, 4 acts, 18 missions incl. 2 branch alternates) |

@@ -2,8 +2,8 @@
 import './lib/blank-page.js';
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.min.js';
+import { loadDice, seedDice } from '../js/random.js';
 import { deployFlares, lureFor, spawnMissile } from '../js/combat.js';
-import { makeRng } from '../js/core.js';
 import { buildAssets } from '../js/engine.js';
 import { JETS } from '../js/roster.js';
 import { specialSlot, useSpecial, wingmanSpecial } from '../js/specials.js';
@@ -23,7 +23,7 @@ Object.assign(player, { mslEvade: 0, missileDmgMul: 1.3, wingDmgMul: 1.4, mslSwa
 setPlayer(player);
 buildAssets();
 cacheEl();
-Math.random = makeRng(183);
+seedDice(183);
 
 spawnMissile(new V(), new V(0, 0, -1), null, true, 1);
 deployFlares();
@@ -49,9 +49,9 @@ for (const [i, m] of missiles.slice(1).entries()) {
 
 // A flare gets one chance to fool a missile, however many frames the missile spends near it.
 const near = { mesh: new THREE.Group(), life: 3, owner: 'enemy' }, m = { mesh: new THREE.Group() };
-Math.random = () => 0.99;
+loadDice(() => 0.99);
 assert.equal(lureFor(m, [near], 100, 0.45, 'enemy'), null, 'the first chance is lost');
-Math.random = () => 0;
+loadDice(() => 0);
 assert.equal(lureFor(m, [near], 100, 0.45, 'enemy'), null, 'and never offered again');
 assert.ok(lureFor(m, [near, { ...near }], 100, 0.45, 'enemy'), 'a new flare is a new chance');
 assert.equal(lureFor({ mesh: m.mesh }, [near], 100, 0.45, 'player'), null, 'only flares of the named side count');

@@ -1,13 +1,15 @@
 /* SKYSTRIKE — enemies/raider.js: a fighter that attacks a friendly convoy, transport, outpost or ship before it turns on the player. */
-import { lerp, raidMode, rand } from '../core.js';
-import { DIFFS, settings } from '../prefs.js';
+import { lerp, raidMode } from '../core.js';
+import { vary } from '../random.js';
+import { DIFFS } from '../prefs.js';
 import { player, run } from '../state.js';
 import { fwdOf, fwdQ, t1, t2, t3, t4, t5 } from '../vec.js';
 import { t } from '../i18n.js';
 import { audio } from '../audio.js';
 import { SEA_LEVEL_Y, terrainH } from '../engine.js';
+import { spawnSmoke } from '../effects.js';
 import { animEngines } from '../models.js';
-import { spawnBullet, spawnSmoke } from '../combat.js';
+import { spawnBullet } from '../combat.js';
 import { damageAlly, missionNotes, pickRaidTarget } from '../missions.js';
 import { radioKey } from '../ui-hud.js';
 import { faceAlong, flyFighter, leaveTrail, raidPoint, tickHitFlash, updateMarker } from './common.js';
@@ -79,8 +81,8 @@ function raid(e, dt) {
       if (e.raidFireCd <= 0) {
         e.raidFireCd = 0.2;
         spawnBullet(true, 4, 1.1, ep, nf, 12, toT, 1150);
-        damageAlly(tg, (RAID_DMG[tg.kind] || 2) * DIFFS[settings.difficulty].dmg);
-        if (Math.random() < 0.35) spawnSmoke(t1.set(tp.x + rand(-14, 14), tp.y + 4, tp.z + rand(-14, 14)), 0x3a3a3a, 0.8);
+        damageAlly(tg, (RAID_DMG[tg.kind] || 2) * DIFFS[run.rules.difficulty].dmg);
+        if (vary() < 0.35) spawnSmoke(t1.set(tp.x + vary(-14, 14), tp.y + 4, tp.z + vary(-14, 14)), 0x3a3a3a, 0.8);
         audio.enemyGun(e.group.position);
       }
     }

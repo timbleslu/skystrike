@@ -2,11 +2,12 @@
    Each enemy is one file that says everything about it: numbers, looks, reward, how it arrives, how it fights.
    To add one: write its <name>Kind function, add a line to KINDS, then queue it by that name in waves.js or missions.js. */
 import * as THREE from '../../vendor/three.module.min.js';
-import { randInt } from '../core.js';
+import { dice, randInt } from '../random.js';
 import { enemies, game, run } from '../state.js';
-import { makeMarker, scene, spawnTrail } from '../engine.js';
+import { makeMarker, scene } from '../engine.js';
+import { spawnSmoke, spawnTrail } from '../effects.js';
 import { buildEnemy } from '../models.js';
-import { damageEnemy, spawnSmoke } from '../combat.js';
+import { damageEnemy } from '../combat.js';
 import { rangeTargetKind } from '../range.js';
 import { aceKind, hostileAceKind, squadronAceKind, turncoatKind } from './aces.js';
 import { bomberKind, courierKind, raidBomberKind } from './bomber.js';
@@ -75,7 +76,7 @@ export function createEnemy(id, pos, opts) {
     logicQuat: group.quaternion.clone(), bank: 0, baseScale: group.scale.x,
     fireCd: roll(kind.fireCd), missileCd: roll(kind.missileCd), flareCd: 0, trailT: 0,
     gunRun: 0, gunRunCd: roll(kind.gunRunCd),
-    orbitSign: Math.random() < 0.5 ? -1 : 1,
+    orbitSign: dice() < 0.5 ? -1 : 1,
     archetype: 'duelist', jinkCd: 0, pincerPartner: null,
     state: 'engage', alive: true, isInCloud: false, hitFlash: 0,
     marker: kind.marker == null ? null : makeMarker(kind.marker),

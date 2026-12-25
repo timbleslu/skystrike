@@ -2,7 +2,7 @@
 import './lib/blank-page.js';
 import assert from 'node:assert';
 import * as THREE from '../vendor/three.module.min.js';
-import { equippableSpecials, isEquippableSpecial, makeRng } from '../js/core.js';
+import { equippableSpecials, isEquippableSpecial } from '../js/core.js';
 import { JETS } from '../js/roster.js';
 import { decoys, enemies, missiles, player, startRun, wingmen } from '../js/state.js';
 import { buildAssets } from '../js/engine.js';
@@ -67,7 +67,6 @@ assert.strictEqual(specialSlot('FT-1').id, null, 'a jet without an ability leave
 assert.strictEqual(specialSlot(null).id, null, 'nothing equipped leaves the slot empty');
 
 // One enemy 300 m ahead, one of its missiles beside it.
-Math.random = makeRng(7);
 buildAssets();
 cacheEl();
 startRun('endless', 1);

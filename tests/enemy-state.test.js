@@ -1,6 +1,7 @@
 // Enemy tactical state — the evade/extend/engage decision + gun-run cadence the dogfight runs each
 import assert from 'node:assert';
 import { enemyTacticalState, gunRunCadence } from '../js/core.js';
+import { loadDice } from '../js/random.js';
 
 const PREF = 1250, NEAR = 760;
 const BPREF = 1700, BNEAR = 1150;
@@ -38,11 +39,10 @@ assert.strictEqual(enemyTacticalState('engage', { dist: 1200, incoming: false, a
 assert.strictEqual(enemyTacticalState('engage', {}), 'engage', 'all-zero geometry -> engage (dist 0 < nearRange 0 is false)');
 assert.strictEqual(enemyTacticalState('engage', undefined), 'engage', 'undefined opts -> engage default');
 
-const realRandom = Math.random;
 function withRandom(seq, fn) {
   let i = 0;
-  Math.random = () => (i < seq.length ? seq[i++] : 0);
-  try { return fn(); } finally { Math.random = realRandom; }
+  loadDice(() => (i < seq.length ? seq[i++] : 0));
+  return fn();
 }
 
 {

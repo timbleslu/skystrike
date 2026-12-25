@@ -1,22 +1,5 @@
 import assert from 'node:assert';
-import { makeRng, dailySeedFor } from '../js/core.js';
-
-const r1 = makeRng(12345);
-const r2 = makeRng(12345);
-for (let i = 0; i < 1000; i++) {
-  const a = r1(), b = r2();
-  assert.strictEqual(a, b, 'same seed -> identical sequence (draw ' + i + ')');
-  assert.ok(a >= 0 && a < 1, 'draw in [0,1) (draw ' + i + ')');
-}
-assert.notStrictEqual(makeRng(1)(), makeRng(2)(), 'different seeds -> different first draw');
-const r3 = makeRng(777);
-const first = r3();
-let moved = false;
-for (let i = 0; i < 10; i++) { if (r3() !== first) { moved = true; break; } }
-assert.ok(moved, 'stream advances past its first value');
-let sum = 0; const N = 20000; const ru = makeRng(2024);
-for (let i = 0; i < N; i++) sum += ru();
-assert.ok(Math.abs(sum / N - 0.5) < 0.02, 'draws are roughly uniform (mean ~0.5)');
+import { dailySeedFor } from '../js/core.js';
 
 assert.strictEqual(dailySeedFor(2026, 6, 14), dailySeedFor(2026, 6, 14), 'same date -> same seed');
 assert.ok(Number.isInteger(dailySeedFor(2026, 6, 14)), 'seed is an integer');

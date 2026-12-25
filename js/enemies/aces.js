@@ -1,6 +1,6 @@
 /* SKYSTRIKE — enemies/aces.js: pilots with a name, in real jets: aces, a sector's hostile ace, an enemy squadron, turncoats. */
 import * as THREE from '../../vendor/three.module.min.js';
-import { rand } from '../core.js';
+import { rand } from '../random.js';
 import { aceShapePool, jetNameForShape } from '../roster.js';
 import { enemies, player, sortie } from '../state.js';
 import { fwdOf, t1 } from '../vec.js';

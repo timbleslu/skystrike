@@ -8,6 +8,7 @@ const { page, boot, close } = await launchGame({
   viewport: { width: 960, height: 540 },
   initScript: `localStorage.setItem('skystrike_settings', '{"lang":"EN","gfxQuality":"${tier}"}'); (${() => {
     window.seedScene = seed => {
+      window.seedDice?.(seed);
       Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
     };
     seedScene(42);

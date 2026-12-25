@@ -1,6 +1,7 @@
 /* SKYSTRIKE — enemies/rival.js: the nemesis that returns from run to run, stronger each time. */
 import { store } from '../storage.js';
 import { lerp } from '../core.js';
+import { varyInt } from '../random.js';
 import { aceShapePool, jetNameForShape } from '../roster.js';
 import { game, player, run, wingmen } from '../state.js';
 import { fwdQ, t1, t2, t3 } from '../vec.js';
@@ -44,9 +45,9 @@ export function validRival(r) {
 }
 function genRival(board) {
   const pool = aceShapePool();
-  const shape = pool[(Math.random() * pool.length) | 0];
+  const shape = pool[varyInt(0, pool.length - 1)];
   return {
-    name: RIVAL_NAMES[(Math.random() * RIVAL_NAMES.length) | 0],
+    name: RIVAL_NAMES[varyInt(0, RIVAL_NAMES.length - 1)],
     shape: shape, jetName: jetNameForShape(shape),
     level: 1, traits: [], profile: { missiles: 0, gunKills: 0, flares: 0, wingmen: 0 },
     encounters: 0, board: board || []

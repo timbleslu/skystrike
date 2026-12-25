@@ -3,18 +3,15 @@ import {
   FOG_DECK, fogDeckMul, gustStrength, lightningScrambleChance, NIGHT_RADAR_MUL, precipFor, resolveWeather, rollWeather, WEATHER, weatherLockRangeAt
 } from '../js/core.js';
 
-assert.deepStrictEqual(WEATHER.clear, { radarMul: 1.0, lockRangeMul: 1.0, lockSpeedMul: 1.0, fogMul: 1.0 }, 'clear is fully neutral');
-assert.ok(WEATHER.fog.fogMul > WEATHER.storm.fogMul, 'fog density > storm density');
-assert.ok(WEATHER.storm.fogMul > WEATHER.clear.fogMul, 'storm density > clear density');
+assert.deepStrictEqual(WEATHER.clear, { radarMul: 1.0, lockRangeMul: 1.0, lockSpeedMul: 1.0 }, 'clear is fully neutral');
 ['clear', 'fog', 'storm'].forEach(function (k) {
   const w = WEATHER[k];
   assert.ok(w.radarMul > 0 && w.radarMul <= 1, k + ' radarMul in (0,1]');
   assert.ok(w.lockRangeMul > 0 && w.lockRangeMul <= 1, k + ' lockRangeMul in (0,1]');
   assert.ok(w.lockSpeedMul >= 1, k + ' lockSpeedMul >= 1 (>=1 = slower lock)');
-  assert.ok(w.fogMul >= 1, k + ' fogMul >= 1 (denser than neutral)');
 });
 
-assert.deepStrictEqual(resolveWeather('storm', 0), { type: 'storm', radarMul: 0.7, lockRangeMul: 0.6, lockSpeedMul: 1.35, fogMul: 5.7 }, 'storm row (day) copied verbatim (fogMul raised 1.6→5.7 for Track B dramatic fog)');
+assert.deepStrictEqual(resolveWeather('storm', 0), { type: 'storm', radarMul: 0.7, lockRangeMul: 0.6, lockSpeedMul: 1.35 }, 'storm row (day) copied verbatim');
 assert.strictEqual(resolveWeather('storm', 0).radarMul, 0.7, 'storm cuts enemy detection ~20%');
 assert.strictEqual(resolveWeather('fog', 0).radarMul, 0.6, 'fog cuts enemy detection ~40% (weather-FX pass)');
 assert.strictEqual(resolveWeather('nope', 0).type, 'clear', 'unknown type falls back to clear');

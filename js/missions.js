@@ -2,22 +2,25 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { store } from './storage.js';
 import {
-  campaignClearTarget, ceilingDelta, clamp, convoyStep, detectionDelta, escortOutcome, interceptDoomed, nextObjectivePhase, pad2, rand, reconProgress,
-  reconWon, stealthWon, TWO_PI
+  campaignClearTarget, ceilingDelta, clamp, convoyStep, detectionDelta, escortOutcome, interceptDoomed, lerp, nextObjectivePhase, pad2, reconProgress, reconWon,
+  stealthWon, TWO_PI
 } from './core.js';
+import { makeRng, rand, randInt } from './random.js';
 import { enemies, game, mission, pendingSpawns, player, run, setMission, sortie } from './state.js';
 import { dirToQuat, fwdOf, t1, t2 } from './vec.js';
 import { t, tf } from './i18n.js';
 import { audio } from './audio.js';
-import { applyWeather, buildMissileMesh, despawnEnemy, scene, SEA_LEVEL_Y, surfaceH, terrainH } from './engine.js';
+import { buildMissileMesh, despawnEnemy, scene, SEA_LEVEL_Y, surfaceH, terrainH } from './engine.js';
+import { setWeather } from './weather.js';
+import { explode, spawnSmoke } from './effects.js';
 import { animEngines, buildFriendlyTruck, buildOutpost, buildShip, buildTransport, friendlyMarker } from './models.js';
 import { removeEnemy } from './enemies/common.js';
 import { groundAt } from './enemies/ground.js';
 import { createEnemy } from './enemies/index.js';
 import { snapshotRunCounters } from './meta.js';
 import { levelBlurbKey, sectorMission } from './opmap.js';
-import { damagePlayer, explode, spawnSmoke } from './combat.js';
-import { currentCampaignLevel, queueEnemy, queueFighterWave, queueStrikeSite } from './waves.js';
+import { damagePlayer } from './combat.js';
+import { currentCampaignLevel, queueEnemy, queueFighterWave, queueSpawn, queueStrikeSite } from './waves.js';
 import { fireObjectiveCallout } from './hud.js';
 import { afterMissionIntro, radioKey, showBanner, showMissionCard } from './ui-hud.js';
 import { gameOver } from './ui-flow.js';
@@ -31,7 +34,7 @@ function targetOutcome(m) { return m.progress >= m.target ? 'won' : 'active'; }
 /** @type {Record<string, MissionRules>} */
 export const MISSIONS = {
   sweep: {
-    setup: function (wave, rng) {
+    setup: function (wave) {
       const n = Math.min(4 + (wave >> 1), 10);
       return { target: n, timer: 0, params: { spawn: n } };
     },
@@ -39,7 +42,7 @@ export const MISSIONS = {
     winFail: targetOutcome,
   },
   intercept: {
-    setup: function (wave, rng) {
+    setup: function (wave) {
       const n = wave >= 8 ? 4 : 3;
       return { target: n, timer: 45 + wave, params: { bombers: n, spawnedAll: false, aliveTargets: n } };
     },
@@ -57,7 +60,7 @@ export const MISSIONS = {
   // It lives in the `allies` list (never `enemies`); the glue keeps enRoute/delivered live. target = how many
   // trucks must arrive (default: all but one). A truck is never "lost" by the player flying away from it.
   escort: {
-    setup: function (wave, rng) {
+    setup: function (wave) {
       const n = 4;
       return { target: n - 1, timer: 0, params: { convoy: n, enRoute: n, delivered: 0, spawnedAll: false } };
     },
@@ -69,7 +72,7 @@ export const MISSIONS = {
     },
   },
   defend: {
-    setup: function (wave, rng) {
+    setup: function (wave) {
       const hold = 50 + wave * 2;
       return { target: 0, timer: hold, params: { assetHp: 100, assetMaxHp: 100 } };
     },
@@ -81,7 +84,7 @@ export const MISSIONS = {
     },
   },
   strike: {
-    setup: function (wave, rng) {
+    setup: function (wave) {
       return { target: 1, timer: 0, params: { siteUp: true } };
     },
     onTick: function (dt, m) { if (m.params.timed) m.timer -= dt; },
@@ -92,7 +95,7 @@ export const MISSIONS = {
     },
   },
   recon: {
-    setup: function (wave, rng) {
+    setup: function (wave) {
       const n = wave >= 8 ? 5 : 4;
       return { target: n, timer: 120, params: { waypoints: [], count: n, hitRadius: 320 } };
     },
@@ -109,7 +112,7 @@ export const MISSIONS = {
   // and DECAYS otherwise (gentler decay so a brief slip recovers before 100% — ADR-0006 retune). Once blown
   // the meter freezes. The ONLY stealth fail is death (HP→0, handled by gameOver). Pure win below.
   stealth: {
-    setup: function (wave, rng) {
+    setup: function (wave) {
       return { target: 1, timer: 0, params: { waypoints: [], count: 1, hitRadius: 360, detect: 0, riseRate: 0.45, decayRate: 0.30, coneMul: 1.8 } };
     },
     winFail: m => stealthWon(m) ? 'won' : 'active',
@@ -118,22 +121,22 @@ export const MISSIONS = {
   // params.spot; at 1 the flight is SPOTTED once (interceptors launch, run.spotted++) — an escalation, never
   // a fail (ADR-0006 spirit). Win = every waypoint reached.
   penetrate: {
-    setup: function (wave, rng) {
+    setup: function (wave) {
       return { target: 3, timer: 0, params: { waypoints: [], count: 3, hitRadius: 420, ceiling: 320, spot: 0, spotted: false, _beepT: 0 } };
     },
     winFail: m => reconWon(m) ? 'won' : 'active',
   },
   boss: {
-    setup: function (wave, rng) { return { target: 1, timer: 0, params: {} }; },
+    setup: function (wave) { return { target: 1, timer: 0, params: {} }; },
     onKill: function (e, m) { if (e.kind.boss) m.progress++; },
     winFail: targetOutcome,
   },
 };
 
 /** @returns {Mission} */
-export function startMission(type, wave, rng) {
+export function startMission(type, wave) {
   const def = MISSIONS[type];
-  const { target = 0, timer = 0, params = {} } = def ? def.setup(wave, rng || Math.random) : {};
+  const { target = 0, timer = 0, params = {} } = def ? def.setup(wave) : {};
   return { type, target, progress: 0, timer, status: 'active', params };
 }
 
@@ -169,7 +172,7 @@ export function phaseClearTarget(verb, wave, budget) {
 export function planPhase(desc, wave) {
   const d = (desc && typeof desc === 'object') ? desc : {};
   const verb = missionForSector(d === desc ? d.type : desc);
-  const mission = startMission(verb, wave, Math.random);
+  const mission = startMission(verb, wave);
   if (d.wp != null) { mission.params.count = d.wp; mission.target = d.wp; }
   if (d.ceiling != null && verb === 'penetrate') mission.params.ceiling = d.ceiling;
   const spawn = d.spawn || null;
@@ -225,8 +228,8 @@ let phaseBarrage = null;
 const barrageShells = [];
 
 /** @type {Ally[]} */
-export let allies = [];
-let bombs = [];
+export const allies = [];
+export const bombs = [];
 export function allyGroundY(x, z) { return Math.max(terrainH(x, z), surfaceH(x, z), SEA_LEVEL_Y); }
 const ALLY_AIR_AGL = 520;
 function spawnAlly(kind, x, z, opts) {
@@ -358,9 +361,10 @@ export function dropBombs(e, target) {
 }
 
 export function landPoint(cx, cz, rMin, rMax, tries) {
+  const roll = makeRng(randInt(0, 0x7fffffff));   // a row of its own: the number of tries must not shift what is rolled after it
   let best = null, bestH = -Infinity;
   for (let i = 0; i < (tries || 28); i++) {
-    const ang = rand(0, TWO_PI), r = rand(rMin, rMax);
+    const ang = roll() * TWO_PI, r = lerp(rMin, rMax, roll());
     const x = cx + Math.cos(ang) * r, z = cz + Math.sin(ang) * r;
     const h = terrainH(x, z);
     const slope = Math.abs(terrainH(x + 40, z) - h) + Math.abs(terrainH(x, z + 40) - h);
@@ -436,7 +440,7 @@ function announceObjective(phase, total) {
 // turn the pure spawnRequests descriptors into real entities/props. Ordered props -> strikeSite ->
 // air budget. This is the ONLY place a phase's budget touches createEnemy / pendingSpawns / queueStrikeSite.
 function applySpawnRequests(reqs, m, wave) {
-  const armEscape = () => pendingSpawns.push(() => { if (mission === m) m.params.spawnedAll = true; });   // an escape can only fail the mission once every target is in the air
+  const armEscape = () => queueSpawn(() => { if (mission === m) m.params.spawnedAll = true; });   // an escape can only fail the mission once every target is in the air
   for (const r of reqs) {
     if (r.kind === 'props') spawnMissionProps(r.verb, m, wave);
     else if (r.kind === 'strikeSite') queueStrikeSite(wave, r.size);
@@ -548,7 +552,7 @@ function spawnEscortConvoy(m, wave) {
   const n = m.params.convoy, speed = air ? 105 : 52;
   const name = m.params.allyLabel;
   for (let k = 0; k < n; k++) {
-    pendingSpawns.push(() => {
+    queueSpawn(() => {
       const back = k * (air ? 160 : 70);
       const label = name ? (n > 1 ? t('ally.name.' + name) + ' ' + (k + 1) : t('ally.name.' + name)) : tf('ally.truck', { n: k + 1 });
       const a = spawnAlly(air ? 'transport' : 'truck', start.x - fx * back + (air ? k * 60 : 0), start.z - fz * back, { route, speed, label });
@@ -609,7 +613,7 @@ function spawnStealthExtraction(m, wave) {
     const lateral = CORRIDOR + ringR + lateralPad;
     const cx = p.x + dx * r * along + nx * side * lateral;
     const cz = p.z + dz * r * along + nz * side * lateral;
-    pendingSpawns.push(() => build(cx, cz, ringR));
+    queueSpawn(() => build(cx, cz, ringR));
   };
   const nGround = 2 + (wave > 1 ? 1 : 0);
   for (let i = 0; i < nGround; i++) {
@@ -685,7 +689,7 @@ function tickPhaseEvents() {
       if (mission && mission.type === 'sweep') mission.target += sweepKills(ev.spawn);
       applySpawnRequests(reqs, mission, game.wave);
     }
-    if (ev.weather) applyWeather(ev.weather, true);
+    if (ev.weather) setWeather(ev.weather, true);
     if (ev.banner) showBanner(t(ev.banner));
     if (ev.support === false) { sortie.noSupport = true; showBanner(t('banner.supportLost')); audio.warn(); }
     else if (ev.support === true) sortie.noSupport = false;

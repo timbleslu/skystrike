@@ -1,14 +1,14 @@
 /* SKYSTRIKE — specials.js: what sets each jet apart: its special ability, the version a wingman in that jet uses,
    and the passive strength and weakness. To add one: an entry in SPECIALS and the jet's `ability` texts. */
 import * as THREE from '../vendor/three.module.min.js';
-import { rand } from './core.js';
+import { dice, rand, randInt } from './random.js';
 import { JETS } from './roster.js';
 import { decoys, enemies, game, missiles, player, run } from './state.js';
 import { fwdOf, fwdQ, rightOf, t1, UPV } from './vec.js';
 import { jetText, t, tf } from './i18n.js';
 import { audio } from './audio.js';
-import { spawnShockwave } from './engine.js';
-import { blastEnemies, explode, nearestEnemyInFront, spawnDecoys, spawnMissile } from './combat.js';
+import { explode, spawnShockwave } from './effects.js';
+import { blastEnemies, nearestEnemyInFront, spawnDecoys, spawnMissile } from './combat.js';
 import { showBanner } from './ui-hud.js';
 import { spawnCCA } from './wingmen.js';
 
@@ -27,13 +27,13 @@ export const SPECIALS = {
       player.speed *= 0.2; player.pitchRate = player.stats.turnRate * 3.6; player.invuln = 1.5;
       spawnShockwave(pos); explode(pos, true);
       blastEnemies(pos, 320 * 320, 120, null, true);
-      for (const m of enemyMissiles(pos, 700)) { m.decoyed = true; if (Math.random() < 0.85) m.life = 0.05; }
+      for (const m of enemyMissiles(pos, 700)) { m.decoyed = true; if (dice() < 0.85) m.life = 0.05; }
     },
     wing(w) {
       const pos = w.group.position;
       spawnShockwave(pos); explode(pos, true);
       blastEnemies(pos, 340 * 340, 90, null, true);
-      for (const m of enemyMissiles(pos, 420)) { m.decoyed = true; if (Math.random() < 0.7) m.life = 0.05; }
+      for (const m of enemyMissiles(pos, 420)) { m.decoyed = true; if (dice() < 0.7) m.life = 0.05; }
       return 0;
     },
     passive(p) { p.turnMul = 1.12; p.berserk = Math.max(p.berserk, 0.2); p.lockSpeedMul = 0.85; p.hpMul = 0.95; },   // SUPERMANEUVER
@@ -90,7 +90,7 @@ export const SPECIALS = {
     cooldown: 15, sound: { clip: 'phase', rate: 1.43, gain: 0.33, from: 1140, to: 2020, duration: 0.13, pulses: 3 },
     use() {
       spawnDecoys(3);
-      for (const m of enemyMissiles()) if (!m.decoyed) { m.holo = decoys[(Math.random() * decoys.length) | 0]; m.decoyed = true; }
+      for (const m of enemyMissiles()) if (!m.decoyed) { m.holo = decoys[randInt(0, decoys.length - 1)]; m.decoyed = true; }
       game.empFlash = 0.25;
     },
     wing() { spawnDecoys(2); return 1; },

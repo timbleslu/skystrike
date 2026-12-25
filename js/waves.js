@@ -1,12 +1,12 @@
 /* SKYSTRIKE — waves.js: what attacks and when: Endless and campaign waves, strike sites, Boss Rush. How each enemy arrives is in its own file. */
 import * as THREE from '../vendor/three.module.min.js';
-import {
-  BOSS_RUSH_TOTAL, bossRushDone, bossRushNext, composeWave, groundSpawnsAllowed, isStrikeWave, rand, shouldOpenTechScreen, TWO_PI
-} from './core.js';
-import { DIFFS, settings } from './prefs.js';
+import { BOSS_RUSH_TOTAL, bossRushDone, bossRushNext, composeWave, groundSpawnsAllowed, isStrikeWave, shouldOpenTechScreen, TWO_PI } from './core.js';
+import { dice, ownDice, rand } from './random.js';
+import { DIFFS } from './prefs.js';
 import { enemies, game, mission, pendingSpawns, player, run, sortie } from './state.js';
 import { t, tf } from './i18n.js';
-import { applyWeather, terrainH } from './engine.js';
+import { terrainH } from './engine.js';
+import { setWeather } from './weather.js';
 import { groundPoint } from './enemies/common.js';
 import { spawnFighterFormation } from './enemies/formation.js';
 import { groundAt } from './enemies/ground.js';
@@ -28,6 +28,9 @@ export function currentCampaignLevel() {
 }
 export function nextWave() {
   game.wave++;
+  ownDice('wave ' + game.wave, sendWave);
+}
+function sendWave() {
   game.noDamageWave = true;   // arm the per-wave no-damage star tracker; damagePlayer clears it on a hit
   resetAwacs();
   if (game.campaignMode && game.campaignOpId) {
@@ -36,23 +39,23 @@ export function nextWave() {
     startObjectives(lvl.objectives, game.wave);
     return;
   }
-  const strike = isStrikeWave(game.wave, settings.groundWar);
+  const strike = isStrikeWave(game.wave, run.rules.groundWar);
   game.strikeWaveActive = strike;
   const m = composeWave({
-    wave: game.wave, strike, difficulty: settings.difficulty,
+    wave: game.wave, strike, difficulty: run.rules.difficulty,
     weatherSeed: run.seed,
     lockWeather: (player && player._weeklyEffects && player._weeklyEffects.lockWeather) || null,
     weeklyAces: (player && player._weeklyAces) || 0,
     weeklyWavePlan: (player && player._weeklyWavePlan) || null,
-    countDelta: DIFFS[settings.difficulty].count,
-    groundAllowed: groundSpawnsAllowed(game.wave, settings.groundWar),
+    countDelta: DIFFS[run.rules.difficulty].count,
+    groundAllowed: groundSpawnsAllowed(game.wave, run.rules.groundWar),
     bossWaveNext: game.bossWaveNext,
-    rivalDue: !strike && rivalDue(game.wave, run.lastRivalWave, settings.rivalEnabled),
-    rng: Math.random,
+    rivalDue: !strike && rivalDue(game.wave, run.lastRivalWave, run.rules.rivalEnabled),
+    rng: dice,
   });
   game.bossWaveNext = m.bossWaveNext;
   game.lastWaveWasBoss = m.bossWaveActive;
-  applyWeather(m.weather);
+  setWeather(m.weather);
   const _wCond = weatherLabel();
   if (m.strike) {
     showBanner(t('banner.strikeWave'));
@@ -78,10 +81,14 @@ export function processSpawnQueue(n) {
 /* Enemies appear a few per frame, in the order they were queued. `opts` go to the enemy's own spawn. */
 /** @param {KindId} id @param {any} [opts] */
 export function queueEnemy(id, n = 1, opts) {
-  for (let i = 0; i < n; i++) pendingSpawns.push(() => spawnEnemy(id, opts));
+  for (let i = 0; i < n; i++) queueSpawn(() => spawnEnemy(id, opts));
+}
+export function queueSpawn(spawn) {
+  const name = 'spawn ' + run.queued++;
+  pendingSpawns.push(() => ownDice(name, spawn));
 }
 export function queueFighterWave(n, forceType) {
-  if (n >= 3) pendingSpawns.push(() => spawnFighterFormation(n, forceType));
+  if (n >= 3) queueSpawn(() => spawnFighterFormation(n, forceType));
   else queueEnemy('fighter', n);
 }
 export function queueStrikeSite(w, size) {
@@ -92,19 +99,19 @@ export function queueStrikeSite(w, size) {
   const nAaa = small ? 1 : (big ? 3 : 2) + Math.min(2, Math.floor(w / 12));
   const nTruck = small ? 2 : 3 + Math.min(3, Math.floor(w / 8));
   const site = (kind, x, z, opts) => { groundAt(kind, x, z, opts).strikeSite = true; };
-  pendingSpawns.push(() => site('radar', center.x, center.z));
-  if (big) pendingSpawns.push(() => site('radar', center.x + rand(-160, 160), center.z + rand(-160, 160)));
+  queueSpawn(() => site('radar', center.x, center.z));
+  if (big) queueSpawn(() => site('radar', center.x + rand(-160, 160), center.z + rand(-160, 160)));
   const ringN = nSam + nAaa;
   for (let i = 0; i < ringN; i++) {
     const kind = i < nSam ? 'sam' : 'aaa';
     const ang = (i / ringN) * TWO_PI + rand(-0.25, 0.25), r = rand(340, 560);
-    pendingSpawns.push(() => site(kind, center.x + Math.cos(ang) * r, center.z + Math.sin(ang) * r));
+    queueSpawn(() => site(kind, center.x + Math.cos(ang) * r, center.z + Math.sin(ang) * r));
   }
   const cAng = rand(0, TWO_PI);
   const cDir = new THREE.Vector3(Math.cos(cAng), 0, Math.sin(cAng));
   for (let k = 0; k < nTruck; k++) {
     const off = 700 + k * 120;
-    pendingSpawns.push(() => site('truck', center.x + cDir.x * off + rand(-45, 45), center.z + cDir.z * off + rand(-45, 45), { dir: cDir, speed: 46 + w * 0.6 }));
+    queueSpawn(() => site('truck', center.x + cDir.x * off + rand(-45, 45), center.z + cDir.z * off + rand(-45, 45), { dir: cDir, speed: 46 + w * 0.6 }));
   }
 }
 
@@ -132,7 +139,7 @@ export function handleWaves(dt) {
 export function spawnBossRushBoss() {
   const kind = bossRushNext(game.bossRushIndex);
   if (!kind) return;
-  spawnEnemy('boss');
+  ownDice('boss ' + game.bossRushIndex, () => spawnEnemy('boss'));
   game.bossRushIndex++;
   showBanner(tf('bossrush.wave', { n: game.bossRushIndex, total: BOSS_RUSH_TOTAL }));
 }

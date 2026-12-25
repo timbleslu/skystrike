@@ -61,6 +61,7 @@ declare global {
     throttle: number;
     pitchRate: number; yawRate: number; rollRate: number;
     highG: boolean;
+    pulling?: boolean;           // turning so hard that vapour forms at the wingtips
     afterburning?: boolean;
 
     hp: number; maxHp: number;
@@ -343,7 +344,7 @@ declare global {
   }
   /** How one mission type starts, counts and ends (MISSIONS in missions.js). */
   interface MissionRules {
-    setup(wave: number, rng: () => number): { target: number; timer: number; params: Record<string, any> };
+    setup(wave: number): { target: number; timer: number; params: Record<string, any> };
     onKill?(e: Enemy, m: Mission): void;
     onTick?(dt: number, m: Mission): void;
     winFail?(m: Mission): Mission['status'];

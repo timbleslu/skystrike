@@ -1,12 +1,14 @@
 /* SKYSTRIKE — enemies/drone.js: kamikaze drones. They come in a swarm, home in and blow up on contact. */
 import * as THREE from '../../vendor/three.module.min.js';
-import { lerp, rand, TWO_PI } from '../core.js';
+import { lerp, TWO_PI } from '../core.js';
+import { rand } from '../random.js';
 import { player, run } from '../state.js';
 import { dirToQuat, fwdQ, q1, t1, t2, t3, t4, t5, UPV } from '../vec.js';
 import { t } from '../i18n.js';
 import { audio } from '../audio.js';
 import { terrainH } from '../engine.js';
-import { damagePlayer, explode } from '../combat.js';
+import { explode } from '../effects.js';
+import { damagePlayer } from '../combat.js';
 import { showBanner } from '../ui-hud.js';
 import { airPoint, faceAlong, isScrambled, leaveTrail, moveEnemy, removeEnemy, tickHitFlash } from './common.js';
 import { createEnemy } from './index.js';

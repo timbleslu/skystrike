@@ -1,20 +1,23 @@
 /* SKYSTRIKE — ui-flow.js: starts and ends a flight: launch, retry, debrief, rewards and the way back to the hangar. */
 import { store } from './storage.js';
-import { betterTime, dailySeedFor, makeRng, pad2, weekIdFor, weeklyEffectsFor, weeklyModifiers, weeklySeedFor, weeklyWavePattern } from './core.js';
+import { betterTime, dailySeedFor, pad2, weekIdFor, weeklyEffectsFor, weeklyModifiers, weeklySeedFor, weeklyWavePattern } from './core.js';
+import { makeRng, varyInt } from './random.js';
 import { JETS } from './roster.js';
 import { isReturningPlayer, settings } from './prefs.js';
 import { packRuntime } from './content-packs.js';
 import {
-  bullets, decoys, enemies, flares, game, loots, missiles, pendingSpawns, player, resetFlight, run, setMission, setPlayer, setSortie, startRun
+  bullets, decoys, enemies, flares, game, loots, missiles, pendingSpawns, player, resetFlight, run, setMission, setPlayer, setSortie, SHARED_RULES, startRun
 } from './state.js';
 import { prefersReducedMotion } from './theme.js';
 import { t, tf } from './i18n.js';
 import { audio } from './audio.js';
 import { musicSting } from './music.js';
 import {
-  applyTimeOfDay, applyWeather, buildGroundObjects, camera, clearGroundObjects, clock, despawnEnemy, despawnObject, H, h2d, makePlatform, particles,
-  radarCanvas, radarCtx, releaseParticle, removePlatform, scene, timeOfDay, W
+  applyTimeOfDay, buildGroundObjects, camera, clearGroundObjects, clock, despawnEnemy, despawnObject, H, h2d, makePlatform, radarCanvas, radarCtx,
+  removePlatform, scene, timeOfDay, W
 } from './engine.js';
+import { resetWeather } from './weather.js';
+import { explode, particles, releaseParticle } from './effects.js';
 import { clearRibbons } from './trails.js';
 import { createPlayer } from './player.js';
 import { clearLocks } from './enemies/common.js';
@@ -24,7 +27,7 @@ import {
   spBalance, stampVeterancy, starCondMet, STARTER_JETS, weeklyBest
 } from './meta.js';
 import { clearAllies, fmtClock } from './missions.js';
-import { explode, resetAwacs } from './combat.js';
+import { resetAwacs } from './combat.js';
 import { spawnBossRushBoss } from './waves.js';
 import { dmgNumbers, hitMarkers } from './hud.js';
 import { hideAllScreens, showScreen } from './nav.js';
@@ -46,13 +49,13 @@ export function newRunPlayer(i, perks) {
   equipSpecial2(player, settings.special2Id, JETS[i].id);
 }
 export function resetRunWorld(mode, seed = randomSeed()) {
-  startRun(mode, seed);
-  applyWeather('clear');
+  startRun(mode, seed, mode === 'daily' || mode === 'weekly' ? SHARED_RULES : settings);
+  resetWeather();
   buildGroundObjects();
   resetDraftState();
   resetAwacs();
 }
-const randomSeed = () => (Math.random() * 0x7fffffff) | 0;
+const randomSeed = () => varyInt(0, 0x7ffffffe);
 // THE per-arena entity teardown (enemies, projectiles, particles, decoys, wingmen + spawn/HUD queues),
 // shared by clearArena (→ hangar), clearCampaignArena (between levels) and startGame. Keeps the player.
 export function clearArenaEntities() {
@@ -124,19 +127,19 @@ export function startGame(i, mode = settings.opMode ? 'campaign' : 'endless', ch
   dropPreviewJet();
   removePlatform();
 
-  newRunPlayer(i, !rush && !training);   // boss-rush is a FIXED loadout — no meta perks
-  if (mode === 'weekly') applyWeeklyMods(player, challenge);
   clearArenaEntities();
   resetFlight();
   setMission(null);
   closeUpgrade();
   resetRunWorld(mode, challenge?.seed);
+  newRunPlayer(i, !rush && !training);   // boss-rush is a FIXED loadout — no meta perks
+  if (mode === 'weekly') applyWeeklyMods(player, challenge);
   showScreen('playing');
   audio.ui('launch');
   if (training) return beginRange();
   if (!rush && !isReturningPlayer && !tutorial.done) startTutorial();
   else if (el.tut) el.tut.classList.remove('show');
-  if (settings.startWingman) spawnWingman(false, 'STD');
+  if (run.rules.startWingman) spawnWingman(false, 'STD');
   showBanner(t('banner.getReady'));
 }
 export function redeployRun() {

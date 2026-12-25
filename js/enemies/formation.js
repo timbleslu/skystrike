@@ -1,6 +1,7 @@
 /* SKYSTRIKE — enemies/formation.js: fighters that arrive in formation and hold it until the fight starts. */
 import * as THREE from '../../vendor/three.module.min.js';
-import { clamp, damp, formationBreak, FORMATIONS, formationSlots, lerp, randInt } from '../core.js';
+import { clamp, damp, formationBreak, FORMATIONS, formationSlots, lerp } from '../core.js';
+import { randInt } from '../random.js';
 import { player } from '../state.js';
 import { dirToQuat, fwdQ, q1, q2, t1, t2, t3, t4, t5, UPV, ZAX } from '../vec.js';
 import { terrainH } from '../engine.js';

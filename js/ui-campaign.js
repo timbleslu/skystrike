@@ -9,7 +9,8 @@ import { game, player, resetFlight, run, setMission, setPlayer, setSortie, sorti
 import { refillAmmo } from './upgrades.js';
 import { t, tf } from './i18n.js';
 import { audio } from './audio.js';
-import { applyTimeOfDay, applyWeather, buildGroundObjects, clock, scene, terrainH } from './engine.js';
+import { applyTimeOfDay, buildGroundObjects, clock, scene, terrainH } from './engine.js';
+import { setWeather } from './weather.js';
 import {
   campaignClearLevel, campaignLevelState, campaignOpUnlocked, levelConds, levelRunDelta, meta, runKills, saveMeta, snapshotRunCounters, starCondMet
 } from './meta.js';
@@ -95,7 +96,7 @@ function freshSortie(p) {
 function resetArenaForLevel(lvl) {
   clearCampaignArena();   // idempotent: tears down enemies/projectiles/particles/mission (keeps the player)
   applyTimeOfDay(lvl.tod);
-  applyWeather(lvl.weather);
+  setWeather(lvl.weather);
   buildGroundObjects();
   freshSortie(player);
   // Approach over the bay. The normal ridge launch is already ~650 m over radar.
@@ -333,9 +334,9 @@ function enterOperationRun(opId) {
   clearCampaignArena();
   if (player && player.group) scene.remove(player.group);
   setPlayer(null);
+  resetRunWorld('campaign');
   newRunPlayer(settings.selectedJet, true);
   game.campaignPlayerOpId = opId;
-  resetRunWorld('campaign');
 }
 
 export function launchLevel(opId, idx, checkpoint = null) {
@@ -362,7 +363,7 @@ export function launchLevel(opId, idx, checkpoint = null) {
   showScreen('playing'); game.paused = false;
   audio.ui('launch');
   if (clock) clock.getDelta();
-  if (settings.startWingman) spawnWingman(false, 'STD');
+  if (run.rules.startWingman) spawnWingman(false, 'STD');
   hideLoading();
   showMissionIntro(op, idx, lvl);
 }

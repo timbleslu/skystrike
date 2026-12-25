@@ -1,8 +1,8 @@
 /* SKYSTRIKE — tech-tree screen, frontier draft, armory, wing picker, deploy. */
-import { DRAFT_OFFER_N, draftOffer, frontierEligible, makeRng, prereqPath, reqSatisfied, routesToWingPicker } from './core.js';
+import { DRAFT_OFFER_N, draftOffer, frontierEligible, prereqPath, reqSatisfied, routesToWingPicker } from './core.js';
+import { makeRng } from './random.js';
 import { JETS } from './roster.js';
-import { settings } from './prefs.js';
-import { game, player } from './state.js';
+import { game, player, run } from './state.js';
 import { FAM_C, TECH_BY_ID, TECH_TAB_NODES, TECH_TREE } from './upgrades.js';
 import { jetText, t, techText, tf } from './i18n.js';
 import { audio } from './audio.js';
@@ -24,13 +24,13 @@ function nodeCost(node) { return node.repeat ? node.cost + (node.costStep || 0) 
    long-skipped node. Pure logic in core.js (frontierEligible/prereqPath/draftOffer). Reset in startGame(). */
 let draftState = { seed: 0, visit: 0, offer: [], rerollUsed: false, pin: null, pity: {} };
 export function resetDraftState() {
-  draftState = { seed: (Math.random() * 0x7fffffff) | 0, visit: 0, offer: [], rerollUsed: false, pin: null, pity: {} };
+  draftState = { seed: run.seed, visit: 0, offer: [], rerollUsed: false, pin: null, pity: {} };
 }
 function inOffer(id) { return draftState.offer.indexOf(id) >= 0; }
 function draftFrontier() {
   return frontierEligible(TECH_TAB_NODES, {
     owns,
-    reqSatisfied: (n) => reqSatisfied(n, owns, TECH_BY_ID, settings.groundWar),
+    reqSatisfied: (n) => reqSatisfied(n, owns, TECH_BY_ID, run.rules.groundWar),
     applicable: (n) => { const s = nodeState(n); return s !== 'hidden' && s !== 'na' && s !== 'bought'; },
   });
 }
@@ -50,10 +50,10 @@ function nextDraftVisit() {
 }
 function inFrontierOf(frontier) { const s = new Set(frontier); return (id) => s.has(id); }
 function nodeState(node) {
-  if (node.ground && !settings.groundWar) return 'hidden';
+  if (node.ground && !run.rules.groundWar) return 'hidden';
   if (!node.repeat && owns(node.id)) return 'bought';
   if (node.ok && !node.ok(player)) return 'na';
-  if (!reqSatisfied(node, owns, TECH_BY_ID, settings.groundWar)) return 'locked';
+  if (!reqSatisfied(node, owns, TECH_BY_ID, run.rules.groundWar)) return 'locked';
   return player.tp >= nodeCost(node) ? 'avail' : 'cantafford';
 }
 export function bindTechControls() {

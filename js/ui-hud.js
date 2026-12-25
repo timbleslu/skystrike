@@ -2,9 +2,10 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { store } from './storage.js';
 import {
-  altDisplay, AWACS_COOLDOWNS, AWACS_USES_MAX, CAMSHAKE_K, clamp, decayShake, fogDeckMul, HEAT, instrumentState, pad2, precipFor, rand, RANGE_PASSES,
-  rangeScore, speedDisplay
+  altDisplay, AWACS_COOLDOWNS, AWACS_USES_MAX, CAMSHAKE_K, clamp, decayShake, fogDeckMul, HEAT, instrumentState, pad2, precipFor, RANGE_PASSES, rangeScore,
+  speedDisplay
 } from './core.js';
+import { vary } from './random.js';
 import { JETS } from './roster.js';
 import { settings } from './prefs.js';
 import { enemies, game, player, run, weather, wingmen } from './state.js';
@@ -69,13 +70,13 @@ export function updateCamera(dt) {
     camera.lookAt(player._look);
   }
   if (player.shake > 0) {
-    camera.position.x += rand(-1, 1) * player.shake * 3;
-    camera.position.y += rand(-1, 1) * player.shake * 3;
-    camera.position.z += rand(-1, 1) * player.shake * 2;
+    camera.position.x += vary(-1, 1) * player.shake * 3;
+    camera.position.y += vary(-1, 1) * player.shake * 3;
+    camera.position.z += vary(-1, 1) * player.shake * 2;
   }
   if (camShake > 0) {
-    camera.position.x += rand(-1, 1) * camShake * CAMSHAKE_K;
-    camera.position.y += rand(-1, 1) * camShake * CAMSHAKE_K;
+    camera.position.x += vary(-1, 1) * camShake * CAMSHAKE_K;
+    camera.position.y += vary(-1, 1) * camShake * CAMSHAKE_K;
     camShake = decayShake(camShake, dt);
   }
   camera.updateMatrixWorld();   // Camera.updateMatrixWorld also refreshes matrixWorldInverse

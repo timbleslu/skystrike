@@ -3,7 +3,7 @@
    show its own frame. Until an atlas has loaded, flipReady() is false and callers keep their
    procedural fallback. Browser-only. */
 import * as THREE from '../vendor/three.module.min.js';
-import { PARTICLE_POOL } from './engine.js';
+import { PARTICLE_POOL } from './effects.js';
 export const FLIPBOOKS = {
   explosion: { file: 'assets/fx/explosion_8x8.webp', cols: 8, rows: 8, frames: 64, premul: true },
   smoke:     { file: 'assets/fx/smoke_8x8.webp', cols: 8, rows: 8, frames: 64 },

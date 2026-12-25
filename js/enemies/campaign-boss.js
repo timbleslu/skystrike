@@ -1,6 +1,7 @@
 /* SKYSTRIKE — enemies/campaign-boss.js: the named ace at the end of an operation. Its phases are data on the level (opmap.js). */
 import * as THREE from '../../vendor/three.module.min.js';
-import { clamp, lerp, rand } from '../core.js';
+import { clamp, lerp } from '../core.js';
+import { rand } from '../random.js';
 import { jetNameForShape } from '../roster.js';
 import { game, player } from '../state.js';
 import { t1, tA, tLead } from '../vec.js';

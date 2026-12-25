@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const LOGS = path.join(ROOT, '.scratch/gates');
 // Longest first, so a slow gate never starts last and holds up the end. Unlisted gates follow.
-const SLOW_FIRST = ['render', 'campaign', 'leak', 'audio', 'range'];
+const SLOW_FIRST = ['render', 'repeat', 'campaign', 'leak', 'audio', 'range'];
 
 const args = process.argv.slice(2);
 const option = name => {
