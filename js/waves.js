@@ -4,7 +4,7 @@ import { BOSS_RUSH_TOTAL, bossRushDone, bossRushNext, composeWave, groundSpawnsA
 import { dice, ownDice, rand } from './random.js';
 import { DIFFS } from './prefs.js';
 import { enemies, game, mission, pendingSpawns, player, run, sortie } from './state.js';
-import { t, tf } from './i18n.js';
+import { cue } from './cues.js';
 import { terrainH } from './engine.js';
 import { setWeather } from './weather.js';
 import { groundPoint } from './enemies/common.js';
@@ -14,10 +14,7 @@ import { spawnEnemy } from './enemies/index.js';
 import { rivalDue } from './enemies/rival.js';
 import { landPoint, startObjectives } from './missions.js';
 import { resetAwacs } from './combat.js';
-import { showBanner, weatherLabel } from './ui-hud.js';
-import { openTechScreen } from './ui-tech.js';
-import { bossRushComplete } from './ui-flow.js';
-import { beginCampaignEnd, opById } from './ui-campaign.js';
+import { opById } from './ui-campaign.js';
 
 const SPAWN_PER_FRAME = 2;
 
@@ -56,17 +53,16 @@ function sendWave() {
   game.bossWaveNext = m.bossWaveNext;
   game.lastWaveWasBoss = m.bossWaveActive;
   setWeather(m.weather);
-  const _wCond = weatherLabel();
   if (m.strike) {
-    showBanner(t('banner.strikeWave'));
+    cue.banner('banner.strikeWave');
     queueStrikeSite(game.wave);
     queueFighterWave(3);
     return;
   }
   queueFighterWave(m.fighters, m.formation);
-  if (m.banner === 'boss') showBanner(t('banner.bossIncoming'));
-  else if (m.banner === 'wildcard') showBanner(t('banner.wildcardWave'));
-  else showBanner(_wCond ? tf('banner.wave', { n: game.wave }) + '  ·  ' + _wCond : tf('banner.wave', { n: game.wave }));
+  if (m.banner === 'boss') cue.banner('banner.bossIncoming');
+  else if (m.banner === 'wildcard') cue.banner('banner.wildcardWave');
+  else cue.wave(game.wave);
   if (m.boss) queueEnemy('boss');
   queueEnemy('ace', m.aces);
   if (m.rival) { run.lastRivalWave = game.wave; queueEnemy('rival'); }
@@ -122,12 +118,12 @@ export function handleWaves(dt) {
     // nextWave() and the first fighter being built would look "enemy-free" and re-trigger clear.
     if (!aliveCombat && pendingSpawns.length === 0 && game.wave > 0 && !(mission && mission.status === 'active')) {
       if (game.noDamageWave) run.cleanWaves = (run.cleanWaves || 0) + 1;
-      game.betweenWaves = true; game.waveTimer = 4; if (!game.campaignMode) showBanner(tf('banner.waveClear', { n: game.wave }));
-      if (game.campaignMode) { beginCampaignEnd('win'); return; }
+      game.betweenWaves = true; game.waveTimer = 4; if (!game.campaignMode) cue.banner('banner.waveClear', { n: game.wave });
+      if (game.campaignMode) { cue.levelOver('win'); return; }
       // Tech-screen cadence (balance pass 2026-06): the shop opens on a cadence (skip wave 1, then every 2nd
       // wave + after any boss) so it stops ejecting the player from the dogfight every ~60-90s; RP banks in
       // player.tp between visits. When skipped, the waveTimer above auto-advances to the next wave.
-      if (shouldOpenTechScreen(game.wave, game.lastWaveWasBoss)) openTechScreen();
+      if (shouldOpenTechScreen(game.wave, game.lastWaveWasBoss)) cue.openShop();
     }
   } else if (!game.choosingUpgrade) {
     game.waveTimer -= dt;
@@ -141,12 +137,12 @@ export function spawnBossRushBoss() {
   if (!kind) return;
   ownDice('boss ' + game.bossRushIndex, () => spawnEnemy('boss'));
   game.bossRushIndex++;
-  showBanner(tf('bossrush.wave', { n: game.bossRushIndex, total: BOSS_RUSH_TOTAL }));
+  cue.banner('bossrush.wave', { n: game.bossRushIndex, total: BOSS_RUSH_TOTAL });
 }
 export function handleBossRush(dt) {
   processSpawnQueue(SPAWN_PER_FRAME);
   if (bossRushDone(run.boss, BOSS_RUSH_TOTAL)) {
-    if (game.state === 'playing') bossRushComplete();
+    if (game.state === 'playing') cue.bossRushWon();
     return;
   }
   if (!enemies.some(e => e.alive && e.kind.boss) && pendingSpawns.length === 0) {

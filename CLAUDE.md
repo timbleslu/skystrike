@@ -53,6 +53,7 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 | `state.js` | What is happening now: `game` (flags, timers), `run` (counters, `run.time`), `player`, `mission`, `sortie` (campaign level in progress), `enemies` and the other lists of things in the air, `weather` |
 | `prefs.js` | `settings` (the player's saved choices) and the `SETTINGS` table: default and accepted values of each |
 | `types.d.ts` | What `Player`, `Enemy`, `Missile`, `Mission`, `Level` … contain. Read by the type checker and editors only |
+| `cues.js` · `stage.js` · `feedback.js` | How a rule says what happened: `cue.explode(pos, big)`, `sound.missile()` · what the player then sees and reads, one entry per cue · short flashes and shakes of the screen |
 | `vec.js` · `theme.js` | Shared scratch vectors (`t1…tA`, `q1/q2`) and direction helpers · HUD palettes, menu skins, reduced motion |
 | `i18n.js` + `lang/messages.js` | `t(key)`/`tf(key,vars)`/`jetText`/`techText`/`metaText`; one row per key (EN, ZH, KO) |
 | `engine.js` | Renderer, biomes, ground scatter, how the weather looks, post (bloom, grade, sun lens flare; `renderFrame()` — never `renderer.render`), env map |

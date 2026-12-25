@@ -9,19 +9,16 @@ import { DIFFS, settings } from './prefs.js';
 import { bullets, decoys, enemies, flares, game, loots, missiles, mission, player, run, sortie, weather, wingmen } from './state.js';
 import { dirToQuat, fwdOf, q1, q2, rightOf, t1, t2, t3, t4, t5, tA, tLead, upOf, UPV, ZAX, ZERO } from './vec.js';
 import { refillAmmo } from './upgrades.js';
-import { t, tf } from './i18n.js';
-import { audio } from './audio.js';
+import { cue, sound } from './cues.js';
 import { ASSET, buildCrate, buildMissileMesh, despawnObject, detachFromScene, holoTint, scene, terrainH } from './engine.js';
 import { inCloud } from './weather.js';
-import { explode, firePdBeam, spawnMissileTrail, spawnShockwave, spawnSmoke, spawnTrail, updatePdBeams } from './effects.js';
+import { updatePdBeams } from './effects.js';
 import { SHAPES } from './airframes.js';
 import { buildJet } from './models.js';
 import { removeEnemy } from './enemies/common.js';
 import { allyGroundY, missionKill, onStealthKill } from './missions.js';
-import { spawnDamageNumber, spawnHitMarker } from './hud.js';
-import { pickGunTarget, shakeCam, showBanner } from './ui-hud.js';
-import { gameOver } from './ui-flow.js';
-import { down, flightInput, haptic, isTouchEnabled, motionInput, mouseFiring, touchBtns } from './controls.js';
+import { pickGunTarget } from './ui-hud.js';
+import { down, flightInput, isTouchEnabled, motionInput, mouseFiring, touchBtns } from './controls.js';
 import { rangeRun } from './range.js';
 import { coolSpecial } from './specials.js';
 import { damageWingman } from './wingmen.js';
@@ -67,7 +64,7 @@ const GUN_OFFS = [-2.6, 2.6], GUN_OFFS_OD = [-3.6, -1.2, 1.2, 3.6];   // barrel 
 export function fireGun() {
   if (player.noCannon) { player.gunCd = 0.3; return; }
   if (player.gunCd > 0) return;
-  if (player.bullets <= 0) { player.gunCd = 0.25; audio.empty(); return; }
+  if (player.bullets <= 0) { player.gunCd = 0.25; sound.empty(); return; }
   const od = player.overdrive > 0;
   const fz = frenzyAmt();
   player.gunCd = (od ? 0.05 : 0.07) * player.fireRateMul * (1 - 0.4 * fz);
@@ -82,12 +79,8 @@ export function fireGun() {
     if (od) b.vel.addScaledVector(rgt, off * 1.4);
   }
   player.bullets = Math.max(0, player.bullets - offs.length);
-  const mz = player.group.userData.muzzle;
-  if (mz) { mz.visible = true; mz.scale.setScalar(vary(11, 18)); mz.material.rotation = vary(0, TWO_PI); player.muzzleT = 0.045; }
-  player.shake = Math.max(player.shake, 0.12);
   player.firingT = 0.12;   // stealth detection tell (missions.js)
-  audio.gun();
-  haptic(8);
+  sound.gun(); cue.gunFired();
   run.shots += offs.length;
 }
 
@@ -130,7 +123,7 @@ function friendlyRoundHits(b, step) {
     if (!b.ai) { e._lastPlayerWp = 'gun'; if (e.kind.ground && player.rktMul) dmg *= player.rktMul; }
     damageEnemy(e, dmg, pos, !b.ai, b.byCCA);
     if (b.ai) return true;
-    spawnHitMarker(); run.hits++;
+    cue.hitMarker(); run.hits++;
     if (lastCrit && player.critChain) critBlast(pos);
     if (player.burnDps && e.alive) { e.burnT = player.burnTime; e.burnDps = player.burnDps; }
     if (!(b.pierce > 0)) return true;
@@ -143,7 +136,7 @@ function friendlyRoundHits(b, step) {
 const barrageDir = new THREE.Vector3();
 export function fireMissile() {
   if (player.missileCd > 0) return;
-  if (player.missiles <= 0) { audio.empty(); return; }
+  if (player.missiles <= 0) { sound.empty(); return; }
   let tgt = (player.lockedTarget && player.lockedTarget.alive && player.lockProgress >= 1) ? player.lockedTarget : null;
   let ambush = false;
   if (player.stealthField > 0) {   // cloaked fire-and-forget: auto-home the nearest enemy in front for an ambush kill
@@ -163,8 +156,8 @@ export function fireMissile() {
     if (player.splashRadius) { m.splash = player.splashRadius; m.splashDmg = player.splashDmg; }
   }
   player.missiles -= 1; run.missiles += salvo; run.pMissiles += salvo;
-  audio.missile(true);
-  haptic(25);
+  sound.missile(true);
+  cue.haptic(25);
 }
 export function spawnMissile(pos, dir, target, enemy, dmgMul) {
   const mesh = buildMissileMesh(enemy);
@@ -225,29 +218,29 @@ export function updateMissiles(dt, ts) {
     dirToQuat(cur, m.mesh.quaternion);
 
     if (m.exhaust) m.exhaust.scale.setScalar(5.5 + 1.6 * (m.speed / m.maxSpeed) + vary(-0.5, 0.5));
-    m.smokeT -= sdt; if (m.smokeT <= 0) { spawnMissileTrail(m.mesh.position, m.trailColor); m.smokeT = 0.02; }
+    m.smokeT -= sdt; if (m.smokeT <= 0) { cue.missileTrail(m.mesh.position, m.trailColor); m.smokeT = 0.02; }
 
     let hit = false;
     if (m.enemy) {
       // POINT-DEFENSE LASER
       if (player.pointDefense && m.armed <= 0 && m.mesh.position.distanceToSquared(player.group.position) < 810000 && dice() < player.pointDefense * sdt * 3.2) {
-        firePdBeam(player.group.position, m.mesh.position, 0x9ff0ff);
-        explode(m.mesh.position, false); audio.blip(1500, 0.05, 'square', 0.07, 900); hit = true;
+        cue.pdBeam(player.group.position, m.mesh.position, 0x9ff0ff);
+        cue.explode(m.mesh.position, false); sound.blip(1500, 0.05, 'square', 0.07, 900); hit = true;
       }
       // GUARDIAN ESCORTS: wingmen run their own point-defense
       if (!hit && player.escortPD && m.armed <= 0) {
         for (let wi = 0; wi < wingmen.length; wi++) {
           const w = wingmen[wi]; if (!w.alive) continue;
           if (m.mesh.position.distanceToSquared(w.group.position) < 422500 && dice() < 0.55 * sdt * 3.2) {
-            firePdBeam(w.group.position, m.mesh.position, w.cca ? 0x49b6ff : 0x2dffb0);
-            explode(m.mesh.position, false); audio.blip(1400, 0.05, 'square', 0.06, 850); hit = true; break;
+            cue.pdBeam(w.group.position, m.mesh.position, w.cca ? 0x49b6ff : 0x2dffb0);
+            cue.explode(m.mesh.position, false); sound.blip(1400, 0.05, 'square', 0.06, 850); hit = true; break;
           }
         }
       }
       if (!hit && m.armed <= 0 && player.invuln <= 0 && m.mesh.position.distanceToSquared(player.group.position) < 3600) {
         let mDmg = m.dmg;
         if (m.fromGround && player.bellyArmor) mDmg *= player.bellyArmor;
-        shakeCam(0.5); damagePlayer(mDmg, m.mesh.position); explode(m.mesh.position, true); hit = true;
+        damagePlayer(mDmg, m.mesh.position); cue.explode(m.mesh.position, true); hit = true;
       }
     } else {
       for (let k = 0; k < enemies.length; k++) {
@@ -263,16 +256,16 @@ export function updateMissiles(dt, ts) {
             const groundMul = kind.ground && !m.ai && player.agmMul ? player.agmMul : 1;
             damageEnemy(e, m.dmg * 1.6 * groundMul, m.mesh.position, !m.ai, m.byCCA);
           }
-          if (!m.ai) spawnHitMarker();
-          explode(m.mesh.position, true);
+          if (!m.ai) cue.hitMarker();
+          cue.explode(m.mesh.position, true);
           if (!m.ai && m.splash) missileSplash(m.mesh.position, m.splashDmg, m.splash, e);
           hit = true; break;
         }
       }
     }
-    if (!hit && m.holo && m.holo.life > 0 && m.mesh.position.distanceToSquared(m.holo.mesh.position) < 2500) { explode(m.mesh.position, false); m.holo.life -= 1.2; hit = true; }
-    if (!hit && m.decoy && m.decoy.life > 0 && m.mesh.position.distanceToSquared(m.decoy.mesh.position) < 1600) { explode(m.mesh.position, false); hit = true; }
-    if (!hit && hitsTerrain(m.mesh.position, 4)) { explode(m.mesh.position, true); hit = true; }
+    if (!hit && m.holo && m.holo.life > 0 && m.mesh.position.distanceToSquared(m.holo.mesh.position) < 2500) { cue.explode(m.mesh.position, false); m.holo.life -= 1.2; hit = true; }
+    if (!hit && m.decoy && m.decoy.life > 0 && m.mesh.position.distanceToSquared(m.decoy.mesh.position) < 1600) { cue.explode(m.mesh.position, false); hit = true; }
+    if (!hit && hitsTerrain(m.mesh.position, 4)) { cue.explode(m.mesh.position, true); hit = true; }
     if (hit || m.life <= 0) { detachFromScene(m.mesh); missiles.splice(i, 1); }
   }
 }
@@ -293,7 +286,7 @@ export function friendlyFlares(pos, back, up, count, life) {
 }
 export function deployFlares() {
   if (player.flareCd > 0) return;
-  if (player.flares <= 0) { audio.empty(); return; }
+  if (player.flares <= 0) { sound.empty(); return; }
   player.flareCd = 0.45; player.flares--;
   run.pFlares++;
   const first = flares.length, count = player.flarePro ? 5 : 3;
@@ -307,14 +300,14 @@ export function deployFlares() {
       m.decoy = flares[first + Math.floor(dice() * count)]; m.decoyed = true;
     }
   }
-  audio.flare();
+  sound.flare();
 }
 export function updateFlares(dt) {
   for (let i = flares.length - 1; i >= 0; i--) {
     const f = flares[i]; f.life -= dt; f.vel.y -= 120 * dt; f.vel.multiplyScalar(1 - 0.5 * dt);
     f.mesh.position.addScaledVector(f.vel, dt);
     f.smokeT = (f.smokeT || 0) - dt;
-    if (f.smokeT <= 0) { spawnSmoke(f.mesh.position, 0xffcc66, 0.45); f.smokeT = 0.028; }
+    if (f.smokeT <= 0) { cue.smoke(f.mesh.position, 0xffcc66, 0.45); f.smokeT = 0.028; }
     if (f.life <= 0) {
       if (f.owner === 'player' && player.flakFlares) missileSplash(f.mesh.position, player.flakFlares, 260, null);   // FLAK BLOOM
       detachFromScene(f.mesh); flares.splice(i, 1);
@@ -389,8 +382,8 @@ function collectLoot(l) {
   if (give.missiles) player.missiles = Math.min(player.maxMissiles, player.missiles + give.missiles);
   if (give.flares)   player.flares   = Math.min(player.maxFlares,   player.flares   + give.flares);
   if (give.hp)       player.hp       = Math.min(player.maxHp,       player.hp       + give.hp);
-  audio.pickup(l.kind === 'crate'); game.empFlash = 0.4;
-  if (l.kind === 'crate') showBanner(t('banner.supplyCrate'));
+  sound.pickup(l.kind === 'crate'); cue.flash(0.4);
+  if (l.kind === 'crate') cue.banner('banner.supplyCrate');
 }
 
 export function updateLoot(dt) {
@@ -439,19 +432,17 @@ export function damagePlayer(amt, src) {
   const hadShield = player.shield > 0;
   if (player.shield > 0) { const s = Math.min(player.shield, amt); player.shield -= s; amt -= s; }
   const wasLow = lowHull();
-  player.hp -= amt; player.damageFlash = 0.5; player.shake = Math.max(player.shake, 0.4); shakeCam(0.5);
-  if (src) { (player.hurtDir || (player.hurtDir = new THREE.Vector3())).copy(src).sub(player.group.position).normalize(); player.hurtT = 1.0; }
-  audio.hurt(hadShield, player.shield);
-  if (!wasLow && lowHull() && player.hp > 0) audio.critical();
-  haptic(60);
+  player.hp -= amt;
+  sound.hurt(hadShield, player.shield); cue.hurt(src);
+  if (!wasLow && lowHull() && player.hp > 0) sound.critical();
   if (player.reactive && hadShield && player.shield <= 0) reactivePulse();
   if (player.hp <= 0) {
     if (player.cheatDeath && !player._cheatUsed) {   // once per RUN: _cheatUsed resets only in startGame
       player._cheatUsed = true; player.hp = player.maxHp * 0.4; player.shield = player.maxShield;
-      player.invuln = 2.5; player.damageFlash = 0; game.empFlash = Math.max(game.empFlash, 0.6);
-      showBanner(t('banner.guardianAngel')); audio.power(); return;
+      player.invuln = 2.5;
+      cue.survived(); sound.power(); return;
     }
-    player.hp = 0; player.streak = streakStep(player.streak, 'death', 0); gameOver();
+    player.hp = 0; player.streak = streakStep(player.streak, 'death', 0); cue.gameOver();
   }
 }
 // player-credited damage to every live enemy within sqrt(r2) of pos, sparing `skip` (and bosses when spareBoss)
@@ -463,24 +454,24 @@ export function blastEnemies(pos, r2, dmg, skip, spareBoss) {
 }
 let chaining = false;
 function critBlast(pos) {
-  explode(pos, false);
+  cue.explode(pos, false);
   blastEnemies(pos, 155 * 155, player.stats.gunDmg * player.gunDmgMul * 1.3);
 }
 function chainBlast(origin) {
-  spawnShockwave(origin);
+  cue.shockwave(origin);
   blastEnemies(origin, player.chainRadius * player.chainRadius, player.chainDmg);
 }
 function missileSplash(pos, dmg, radius, primary) {
   if (!dmg || !radius) return;
-  spawnShockwave(pos);
+  cue.shockwave(pos);
   blastEnemies(pos, radius * radius, dmg, primary);
 }
 export function reactivePulse() {   // a broken shield concusses nearby foes and blinds incoming missiles
-  game.empFlash = Math.max(game.empFlash, 0.45); spawnShockwave(player.group.position);
+  cue.flash(0.45); cue.shockwave(player.group.position);
   const pp = player.group.position, r2 = 640 * 640;
   blastEnemies(pp, r2, player.reactive, null, true);
   for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy && pp.distanceToSquared(m.mesh.position) < r2) m.decoyed = true; }
-  showBanner(t('banner.reactivePulse')); audio.power();
+  cue.banner('banner.reactivePulse'); sound.power();
 }
 let lastCrit = false;   // set per hit by damageEnemy so the cannon can spawn an exploding-crit blast
 /** @param {Enemy} e */
@@ -494,27 +485,27 @@ export function damageEnemy(e, amt, wp, byPlayer = true, byCCA = false) {
   );
   amt = dr.amt; lastCrit = dr.crit;
   e.hp = dr.hp; e.hitFlash = 0.12;
-  spawnDamageNumber(wp || e.group.position, Math.round(amt), lastCrit);
+  cue.damageNumber(wp || e.group.position, Math.round(amt), lastCrit);
   const hr = awardHit({ combo: player.combo }, { amt, scoreMul: player.scoreMul });
   player.combo = hr.combo; player.comboTimer = hr.comboTimer; player.score += hr.score;
   if (byPlayer) { e.playerDmg = dr.playerDmg; player.tp += dr.rp; e.lastHitT = run.time; }   // lastHitT: a raider you hit turns to fight
-  audio.hit();
-  if (lastCrit) audio.blip(1700, 0.05, 'sine', 0.09, 1250);
+  sound.hit();
+  if (lastCrit) sound.blip(1700, 0.05, 'sine', 0.09, 1250);
   if (dr.executed) {
-    spawnDamageNumber(e.group.position, '\u2620 ' + t('hud.execute'), true);
+    cue.executed(e.group.position);
     if (player.execBlast) missileSplash(e.group.position, player.execBlast, 320, e);
   }
   if (e.hp > 0) e.kind.damaged?.(e);
   if (e.hp <= 0) killEnemy(e, byPlayer, byCCA);
-  else if (byPlayer) haptic(6);
+  else if (byPlayer) cue.haptic(6);
 }
 /** @param {Enemy} e */
 export function killEnemy(e, byPlayer = true, byCCA = false) {
   const kind = e.kind, big = kind.bigBlast;
   missionKill(mission, e);   // credit objectives before the entity is torn down
   if (byPlayer && mission && mission.type === 'stealth') onStealthKill();
-  e.alive = false; explode(e.group.position, big);
-  if (byPlayer) { haptic(big ? [30, 30, 30] : 20); shakeCam(big ? 0.42 : 0.25); audio.killSfx(); game.killFlash = big ? 0.5 : 0.28; }
+  e.alive = false; cue.explode(e.group.position, big);
+  if (byPlayer) { cue.kill(big); sound.killSfx(); }
   if (kind.scoreKill) return kind.scoreKill(e);
   player.streak = streakStep(player.streak, 'kill', run.time);
   const kr = awardKill(
@@ -524,7 +515,7 @@ export function killEnemy(e, byPlayer = true, byCCA = false) {
       assistFrac: RP_ASSIST_SHARE, playerDmg: e.playerDmg || 0 }
   );
   player.score += Math.round(kr.score * player.streak.mult); player.tp += kr.rp;
-  if (player.streak.tierUp) { showBanner(tf('banner.streak', { mult: player.streak.mult })); haptic([30, 40, 30]); }
+  if (player.streak.tierUp) { cue.banner('banner.streak', { mult: player.streak.mult }); cue.haptic([30, 40, 30]); }
   if (byPlayer) { if (e._lastPlayerWp === 'gun') run.pGunKills++; }
   else if (byCCA) { run.escortKills++; }
   const shieldCap = player.maxShield + player.overshieldCap;
@@ -539,10 +530,10 @@ export function killEnemy(e, byPlayer = true, byCCA = false) {
   if (player.mslRefund && dice() < player.mslRefund) player.missiles = Math.min(player.maxMissiles, player.missiles + 1);
   if (player.chainDmg && !chaining) { chaining = true; chainBlast(e.group.position); if (player.chainProp) chainBlast(e.group.position); chaining = false; }
   if (byPlayer && player.empKill) {   // EMP SUBMUNITIONS: stun nearby foes
-    spawnShockwave(e.group.position);
+    cue.shockwave(e.group.position);
     const er2 = player.empKill * player.empKill;
     for (let i = 0; i < enemies.length; i++) { const o = enemies[i]; if (!o.alive || o === e) continue; if (e.group.position.distanceToSquared(o.group.position) < er2) o.stun = Math.max(o.stun || 0, 2.0); }
-    game.empFlash = Math.max(game.empFlash, 0.3);
+    cue.flash(0.3);
   }
   if (player.burnSpread && e.burnT > 0) {   // INFERNO CASCADE: a burning death spreads fire
     const br2 = 240 * 240;
@@ -559,13 +550,11 @@ export function killEnemy(e, byPlayer = true, byCCA = false) {
 }
 function killStreakReward() {
   const n = player.killStreak;
-  const ks = t('ks.' + n), label = ks !== 'ks.' + n ? ks : t('ks.5');
   player.flares = player.maxFlares;
   player.missiles = Math.min(player.maxMissiles, player.missiles + 4 + Math.floor(n / 5));
   player.bullets = Math.min(player.maxBullets, player.bullets + 150);
   if (n >= 10) { player.hp = Math.min(player.maxHp, player.hp + 25); player.shield = player.maxShield; }
-  showBanner(tf('banner.killStreak', { label: label, n: n }));
-  audio.power(); game.empFlash = 0.35;
+  cue.killStreak(n); cue.flash(0.35); sound.power();
 }
 
 /* ---------------- targeting ---------------- */
@@ -601,25 +590,25 @@ export function resetAwacs() {
 resetAwacs();
 export function awacsAction(key) {
   if (!player || rangeRun) return false;
-  if (game.campaignMode && sortie.noSupport) { showBanner(t('banner.noSupport')); audio.warn(); return false; }
+  if (game.campaignMode && sortie.noSupport) { cue.banner('banner.noSupport'); sound.warn(); return false; }
   const res = awacsResolve({ uses: awacsUses, last: awacsLast }, AWACS_COOLDOWNS, AWACS_USES_MAX, key, run.time);
   if (!res.ok) {
-    if (res.banner) { showBanner(t(res.banner)); audio.warn(); }   // cooldown / empty
-    else audio.ui();                                               // unknown key
+    if (res.banner) { cue.banner(res.banner); sound.warn(); }   // cooldown / empty
+    else sound.ui();                                               // unknown key
     return false;
   }
   const tgt = res.effect === 'strike' ? nearestNonBossEnemy() : null;
-  if (res.effect === 'strike' && !tgt) { showBanner(t('awacs.noTarget')); audio.warn(); return false; }   // the call is not spent
+  if (res.effect === 'strike' && !tgt) { cue.banner('awacs.noTarget'); sound.warn(); return false; }   // the call is not spent
   awacsUses = res.uses; awacsLast = res.last;
   if (tgt) {
-    explode(tgt.group.position, true); killEnemy(tgt, true);
-    game.empFlash = Math.max(game.empFlash, 0.45);
+    cue.explode(tgt.group.position, true); killEnemy(tgt, true);
+    cue.flash(0.45);
   } else if (res.effect === 'resupply') {
     refillAmmo(player);
   } else if (res.effect === 'jam') {
     player.jammer = Math.max(player.jammer, AWACS_JAM_TIME);   // reuses the SPECTRA jam path in updateMissiles
   }
-  showBanner(t(res.banner)); audio.command(res.effect);
+  cue.banner(res.banner); sound.command(res.effect);
   return true;
 }
 export function cycleLock() {
@@ -636,7 +625,7 @@ export function cycleLock() {
   cand.sort((a, b) => a.ang - b.ang);
   const idx = cand.findIndex(o => o.e === player.lockTarget);
   selectLock(cand.length ? cand[(idx + 1) % cand.length].e : null);
-  audio.ui(cand.length ? 'select' : 'deny');
+  sound.ui(cand.length ? 'select' : 'deny');
 }
 /** @param {Enemy | null} target */
 function selectLock(target) {
@@ -664,8 +653,8 @@ export function updateLockOn(dt) {
   player.lockProgress = adv.progress;
   if (acquiring) {
     player._lockT -= dt;
-    if (player._lockT <= 0) { audio.blip(820 + player.lockProgress * 700, 0.04, 'square', 0.05); player._lockT = lerp(0.34, 0.07, player.lockProgress); }
-    if (adv.justLocked) { player.lockedTarget = tgt; audio.lockTone(); haptic([18, 40, 18]); player.lockFlash = 0.42; }
+    if (player._lockT <= 0) { sound.blip(820 + player.lockProgress * 700, 0.04, 'square', 0.05); player._lockT = lerp(0.34, 0.07, player.lockProgress); }
+    if (adv.justLocked) { player.lockedTarget = tgt; sound.lockTone(); cue.locked(); }
   } else {
     if (!adv.locked) player.lockedTarget = null;
     if (aligned < 0.55 || dist > 6500) player.lockTarget = null;
@@ -683,7 +672,7 @@ export function interceptPoint(shooter, tp, tv, bs, out) {
 }
 
 /* ---------------- player update ---------------- */
-const PLAYER_TIMERS = ['overdrive', 'empBurst', 'stealthField', 'invuln', 'jammer', 'slow', 'vectorSurge', 'damageFlash', 'lockFlash', 'firingT', 'shake'];
+const PLAYER_TIMERS = ['overdrive', 'empBurst', 'stealthField', 'invuln', 'jammer', 'slow', 'vectorSurge', 'firingT'];
 export function updatePlayer(dt) {
   const st = player.stats, pos = player.group.position;
   player.gunCd -= dt; player.missileCd -= dt; player.flareCd -= dt;
@@ -693,7 +682,6 @@ export function updatePlayer(dt) {
   if (player.frenzy > 0) player.frenzy = Math.max(0, player.frenzy - dt);
   coolSpecial(player.special, 1, dt);
   coolSpecial(player.special2, 2, dt);
-  if (player.muzzleT > 0) { player.muzzleT -= dt; if (player.muzzleT <= 0 && player.group.userData.muzzle) player.group.userData.muzzle.visible = false; }
   if (player.comboTimer > 0) { player.comboTimer -= dt; if (player.comboTimer <= 0) player.combo = 0; }
   if (player.shieldT > 0) player.shieldT -= dt;
   else if (player.shield < player.maxShield) player.shield = Math.min(player.maxShield, player.shield + 16 * player.shieldRegenMul * dt);
@@ -716,9 +704,9 @@ export function updatePlayer(dt) {
     game.barrelRollCooldown = BARREL_ROLL_COOLDOWN;
     (player._brQuat0 || (player._brQuat0 = new THREE.Quaternion())).copy(player.group.quaternion);   // the roll is anchored here
     player.invuln = Math.max(player.invuln, BARREL_ROLL_INVULN);
-    audio.roll();
-    haptic(80);
-    showBanner(t('banner.evade'));
+    sound.roll();
+    cue.haptic(80);
+    cue.banner('banner.evade');
   }
 
   const brake = down('ControlLeft') || down('ControlRight') || touchBtns.brk;
@@ -816,7 +804,7 @@ export function updatePlayer(dt) {
   if (brake) tT -= dt * (0.5 + st.accel * 0.3);
   player.throttle = clamp(tT, 0, 1);
   const boosting = player.throttle > 0.85 || player.overdrive > 0;
-  if (boosting && !player.afterburning) audio.boost();
+  if (boosting && !player.afterburning) sound.boost();
   player.afterburning = boosting;
   let maxS = st.maxSpeed * player.speedMul * (player.overdrive > 0 ? 1.75 : player.vectorSurge > 0 ? 1.4 : 1);
   if (player.highG) maxS *= 0.42;
@@ -847,8 +835,8 @@ export function updatePlayer(dt) {
   const wantFire = down('Space') || touchBtns.gun || mouseFiring;
   const heatRes = heatStep({ heat: player.gunHeat ?? 0, locked: player.gunLocked ?? false }, wantFire && !player.noCannon, dt);
   player.gunHeat = heatRes.heat; player.gunLocked = heatRes.locked;
-  if (heatRes.justLocked) { audio.overheat(); showBanner(t('banner.gunsOverheat')); haptic([40, 60, 40]); }
-  if (heatRes.justArmed) audio.rearm();
+  if (heatRes.justLocked) { sound.overheat(); cue.banner('banner.gunsOverheat'); cue.haptic([40, 60, 40]); }
+  if (heatRes.justArmed) sound.rearm();
   if (wantFire && !heatRes.locked) fireGun();
   updateLockOn(dt);
 
@@ -860,14 +848,14 @@ export function updatePlayer(dt) {
     player._wakeT -= dt;
     if (player._wakeT <= 0) {
       const bk = fwdOf(player.group, t4).multiplyScalar(-1);
-      spawnTrail(t5.copy(pos).addScaledVector(bk, 5), 0x46ffd0, 0.5);
+      cue.trail(t5.copy(pos).addScaledVector(bk, 5), 0x46ffd0, 0.5);
       player._wakeT = 0.03;
     }
     blastEnemies(pos, 38000, 110 * dt, null, true);
   }
 
-  player._gpwsT -= dt; if (player.gpws && player._gpwsT <= 0) { audio.ground(); player._gpwsT = 0.5; }
+  player._gpwsT -= dt; if (player.gpws && player._gpwsT <= 0) { sound.ground(); player._gpwsT = 0.5; }
   player.incoming = false;   // once per frame; the HUD MISSILE warning reads it too
   for (let i = 0; i < missiles.length; i++) if (missiles[i].enemy) { player.incoming = true; break; }
-  player._missT -= dt; if (player.incoming && player._missT <= 0) { audio.incoming(); player._missT = 0.55; }
+  player._missT -= dt; if (player.incoming && player._missT <= 0) { sound.incoming(); player._missT = 0.55; }
 }

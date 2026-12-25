@@ -1,6 +1,7 @@
 /* SKYSTRIKE — main.js: the game loop. stepFlight moves the fight on by one step; animate draws one picture. */
 import { clamp } from './core.js';
 import { enemies, game, player, run } from './state.js';
+import { fadeFeedback } from './feedback.js';
 import { audio } from './audio.js';
 import { tickMusic } from './music.js';
 import {
@@ -105,6 +106,7 @@ function draw(dt) {
     const hudView = hudViewState();
     drawHUD(hudView); drawRadar(); updateDom(dt, hudView);
     drawWeatherOverlay(h2d, dt);
+    fadeFeedback(dt);
   } else if (game.state === 'dead') {
     updateParticles(dt); updateRibbons(dt);
     camera.updateMatrixWorld();

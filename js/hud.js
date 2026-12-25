@@ -3,6 +3,7 @@ import { clamp, DEG, lerp, nextWaypoint, resolveWeather, TWO_PI } from './core.j
 import { enemies, game, loots, missiles, mission, player, run, sortie, weather, wingmen } from './state.js';
 import { fwdOf, fwdQ, rightOf, t1, t2, t3, t4, t5, upOf } from './vec.js';
 import { HUD, HUDFONT, prefersReducedMotion, rgba } from './theme.js';
+import { feedback, hitFrom } from './feedback.js';
 import { t, tf } from './i18n.js';
 import { audio } from './audio.js';
 import { camera, H, h2d, radarCanvas, radarCtx, terrainH, timeOfDay, W } from './engine.js';
@@ -34,11 +35,10 @@ function diamondPath(ctx, x, y, s) {
 
 // Big centre flash on every objective transition (fired by missions.js).
 const OBJ_CALLOUT_DUR = 3.0, OBJ_CALLOUT_FADE = 0.6;
-export function fireObjectiveCallout(text, phase, total) {
-  game.objectiveCallout = { text: text || '', phase: phase || 0, total: total || 1, t0: run.time };
-}
+/** @type {{ text: string, phase: number, total: number, t0: number } | null} */
+let callout = null;
+export function fireObjectiveCallout(text, phase, total) { callout = { text, phase, total, t0: run.time }; }
 function drawObjectiveCallout(ctx, cx, cy, k) {
-  const callout = game.objectiveCallout;
   if (!callout) return;
   const el = run.time - callout.t0;
   if (el > OBJ_CALLOUT_DUR) return;
@@ -65,7 +65,8 @@ function drawObjectiveCallout(ctx, cx, cy, k) {
   ctx.restore();
 }
 // Hit chevrons and floating damage numbers. drawHUD ages and draws them.
-export const hitMarkers = [], dmgNumbers = [];
+const hitMarkers = [], dmgNumbers = [];
+export function clearHud() { hitMarkers.length = dmgNumbers.length = 0; callout = null; }
 export function spawnHitMarker() { hitMarkers.push({ t: 0.25 }); }
 export function spawnDamageNumber(pos, val, crit) { dmgNumbers.push({ pos: pos.clone(), val, life: crit ? 1.1 : 0.9, crit: !!crit }); }
 function drawGunPipper(ctx, sol, k) {
@@ -363,14 +364,13 @@ export function drawHUD(hudView) {
     if (d.life <= 0) dmgNumbers.splice(i, 1);
   }
 
-  if (player.hurtT > 0 && player.hurtDir) {   // damage-direction edge arc
-    player.hurtT -= game.lastDt;
+  if (feedback.hit > 0) {   // damage-direction edge arc
     const cr = t1.set(1, 0, 0).applyQuaternion(camera.quaternion);
     const cu = t2.set(0, 1, 0).applyQuaternion(camera.quaternion);
     const cfw = t3.set(0, 0, -1).applyQuaternion(camera.quaternion);
-    const dx = player.hurtDir.dot(cr), dy = player.hurtDir.dot(cu), dz = player.hurtDir.dot(cfw);
+    const dx = hitFrom.dot(cr), dy = hitFrom.dot(cu), dz = hitFrom.dot(cfw);
     const ang2 = dz < -0.2 && Math.hypot(dx, dy) < 0.35 ? Math.PI : Math.atan2(dx, dy);
-    const a = clamp(player.hurtT, 0, 1);
+    const a = feedback.hit;
     const rr = Math.min(cx, cy) * 0.72;
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang2);
     ctx.strokeStyle = rgba(HUD.danger, 0.85 * a); ctx.lineWidth = 6 * k; ctx.lineCap = 'round';
@@ -391,16 +391,14 @@ export function drawHUD(hudView) {
     ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
   }
 
-  // KILL CONFIRM edge bloom (killFlash set in combat.js). Reward, not survival → suppressed under reduced-motion.
-  if (!reduce && game.killFlash > 0) {
-    game.killFlash -= game.lastDt;
-    const a = clamp(game.killFlash / 0.28, 0, 1), eo = a * a;
+  // KILL CONFIRM edge bloom. Reward, not survival → suppressed under reduced-motion.
+  if (!reduce && feedback.kill > 0) {
+    const a = clamp(feedback.kill / 0.28, 0, 1), eo = a * a;
     const edge = Math.max(cx, cy);
     const grad = ctx.createRadialGradient(cx, cy, edge * 0.4, cx, cy, edge);
     grad.addColorStop(0, 'rgba(255,255,255,0)');
     grad.addColorStop(1, rgba(HUD.ok, 0.22 * eo));
     ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
-    if (game.killFlash <= 0) game.killFlash = 0;
   }
 
   drawStreakChip(ctx, k);
@@ -632,8 +630,8 @@ function drawLockReticle(ctx, tgt, progress, locked, k, reduce) {
   ctx.textAlign = 'center';
   hudScaleAt(ctx, x, y, k);
   if (locked) {
-    // player.lockFlash (combat.js) = the lock-engage snap: the box overshoots in from oversize and a shockring radiates
-    const snap = player.lockFlash > 0 && !reduce, fp = 1 - player.lockFlash / 0.42;
+    // the lock-engage snap: the box overshoots in from oversize and a shockring radiates
+    const snap = feedback.lock > 0 && !reduce, fp = 1 - feedback.lock / 0.42;
     const bs = snap ? s * (1 + 0.9 * (1 - fp) * Math.cos(fp * 7.5)) : s;
     ctx.strokeStyle = rgba(HUD.danger, 1); ctx.lineWidth = 2.5;
     ctx.strokeRect(x - bs, y - bs, bs * 2, bs * 2);

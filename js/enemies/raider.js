@@ -4,14 +4,12 @@ import { vary } from '../random.js';
 import { DIFFS } from '../prefs.js';
 import { player, run } from '../state.js';
 import { fwdOf, fwdQ, t1, t2, t3, t4, t5 } from '../vec.js';
+import { cue, sound } from '../cues.js';
 import { t } from '../i18n.js';
-import { audio } from '../audio.js';
 import { SEA_LEVEL_Y, terrainH } from '../engine.js';
-import { spawnSmoke } from '../effects.js';
 import { animEngines } from '../models.js';
 import { spawnBullet } from '../combat.js';
 import { damageAlly, missionNotes, pickRaidTarget } from '../missions.js';
-import { radioKey } from '../ui-hud.js';
 import { faceAlong, flyFighter, leaveTrail, raidPoint, tickHitFlash, updateMarker } from './common.js';
 import { dogfight, fighterKind, fighterSetup } from './fighter.js';
 import { createEnemy } from './index.js';
@@ -30,7 +28,7 @@ export function raiderKind() {
     spawn() {
       const target = pickRaidTarget(player.group.position);
       const e = createEnemy('raider', raidPoint(target), { target });
-      if (!missionNotes._raidCall) { missionNotes._raidCall = true; radioKey('ovl', target && target.kind === 'outpost' ? 'comms.gen.raidersOutpost' : 'comms.gen.raidersConvoy'); }
+      if (!missionNotes._raidCall) { missionNotes._raidCall = true; cue.radio('ovl', target && target.kind === 'outpost' ? 'comms.gen.raidersOutpost' : 'comms.gen.raidersConvoy'); }
       return e;
     },
     update(e, dt) { if (!(e.raid && raid(e, dt))) dogfight(e, dt); },
@@ -82,8 +80,8 @@ function raid(e, dt) {
         e.raidFireCd = 0.2;
         spawnBullet(true, 4, 1.1, ep, nf, 12, toT, 1150);
         damageAlly(tg, (RAID_DMG[tg.kind] || 2) * DIFFS[run.rules.difficulty].dmg);
-        if (vary() < 0.35) spawnSmoke(t1.set(tp.x + vary(-14, 14), tp.y + 4, tp.z + vary(-14, 14)), 0x3a3a3a, 0.8);
-        audio.enemyGun(e.group.position);
+        if (vary() < 0.35) cue.smoke(t1.set(tp.x + vary(-14, 14), tp.y + 4, tp.z + vary(-14, 14)), 0x3a3a3a, 0.8);
+        sound.enemyGun(e.group.position);
       }
     }
   }

@@ -32,8 +32,8 @@ for (const [, attr, key] of page.matchAll(/data-(i18n|manual)="([^"]+)"/g)) {
 for (const key of strKeys('EN').filter(k => k.startsWith('manBody.'))) {
   assert.ok(used.has(key), 'Missing manual section ' + key);
 }
-for (const m of src.matchAll(/\bt[f]?\(\s*'([A-Za-z0-9_.\-]+)'\s*[,)]/g)) used.add(m[1]);
-for (const m of src.matchAll(/\bradioKey(?:Safe)?\([^,()]+,\s*'([A-Za-z0-9_.\-]+)'\s*[,)]/g)) used.add(m[1]);
+for (const m of src.matchAll(/\b(?:tf?|banner)\(\s*'([\w.-]+)'\s*[,)]/g)) used.add(m[1]);
+for (const m of src.matchAll(/'((?:banner|comms\.gen)\.\w+)'/g)) used.add(m[1]);   // also where a rule picks one of several
 const unresolved = [...used].filter(k => I.EN[k] == null);
 assert.deepStrictEqual(unresolved, [], 'keys used in code but missing from EN: ' + unresolved.join(' '));
 

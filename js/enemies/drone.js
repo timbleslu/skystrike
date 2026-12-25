@@ -4,12 +4,9 @@ import { lerp, TWO_PI } from '../core.js';
 import { rand } from '../random.js';
 import { player, run } from '../state.js';
 import { dirToQuat, fwdQ, q1, t1, t2, t3, t4, t5, UPV } from '../vec.js';
-import { t } from '../i18n.js';
-import { audio } from '../audio.js';
+import { cue, sound } from '../cues.js';
 import { terrainH } from '../engine.js';
-import { explode } from '../effects.js';
 import { damagePlayer } from '../combat.js';
-import { showBanner } from '../ui-hud.js';
 import { airPoint, faceAlong, isScrambled, leaveTrail, moveEnemy, removeEnemy, tickHitFlash } from './common.js';
 import { createEnemy } from './index.js';
 
@@ -33,8 +30,8 @@ export function droneKind() {
     spawn({ n = 4, origin = null } = {}) {
       const base = origin ? origin.clone() : airPoint(2200, 3600, -200, 500, 350, 4300);
       for (let i = 0; i < n; i++) createEnemy('drone', base.clone().add(new THREE.Vector3(rand(-220, 220), rand(-130, 130), rand(-220, 220))));
-      showBanner(t('banner.droneSwarm'));
-      audio.warn(); audio.blip(360, 0.18, 'sawtooth', 0.12, 140);
+      cue.banner('banner.droneSwarm');
+      sound.warn(); sound.blip(360, 0.18, 'sawtooth', 0.12, 140);
     },
     update: homeIn,
   };
@@ -78,5 +75,5 @@ function homeIn(e, dt) {
   const contact = canSee && player.invuln <= 0 && dist < 36;
   if (contact) damagePlayer(HIT_DAMAGE, e.group.position);
   e.droneLife -= dt;
-  if (contact || e.droneLife <= 0) { explode(e.group.position, false); removeEnemy(e); }
+  if (contact || e.droneLife <= 0) { cue.explode(e.group.position, false); removeEnemy(e); }
 }

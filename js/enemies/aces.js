@@ -4,10 +4,9 @@ import { rand } from '../random.js';
 import { aceShapePool, jetNameForShape } from '../roster.js';
 import { enemies, player, sortie } from '../state.js';
 import { fwdOf, t1 } from '../vec.js';
-import { t, tf } from '../i18n.js';
-import { audio } from '../audio.js';
+import { cue, sound } from '../cues.js';
+import { t } from '../i18n.js';
 import { missionNotes } from '../missions.js';
-import { radioKey, showBanner } from '../ui-hud.js';
 import { currentCampaignLevel } from '../waves.js';
 import { airPoint, faceAlong, genCallsign, livery } from './common.js';
 import { dogfight, fighterKind, temper } from './fighter.js';
@@ -26,7 +25,7 @@ export function aceKind() {
     missileKills: false, points: 2500, rp: 140, loot: 1,
     color: 'reward', label: e => '★ ' + aceLabel(e), quietLabel: false,
     setup(e) { temper(e); e.aceName = jetNameForShape(e.shapeKey); e.callsign = genCallsign('ACE'); },
-    spawn() { const e = createEnemy('ace', acePoint()); showBanner(t('banner.aceInbound')); return e; },
+    spawn() { const e = createEnemy('ace', acePoint()); cue.banner('banner.aceInbound'); return e; },
     update: dogfight,
   };
 }
@@ -56,7 +55,7 @@ export function hostileAceKind() {
     },
     spawn() {
       const e = createEnemy('hostileAce', acePoint());
-      showBanner(tf('banner.hostileAceInbound', { name: e.callsign }));
+      cue.banner('banner.hostileAceInbound', { name: e.callsign });
       return e;
     },
   };
@@ -76,10 +75,10 @@ export function squadronAceKind() {
     },
     spawn() {
       const e = createEnemy('squadronAce', acePoint());
-      showBanner(tf('banner.hostileAceInbound', { name: e.callsign }));
+      cue.banner('banner.hostileAceInbound', { name: e.callsign });
       return e;
     },
-    killed(e) { radioKey('sable', 'comms.gen.squadDown', { name: e.callsign }); },
+    killed(e) { cue.radio('sable', 'comms.gen.squadDown', { name: e.callsign }); },
   };
 }
 
@@ -100,9 +99,9 @@ export function turncoatKind() {
       const side = rand(-1, 1) < 0 ? -1 : 1;
       const e = createEnemy('turncoat', new THREE.Vector3(p.x - fwd.x * 700 + fwd.z * side * 260, p.y + rand(-60, 120), p.z - fwd.z * 700 - fwd.x * side * 260));
       faceAlong(e, fwdOf(player.group, t1));
-      showBanner(t('banner.betrayal')); audio.warn();
+      cue.banner('banner.betrayal'); sound.warn();
       return e;
     },
-    killed() { if (!missionNotes._houndDown) { missionNotes._houndDown = true; radioKey('pike', 'comms.gen.houndDown'); } },
+    killed() { if (!missionNotes._houndDown) { missionNotes._houndDown = true; cue.radio('pike', 'comms.gen.houndDown'); } },
   };
 }

@@ -3,9 +3,8 @@ import * as THREE from '../vendor/three.module.min.js';
 import { gustStrength, lightningScrambleChance, resolveWeather, TWO_PI, WEATHER_BLEND_SECS, weatherLockRangeAt } from './core.js';
 import { dice, makeRng, ownDice, rand } from './random.js';
 import { missiles, player, weather } from './state.js';
-import { t } from './i18n.js';
-import { SEA_LEVEL_Y, showLightning, showWeather, terrainH } from './engine.js';
-import { showBanner } from './ui-hud.js';
+import { cue } from './cues.js';
+import { SEA_LEVEL_Y, terrainH } from './engine.js';
 
 /* ---------------- clouds ---------------- */
 
@@ -35,7 +34,7 @@ export function setWeather(type, smooth = false) {
   weather.fullLockRangeMul = weather.lockRangeMul = w.lockRangeMul;
   weather.lockSpeedMul = w.lockSpeedMul;
   weather.blend = smooth ? 0 : 1;
-  showWeather(smooth);
+  cue.weather(smooth);
 }
 
 const gust = { x: 0, z: 0, toX: 0, toZ: 0, t: 0 };   // the push now, the one it turns into, seconds until the next turn
@@ -75,7 +74,7 @@ export function stepWeather(dt) {
   if (strikeT > 0) return;
   strikeT = rand(4, 15);
   const strength = rand(0.18, 0.8);
-  showLightning(strength);
+  cue.lightning(strength);
   const chance = lightningScrambleChance(strength);
   if (chance > 0) scrambleSeekers(chance);
 }
@@ -88,5 +87,5 @@ function scrambleSeekers(chance) {
     if (m.enemy) m.decoyed = true; else m.target = null;
     hit = true;
   }
-  if (hit) showBanner(t('banner.lightningScramble'));
+  if (hit) cue.banner('banner.lightningScramble');
 }

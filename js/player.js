@@ -64,8 +64,7 @@ export function createPlayer(idx) {
     special: specialSlot(j.id),                       // slot 1: the jet's own (empty on FT-1)
     special2: specialSlot(null),                      // slot 2: startGame fills from the saved equip
 
-    damageFlash: 0, shake: 0, hurtDir: null, hurtT: 0,
-    incoming: false, _gpwsT: 0, _missT: 0, _lockT: 0, _trailT: 0, _look: null, _lbPrev: false, _wakeT: 0,
+    incoming: false, _gpwsT: 0, _missT: 0, _lockT: 0, _wakeT: 0,
   });
   SPECIALS[j.id]?.passive(player);
   if (player.hpMul) player.hp = player.maxHp = Math.round(player.maxHp * player.hpMul);

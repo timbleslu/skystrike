@@ -1,7 +1,6 @@
 /* Dev-only headless verification of two browser-only feature surfaces the Node unit tests can't reach:
    (F3) the HUD UNITS toggle — speed/altitude readout conversion + live #lblSpd/#lblAlt labels; and
-   (F2) the MISSION INTRO CARD — DOM, content (type name + mechanical desc + lore blurb), and the
-   first-encounter (interactive, persistent) vs repeat (5s auto-dismiss) behaviour.
+   (F2) the MISSION INTRO CARD: type name and description, shown only the first time, until a tap.
    Usage: node scripts/verify-units-card.mjs */
 import { launchGame, report } from './lib/boot.mjs';
 const { page, boot, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
@@ -38,25 +37,19 @@ const R = await page.evaluate(() => {
   ok('#missionCard exists', !!g('missionCard'));
   try { localStorage.removeItem('skystrike_seenMissionType_strike'); } catch (e) {}
 
-  showMissionCard('strike', 'op.sarai.l3.blurb');
+  showMissionCard('strike');
   const card = g('missionCard');
   ok('card shows on mission start', card && card.classList.contains('show'));
   ok('card title = STRIKE type name', g('missionCardTitle') && g('missionCardTitle').textContent === t('mission.name.strike'));
   ok('card desc = mechanical strike description', g('missionCardDesc') && g('missionCardDesc').textContent === t('mission.desc.strike') && g('missionCardDesc').textContent.length > 6);
-  ok('card blurb hidden (lore lives on the briefing screen)', g('missionCardBlurb') && g('missionCardBlurb').textContent === '' && g('missionCardBlurb').style.display === 'none');
-  ok('first encounter is interactive (persists until tap)', card.classList.contains('interactive') && missionCardT === 0);
-  ok('first encounter shows the TAP hint', g('missionCardHint') && g('missionCardHint').style.display !== 'none' && g('missionCardHint').textContent === t('card.tapContinue'));
-  ok('seen flag persisted after first encounter', !!localStorage.getItem('skystrike_seenMissionType_strike'));
+  ok('card says how to go on', g('missionCardHint').textContent === t('card.tapContinue') && g('missionCardHint').offsetHeight > 0);
+  ok('card catches the tap instead of the jet', getComputedStyle(card).pointerEvents === 'auto');
 
-  dismissMissionCard();
-  ok('dismiss clears the card', !card.classList.contains('show') && !card.classList.contains('interactive'));
+  window.dispatchEvent(new Event('pointerdown'));
+  ok('a tap puts the card away', !card.classList.contains('show'));
 
-  showMissionCard('strike', 'op.sarai.l3.blurb');
-  ok('repeat encounter is non-interactive (does not block flying)', !card.classList.contains('interactive'));
-  ok('repeat encounter arms the 5s auto-dismiss', missionCardT === 5);
-  ok('repeat encounter hides the TAP hint', g('missionCardHint') && g('missionCardHint').style.display === 'none');
-  ok('repeat encounter also keeps the blurb hidden', g('missionCardBlurb') && g('missionCardBlurb').textContent === '' && g('missionCardBlurb').style.display === 'none');
-  dismissMissionCard();
+  showMissionCard('strike');
+  ok('the second mission of that kind shows no card', !card.classList.contains('show'));
 
   ok('#opLore panel exists', !!g('opLore'));
   openOperationLore('sarai');

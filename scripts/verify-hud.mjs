@@ -34,7 +34,7 @@ await shoot('streak-chip.png');
 // Average red over blue-green along the left edge of the canvas, at full hull and at 10%.
 const edge = await page.evaluate(() => [1, 0.1].map(hull => {
   player.hp = player.maxHp * hull;
-  player.damageFlash = game.killFlash = game.empFlash = 0;
+  clearFeedback();
   stepFrames(1);
   const c = g('h2d'), { data } = c.getContext('2d').getImageData(0, c.height * 0.4, 12, c.height * 0.2);
   let red = 0;

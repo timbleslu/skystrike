@@ -13,7 +13,7 @@ assert.deepEqual(uses(/performance\.now|Date\.now|new Date/, RULES), [], 'read r
 
 assert.deepEqual(uses(/Math\.random/), ['random.js'], 'roll dice() for what decides the fight, vary() for what only looks or sounds');
 
-assert.deepEqual(uses(/showBanner\(\s*['"`]/), [], 'banner text comes from t() or tf(), in all three languages');
+assert.deepEqual(uses(/showBanner\(\s*['"`]|cue\.banner\(\s*['"`][\w.]*[^\w.'"`]/), [], 'banner text comes from lang/messages.js, in all three languages');
 
 // The page names every file up front, so the browser fetches them together and not one import after another.
 const listed = [...page.matchAll(/<link rel="modulepreload" href="([^"]+)">/g)].map(m => m[1]);

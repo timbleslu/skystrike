@@ -3,12 +3,9 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { rand } from '../random.js';
 import { enemies, game, missiles, player } from '../state.js';
 import { t1, t2 } from '../vec.js';
-import { t, tf } from '../i18n.js';
-import { audio } from '../audio.js';
+import { cue, sound } from '../cues.js';
 import { surfaceH, terrainH } from '../engine.js';
-import { flakPuff } from '../effects.js';
 import { damagePlayer } from '../combat.js';
-import { showBanner } from '../ui-hud.js';
 import { activeEnemyMissiles, enemyFireMissile, removeEnemy, tickHitFlash, updateMarker } from './common.js';
 import { createEnemy } from './index.js';
 
@@ -48,7 +45,7 @@ function strikeWavePay() {
   if (!game.strikeWaveActive || enemies.some(o => o.alive && o.kind.ground)) return;
   const pay = Math.round((60 + game.wave * 6) * player.rpMul);
   player.tp += pay; player.score += Math.round(1500 * player.scoreMul);
-  showBanner(tf('banner.siteFlattened', { rp: pay })); audio.power(); game.empFlash = Math.max(game.empFlash, 0.4);
+  cue.banner('banner.siteFlattened', { rp: pay }); sound.power(); cue.flash(0.4);
 }
 
 /** Fires missiles; a radar station in the area makes it reach further and fire faster. @returns {KindSpec} */
@@ -85,7 +82,7 @@ function flakBurst() {
   // proximity burst near the player's predicted position
   const aim = t1.copy(player.group.position).addScaledVector(player.vel, rand(0.4, 0.9));
   aim.x += rand(-90, 90); aim.y += rand(-70, 70); aim.z += rand(-90, 90);
-  flakPuff(aim);
+  cue.flakPuff(aim);
   const d2 = aim.distanceToSquared(player.group.position);
   if (d2 < 120 * 120) damagePlayer(rand(5, 9) * (1 - Math.sqrt(d2) / 120), aim);
 }
@@ -95,7 +92,7 @@ export function radarKind() {
   return {
     ...groundUnit((e, dt) => { if (e.group.userData.dish) e.group.userData.dish.rotation.y += dt * 1.2; }),
     model: 'radar', hp: () => 110,
-    killed() { showBanner(t('banner.radarDown')); strikeWavePay(); },
+    killed() { cue.banner('banner.radarDown'); strikeWavePay(); },
   };
 }
 
@@ -106,7 +103,7 @@ export function truckKind() {
     const p = e.group.position;
     p.addScaledVector(e.truckDir, dt * e.speed);
     p.y = Math.max(terrainH(p.x, p.z), surfaceH(p.x, p.z));
-    if (d > 7800) { removeEnemy(e); showBanner(t('banner.convoyEscaped')); }
+    if (d > 7800) { removeEnemy(e); cue.banner('banner.convoyEscaped'); }
   });
   return {
     ...unit, model: 'truck', hp: () => 45, holdsWave: false,

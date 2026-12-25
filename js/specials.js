@@ -3,20 +3,17 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { dice, rand, randInt } from './random.js';
 import { JETS } from './roster.js';
-import { decoys, enemies, game, missiles, player, run } from './state.js';
+import { decoys, enemies, missiles, player, run } from './state.js';
 import { fwdOf, fwdQ, rightOf, t1, UPV } from './vec.js';
-import { jetText, t, tf } from './i18n.js';
-import { audio } from './audio.js';
-import { explode, spawnShockwave } from './effects.js';
+import { cue, sound } from './cues.js';
 import { blastEnemies, nearestEnemyInFront, spawnDecoys, spawnMissile } from './combat.js';
-import { showBanner } from './ui-hud.js';
 import { spawnCCA } from './wingmen.js';
 
 /** By jet id. Distances in game units, times in seconds. @type {Record<string, JetSpecial>} */
 export const SPECIALS = {
   'F-22': {   // OVERDRIVE: +speed, +gun damage, 4-round spread cannon (fireGun)
     cooldown: 15, sound: { clip: 'plasma', rate: 0.87, from: 90, to: 680, duration: 0.49 },
-    use() { player.overdrive = 6; game.empFlash = 0.3; },
+    use() { player.overdrive = 6; cue.flash(0.3); },
     wing: () => 3,
     passive(p) { p.gunDmgMul = 1.2; p.critChance = 0.1; },   // PRECISION GUNS
   },
@@ -25,13 +22,13 @@ export const SPECIALS = {
     use() {
       const pos = player.group.position;
       player.speed *= 0.2; player.pitchRate = player.stats.turnRate * 3.6; player.invuln = 1.5;
-      spawnShockwave(pos); explode(pos, true);
+      cue.shockwave(pos); cue.explode(pos, true);
       blastEnemies(pos, 320 * 320, 120, null, true);
       for (const m of enemyMissiles(pos, 700)) { m.decoyed = true; if (dice() < 0.85) m.life = 0.05; }
     },
     wing(w) {
       const pos = w.group.position;
-      spawnShockwave(pos); explode(pos, true);
+      cue.shockwave(pos); cue.explode(pos, true);
       blastEnemies(pos, 340 * 340, 90, null, true);
       for (const m of enemyMissiles(pos, 420)) { m.decoyed = true; if (dice() < 0.7) m.life = 0.05; }
       return 0;
@@ -42,14 +39,14 @@ export const SPECIALS = {
     cooldown: 18, sound: { clip: 'discharge', rate: 0.92, gain: 0.23, from: 1660, to: 65, duration: 0.38 },
     use() {
       const pos = player.group.position;
-      player.empBurst = 6; game.empFlash = 0.85;
-      for (const m of enemyMissiles(pos, 1700)) { explode(m.mesh.position, false); m.life = 0; }
+      player.empBurst = 6; cue.flash(0.85);
+      for (const m of enemyMissiles(pos, 1700)) { cue.explode(m.mesh.position, false); m.life = 0; }
       const near = nearestEnemyInFront(0.4) || enemiesByDistance(pos)[0];
       if (near) { player.lockTarget = near; player.lockProgress = 1; player.lockedTarget = near; }
     },
     wing(w) {
-      game.empFlash = Math.max(game.empFlash, 0.55);
-      for (const m of enemyMissiles(w.group.position, 650)) if (!m.decoyed) { explode(m.mesh.position, false); m.life = 0; }
+      cue.flash(0.55);
+      for (const m of enemyMissiles(w.group.position, 650)) if (!m.decoyed) { cue.explode(m.mesh.position, false); m.life = 0; }
       return 2;
     },
     passive(p) {   // PL-15 SNIPER
@@ -61,7 +58,7 @@ export const SPECIALS = {
   },
   'F-35': {   // STEALTH FIELD: missiles fired while cloaked are ambush kills (fireMissile)
     cooldown: 18, sound: { clip: 'phase', rate: 0.84, from: 940, to: 140, duration: 0.66 },
-    use() { player.stealthField = 7; return t('banner.cloakAmbush'); },
+    use() { player.stealthField = 7; cue.banner('banner.cloakAmbush'); },
     wing: () => 3,
     passive(p) { p.mslEvade = 0.45; p.lockSpeedMul = 0.85; p.gunDmgMul = 0.9; p.mslHard = true; },   // SENSOR FUSION
   },
@@ -77,7 +74,7 @@ export const SPECIALS = {
   RAFALE: {   // SPECTRA JAMMER: incoming go blind, enemies can't launch
     cooldown: 18, sound: { clip: 'discharge', rate: 1.55, from: 510, to: 1280, duration: 0.06, pulses: 5 },
     use() {
-      player.jammer = 6; game.empFlash = 0.4;
+      player.jammer = 6; cue.flash(0.4);
       for (const m of enemyMissiles()) { m.decoyed = true; m.maxSpeed = Math.min(m.maxSpeed, 600); }
     },
     wing(w) {
@@ -91,14 +88,14 @@ export const SPECIALS = {
     use() {
       spawnDecoys(3);
       for (const m of enemyMissiles()) if (!m.decoyed) { m.holo = decoys[randInt(0, decoys.length - 1)]; m.decoyed = true; }
-      game.empFlash = 0.25;
+      cue.flash(0.25);
     },
     wing() { spawnDecoys(2); return 1; },
     passive(p) { p.shieldRegenMul = 2.2; p.turnMul = 1.14; p.hpMul = 0.7; },   // FEATHERWEIGHT
   },
   FA18: {   // COMBAT TRANCE: the world drops to 40% speed, you don't
     cooldown: 18, sound: { clip: 'burner', rate: 0.68, gain: 0.15, from: 310, to: 50, duration: 0.83 },
-    use() { player.slow = 4; game.empFlash = 0.3; },
+    use() { player.slow = 4; cue.flash(0.3); },
     wing: () => 2,
     passive(p) { p.missiles += 6; p.maxMissiles += 6; p.bullets += 400; p.maxBullets += 400; p.lifesteal += 6; p.hpMul = 1.15; },   // ORDNANCE TRUCK
   },
@@ -107,7 +104,7 @@ export const SPECIALS = {
     use() {
       missileBarrage(player, 10 * (1 + player.mslSwarm), 0.55, -0.12, 0.22, 1.55 * player.missileDmgMul);
       player.shield = Math.max(player.shield, player.maxShield) + 90; player.shieldT = 6;
-      game.empFlash = 0.4;
+      cue.flash(0.4);
     },
     wing: () => 6,
     passive(p) {   // SATURATION PLATFORM
@@ -129,9 +126,9 @@ export const SPECIALS = {
           if (spawnCCA(at)) launched++;
         }
       }
-      spawnShockwave(pos); explode(pos, false);
-      game.empFlash = Math.max(game.empFlash, 0.5);
-      return tf('banner.ccaSwarm', { n: launched });
+      cue.shockwave(pos); cue.explode(pos, false);
+      cue.flash(0.5);
+      cue.banner('banner.ccaSwarm', { n: launched });
     },
     wing(w) { spawnCCA(w.group.position.clone().addScaledVector(fwdQ(w.logicQuat, t1), 200)); return 2; },
     passive(p) { p.gunDmgMul = 1.1; p.missileDmgMul = 1.1; p.lockSpeedMul = 0.7; p.mslEvade = 0.2; p.wingDmgMul = 1.25; },   // WING QUARTERBACK
@@ -139,7 +136,7 @@ export const SPECIALS = {
   'J-50': {   // VECTOR SURGE: agility + thrust, missiles lose lock, plasma wake (updatePlayer)
     cooldown: 16, sound: { clip: 'plasma', rate: 1.29, from: 350, to: 1680, duration: 0.21, pulses: 2 },
     use() {
-      player.vectorSurge = 6; player.invuln = 0.4; game.empFlash = 0.3;
+      player.vectorSurge = 6; player.invuln = 0.4; cue.flash(0.3);
       for (const m of enemyMissiles()) { m.decoyed = true; m.maxSpeed = Math.min(m.maxSpeed, 640); }
     },
     wing: () => 3,
@@ -153,16 +150,16 @@ export const SPECIALS = {
 export function specialSlot(jetId) { const special = SPECIALS[jetId]; return { id: special ? jetId : null, cd: 0, max: special?.cooldown || 15 }; }
 export function useSpecial(slot = 1) {
   const st = slot === 2 ? player.special2 : player.special;
-  if (!st.id || st.cd > 0) { audio.ui('deny'); return; }
+  if (!st.id || st.cd > 0) { sound.ui('deny'); return; }
   st.cd = st.max;
-  audio.special(st.id);
-  showBanner(SPECIALS[st.id].use() || jetText(JETS.find(j => j.id === st.id), 'ability'));
+  sound.special(st.id); cue.ability(st.id);
+  SPECIALS[st.id].use();
 }
 /** @param {SpecialSlot} st */
 export function coolSpecial(st, slot, dt) {
   if (st.cd <= 0) return;
   st.cd -= dt;
-  if (st.cd <= 0) audio.specialReady(slot);
+  if (st.cd <= 0) sound.specialReady(slot);
 }
 
 /* ---------------- a wingman's ---------------- */
@@ -173,8 +170,8 @@ export function wingmanSpecial(w) {
   const pos = w.group.position, id = JETS.find(j => j.shape === w.shape)?.id, special = SPECIALS[id];
   const burst = special ? special.wing(w) : 2;
   if (burst) missileBarrage(w, burst, 0.4, -0.08, 0.15, 0.9 * player.wingDmgMul);
-  if (special) audio.special(id, pos);
-  else audio.missile(false, pos);
+  if (special) sound.special(id, pos);
+  else sound.missile(false, pos);
   w.specialCd = rand(30, 45);
 }
 

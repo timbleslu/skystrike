@@ -1,6 +1,5 @@
 /* SKYSTRIKE — missions.js: mission objectives: what starts, moves, wins and loses each beat, the friendly units, and the radio. */
 import * as THREE from '../vendor/three.module.min.js';
-import { store } from './storage.js';
 import {
   campaignClearTarget, ceilingDelta, clamp, convoyStep, detectionDelta, escortOutcome, interceptDoomed, lerp, nextObjectivePhase, pad2, reconProgress, reconWon,
   stealthWon, TWO_PI
@@ -8,23 +7,18 @@ import {
 import { makeRng, rand, randInt } from './random.js';
 import { enemies, game, mission, pendingSpawns, player, run, setMission, sortie } from './state.js';
 import { dirToQuat, fwdOf, t1, t2 } from './vec.js';
+import { cue, sound } from './cues.js';
 import { t, tf } from './i18n.js';
-import { audio } from './audio.js';
 import { buildMissileMesh, despawnEnemy, scene, SEA_LEVEL_Y, surfaceH, terrainH } from './engine.js';
 import { setWeather } from './weather.js';
-import { explode, spawnSmoke } from './effects.js';
 import { animEngines, buildFriendlyTruck, buildOutpost, buildShip, buildTransport, friendlyMarker } from './models.js';
 import { removeEnemy } from './enemies/common.js';
 import { groundAt } from './enemies/ground.js';
 import { createEnemy } from './enemies/index.js';
 import { snapshotRunCounters } from './meta.js';
-import { levelBlurbKey, sectorMission } from './opmap.js';
+import { sectorMission } from './opmap.js';
 import { damagePlayer } from './combat.js';
 import { currentCampaignLevel, queueEnemy, queueFighterWave, queueSpawn, queueStrikeSite } from './waves.js';
-import { fireObjectiveCallout } from './hud.js';
-import { afterMissionIntro, radioKey, showBanner, showMissionCard } from './ui-hud.js';
-import { gameOver } from './ui-flow.js';
-import { beginCampaignEnd } from './ui-campaign.js';
 
 export function missionForSector(type) { return sectorMission(type, 'sweep'); }
 
@@ -256,8 +250,8 @@ export function damageAlly(a, amt) {
   // radio: throttle "taking fire" calls to one every ~9s per mission so a strafing run doesn't spam
   if (now - (missionNotes._allyHitT || -99) > 9) {
     missionNotes._allyHitT = now;
-    if (a.static) radioKey('ally', a.hp / a.maxHp < 0.35 ? 'comms.gen.assetCritical' : 'comms.gen.assetHit', { hp: Math.ceil(a.hp / a.maxHp * 100) });
-    else radioKey('ally', a.air ? (a.hp / a.maxHp < 0.4 ? 'comms.gen.transportCritical' : 'comms.gen.transportHit') : 'comms.gen.convoyHit');
+    if (a.static) cue.radio('ally', a.hp / a.maxHp < 0.35 ? 'comms.gen.assetCritical' : 'comms.gen.assetHit', { hp: Math.ceil(a.hp / a.maxHp * 100) });
+    else cue.radio('ally', a.air ? (a.hp / a.maxHp < 0.4 ? 'comms.gen.transportCritical' : 'comms.gen.transportHit') : 'comms.gen.convoyHit');
   }
   if (a.static && a.hp / a.maxHp < 0.5 && !a._halfLoss) { a._halfLoss = true; run.allyLosses = (run.allyLosses || 0) + 1; }
   a.lastHitT = now;
@@ -267,17 +261,17 @@ export function damageAlly(a, amt) {
 function destroyAlly(a) {
   if (!a.alive) return;
   a.alive = false;
-  explode(a.group.position.clone().setY(a.group.position.y + 6), true);
-  if (a.air) for (let k = 0; k < 4; k++) spawnSmoke(a.group.position, 0x1a1c20, 2.4);
+  cue.explode(a.group.position.clone().setY(a.group.position.y + 6), true);
+  if (a.air) for (let k = 0; k < 4; k++) cue.smoke(a.group.position, 0x1a1c20, 2.4);
   if (!a.static) run.allyLosses = (run.allyLosses || 0) + 1;
   despawnEnemy(a);
-  if (a.static) radioKey('ally', 'comms.gen.assetLost');
+  if (a.static) cue.radio('ally', 'comms.gen.assetLost');
   else {
     const left = allies.filter(o => o.alive && !o.static && !o.delivered).length;
-    radioKey(a.air ? 'ovl' : 'ally', a.air ? 'comms.gen.transportLost' : 'comms.gen.convoyLost', { n: left });
-    showBanner(t(a.air ? 'banner.transportLost' : 'banner.convoyTruckLost'));
+    cue.radio(a.air ? 'ovl' : 'ally', a.air ? 'comms.gen.transportLost' : 'comms.gen.convoyLost', { n: left });
+    cue.banner(a.air ? 'banner.transportLost' : 'banner.convoyTruckLost');
   }
-  audio.warn();
+  sound.warn();
 }
 export function clearAllies() {
   for (let i = 0; i < allies.length; i++) despawnEnemy(allies[i]);
@@ -307,8 +301,8 @@ function updateAllies(dt) {
       a.group.rotation.y = Math.atan2(-st.dirX, -st.dirZ);
       if (st.done) {
         a.delivered = true;
-        radioKey('ally', 'comms.gen.delivered', { n: allies.filter(o => o.delivered).length });
-        audio.ping();
+        cue.radio('ally', 'comms.gen.delivered', { n: allies.filter(o => o.delivered).length });
+        sound.ping();
       }
     }
     if (a.air) { const want = allyGroundY(pos.x, pos.z) + ALLY_AIR_AGL; pos.y += clamp(want - pos.y, -90 * dt, 90 * dt); if (a.group.userData.engines) animEngines(a.group, 0.6); }
@@ -316,7 +310,7 @@ function updateAllies(dt) {
     if (a.group.userData.dish) a.group.userData.dish.rotation.y += dt * 1.2;
     if (a.group.userData.beacon) a.group.userData.beacon.material.opacity = 0.55 + 0.4 * Math.abs(Math.sin(run.time * 2.6 + i));
     const frac = a.hp / a.maxHp;
-    if (frac < 0.7) { a.smokeT -= dt; if (a.smokeT <= 0) { spawnSmoke(t1.copy(pos).setY(pos.y + 8), frac < 0.35 ? 0x1a1c20 : 0x55585c, frac < 0.35 ? 2.2 : 1.4); a.smokeT = frac < 0.35 ? 0.16 : 0.35; } }
+    if (frac < 0.7) { a.smokeT -= dt; if (a.smokeT <= 0) { cue.smoke(t1.copy(pos).setY(pos.y + 8), frac < 0.35 ? 0x1a1c20 : 0x55585c, frac < 0.35 ? 2.2 : 1.4); a.smokeT = frac < 0.35 ? 0.16 : 0.35; } }
     if (a.hitFlash > 0) a.hitFlash -= dt;
     if (a.marker) {
       a.marker.position.set(pos.x, pos.y + 24, pos.z);
@@ -333,7 +327,7 @@ function updateAllies(dt) {
     const gy = allyGroundY(b.mesh.position.x, b.mesh.position.z);
     if (b.mesh.position.y <= gy + 4) {
       const hit = b.mesh.position.clone().setY(gy + 4);
-      explode(hit, true);
+      cue.explode(hit, true);
       for (let k = 0; k < allies.length; k++) {
         const a = allies[k]; if (!a.alive) continue;
         const dd = Math.hypot(a.group.position.x - hit.x, a.group.position.z - hit.z);
@@ -356,8 +350,8 @@ export function dropBombs(e, target) {
     if (lead.lengthSq() > 1) v.add(lead.setLength(Math.min(90, lead.length() * 0.18)));
     bombs.push({ mesh: m, vel: v, dmg: target.static ? 11 : 60, radius: target.static ? 150 : 90 });
   }
-  radioKey('enemy', 'comms.gen.bombsAway');
-  audio.missile(false, e.group.position);
+  cue.radio('enemy', 'comms.gen.bombsAway');
+  sound.missile(false, e.group.position);
 }
 
 export function landPoint(cx, cz, rMin, rMax, tries) {
@@ -396,11 +390,9 @@ export function objectiveText(m) {
 }
 export function fmtClock(sec) { sec = Math.ceil(sec); return Math.floor(sec / 60) + ':' + pad2(sec % 60); }
 
-function missionCardBlurbKey() { return levelBlurbKey(currentCampaignLevel()); }
-function missionTypeSeen(verb) { try { return !!store.get('skystrike_seenMissionType_' + verb); } catch (e) { return true; } }
 function sayLines(lines) {
   if (!lines) return;
-  for (let i = 0; i < lines.length; i++) { const l = lines[i]; if (l && l[1]) radioKey(l[0], 'comms.' + l[1]); }
+  for (let i = 0; i < lines.length; i++) { const l = lines[i]; if (l && l[1]) cue.radio(l[0], 'comms.' + l[1]); }
 }
 
 export function startObjectives(objectives, wave) {
@@ -421,20 +413,13 @@ function startMissionPhase(seq, wave, isFirst) {
       phase: seq.idx, counters: snapshotRunCounters(run), elapsed: sortie.elapsed,
       noSupport: sortie.noSupport, squadronNext: sortie.squadronNext, clean: game.noDamageWave,
     };
-    showBanner(t('banner.checkpoint'));
+    cue.banner('banner.checkpoint');
   }
   phaseBarrage = plan.barrage ? { every: plan.barrage.every || 14, radius: plan.barrage.radius || 260, dmg: plan.barrage.dmg || 22, delay: plan.barrage.delay || 3, t: (plan.barrage.every || 14) * 0.5 } : null;
   applySpawnRequests(plan.spawnRequests, mission, wave);
-  announceObjective(seq.idx + 1, seq.phases.length);
-  if (isFirst && !missionTypeSeen(plan.verb)) showMissionCard(plan.verb, missionCardBlurbKey());
+  cue.objective(mission, seq.idx + 1, seq.phases.length);
+  if (isFirst) cue.missionCard(plan.verb);
   sayLines(plan.say);
-}
-
-// Held until the launch title card clears so the two never stack. A phase that already ended by then stays
-// silent: its successor announces itself.
-function announceObjective(phase, total) {
-  const m = mission;
-  afterMissionIntro(() => { if (mission === m) fireObjectiveCallout(objectiveText(m), phase, total); });
 }
 
 // turn the pure spawnRequests descriptors into real entities/props. Ordered props -> strikeSite ->
@@ -492,7 +477,7 @@ export function playerAGL() { const p = player.group.position; return p.y - ally
 function penetrateSpotted(m) {
   m.params.spotted = true; m.params.spot = 1;
   run.spotted = (run.spotted || 0) + 1;
-  showBanner(t('banner.spotted')); radioKey('ovl', 'comms.gen.spotted'); audio.warn();
+  cue.banner('banner.spotted'); cue.radio('ovl', 'comms.gen.spotted'); sound.warn();
   queueEnemy('fighter', 2);
 }
 
@@ -508,8 +493,8 @@ function tickBarrage(dt) {
       const mesh = new THREE.Mesh(new THREE.SphereGeometry(b.radius, 14, 10), new THREE.MeshBasicMaterial({ color: 0xff3a2a, wireframe: true, transparent: true, opacity: 0.5, depthWrite: false }));
       mesh.position.copy(at); scene.add(mesh);
       barrageShells.push({ mesh, t: b.delay, radius: b.radius, dmg: b.dmg });
-      if (!missionNotes._barrageCall) { missionNotes._barrageCall = true; radioKey('ovl', 'comms.gen.barrage'); }
-      showBanner(t('banner.barrage')); audio.warn();
+      if (!missionNotes._barrageCall) { missionNotes._barrageCall = true; cue.radio('ovl', 'comms.gen.barrage'); }
+      cue.banner('banner.barrage'); sound.warn();
     }
   }
   for (let i = barrageShells.length - 1; i >= 0; i--) {
@@ -518,7 +503,7 @@ function tickBarrage(dt) {
     sh.mesh.material.opacity = 0.25 + 0.35 * Math.abs(Math.sin(sh.t * 9));
     sh.mesh.rotation.y += dt * 1.5;
     if (sh.t > 0) continue;
-    explode(sh.mesh.position, true);
+    cue.explode(sh.mesh.position, true);
     if (player.group.position.distanceTo(sh.mesh.position) < sh.radius) { run.barrageHits = (run.barrageHits || 0) + 1; damagePlayer(sh.dmg, sh.mesh.position); }
     scene.remove(sh.mesh); sh.mesh.geometry.dispose(); sh.mesh.material.dispose();
     barrageShells.splice(i, 1);
@@ -663,9 +648,9 @@ export function blowStealthCover() {
     e.aggressive = true; e.investigating = false; e.coneLOS = 0;
     e.marker.material.color.setHex(0xff4444);
   }
-  showBanner(t('mission.stealth.goLoud'));
-  radioKey('ovl', 'comms.gen.goLoud');
-  audio.warn();
+  cue.banner('mission.stealth.goLoud');
+  cue.radio('ovl', 'comms.gen.goLoud');
+  sound.warn();
 }
 
 // A player kill during a stealth op blows cover AND spawns reinforcements — going loud escalates. The TOTAL
@@ -690,8 +675,8 @@ function tickPhaseEvents() {
       applySpawnRequests(reqs, mission, game.wave);
     }
     if (ev.weather) setWeather(ev.weather, true);
-    if (ev.banner) showBanner(t(ev.banner));
-    if (ev.support === false) { sortie.noSupport = true; showBanner(t('banner.supportLost')); audio.warn(); }
+    if (ev.banner) cue.banner(ev.banner);
+    if (ev.support === false) { sortie.noSupport = true; cue.banner('banner.supportLost'); sound.warn(); }
     else if (ev.support === true) sortie.noSupport = false;
     if (ev.turncoats) { queueEnemy('turncoat', ev.turncoats); if (mission && mission.type === 'sweep') mission.target += ev.turncoats; }
     sayLines(ev.say);
@@ -719,13 +704,13 @@ export function updateMission(dt) {
     const a = mission.params._asset;
     mission.params.assetHp = (a && a.alive) ? a.hp : 0;
     const hold = mission._hold || (mission._hold = mission.timer);
-    if (!missionNotes.half && mission.timer <= hold / 2) { missionNotes.half = true; radioKey('ally', 'comms.gen.defendHalf'); }
-    if (!missionNotes.last && mission.timer <= 15) { missionNotes.last = true; radioKey('ally', 'comms.gen.defendLast'); }
+    if (!missionNotes.half && mission.timer <= hold / 2) { missionNotes.half = true; cue.radio('ally', 'comms.gen.defendHalf'); }
+    if (!missionNotes.last && mission.timer <= 15) { missionNotes.last = true; cue.radio('ally', 'comms.gen.defendLast'); }
   } else if (mission.type === 'intercept') {
     let alive = 0;
     for (let i = 0; i < enemies.length; i++) if (enemies[i].alive && enemies[i]._missionTarget) alive++;
     mission.params.aliveTargets = alive;
-    if (!missionNotes.t30 && mission.timer <= 30 && mission.progress < mission.target) { missionNotes.t30 = true; radioKey('ovl', 'comms.gen.intercept30'); }
+    if (!missionNotes.t30 && mission.timer <= 30 && mission.progress < mission.target) { missionNotes.t30 = true; cue.radio('ovl', 'comms.gen.intercept30'); }
   } else if (mission.type === 'strike') {
     // the site resolves when its CORE (radar/SAM/AAA) is flattened — evaluated every frame, so a fleeing
     // supply truck escaping (or a stray stealth SAM left over from an earlier phase) can never stall it.
@@ -736,7 +721,7 @@ export function updateMission(dt) {
     if (core > 0) mission.params._armed = true;
   } else if (mission.type === 'recon') {
     const r = reconProgress(mission.params.waypoints, player.group.position, mission.params.hitRadius);
-    if (r.hitCount > mission.progress) audio.ping();
+    if (r.hitCount > mission.progress) sound.ping();
     mission.progress = r.hitCount;
   } else if (mission.type === 'penetrate') {
     const mp = mission.params;
@@ -745,13 +730,13 @@ export function updateMission(dt) {
       mp.spot = clamp(mp.spot + ceilingDelta(mp.agl, mp.ceiling, dt), 0, 1);
       if (mp.agl <= mp.ceiling) mp._beepT = 0;
       else if ((mp._beepT -= dt) <= 0 && mp.spot < 1) {
-        audio.warn();
+        sound.warn();
         mp._beepT = 1.1 - mp.spot * 0.7;
       }
       if (mp.spot >= 1) penetrateSpotted(mission);
     }
     const rp = reconProgress(mp.waypoints, player.group.position, mp.hitRadius);
-    if (rp.hitCount > mission.progress) audio.ping();
+    if (rp.hitCount > mission.progress) sound.ping();
     mission.progress = rp.hitCount;
   } else if (mission.type === 'stealth') {
     const firing = (player.firingT || 0) > 0;
@@ -771,14 +756,14 @@ export function updateMission(dt) {
     if (!game.stealthBlown && mission.params.detect >= 1) blowStealthCover();
     mission.params._prox = prox;
     mission.params._coneLOS = coneLOS;
-    const cue = game.stealthBlown ? 0 : Math.max(prox, coneLOS);
+    const danger = game.stealthBlown ? 0 : Math.max(prox, coneLOS);
     mission.params._beepT = (mission.params._beepT || 0) - dt;
-    if (cue > 0.35 && mission.params._beepT <= 0) {
-      audio.warn();
-      mission.params._beepT = 0.9 - cue * 0.6;
+    if (danger > 0.35 && mission.params._beepT <= 0) {
+      sound.warn();
+      mission.params._beepT = 0.9 - danger * 0.6;
     }
     const rs = reconProgress(mission.params.waypoints, player.group.position, mission.params.hitRadius);
-    if (rs.hitCount > (mission._wpHit || 0)) audio.ping();
+    if (rs.hitCount > (mission._wpHit || 0)) sound.ping();
     mission._wpHit = rs.hitCount;
   }
   const { status } = tickMission(mission, dt);
@@ -791,7 +776,7 @@ function siteFlattened() {
   if (!mission || mission.type !== 'strike' || !mission.params.siteUp) return;
   const pay = Math.round((60 + game.wave * 6) * player.rpMul);
   player.tp += pay; player.score += Math.round(1500 * player.scoreMul);
-  showBanner(tf('banner.siteFlattened', { rp: pay })); audio.power(); game.empFlash = Math.max(game.empFlash, 0.4);
+  cue.banner('banner.siteFlattened', { rp: pay }); sound.power(); cue.flash(0.4);
   mission.params.siteUp = false;
 }
 
@@ -800,7 +785,7 @@ function onMissionResolved(won, reason) {
     if (missionSeq) {
       const adv = advanceSequence(missionSeq);
       if (!adv.done) {
-        showBanner(t('banner.objectiveComplete')); audio.power(); game.empFlash = Math.max(game.empFlash, 0.3);
+        cue.banner('banner.objectiveComplete'); sound.power(); cue.flash(0.3);
         clearMissionLeftovers();        // sweep leftover air + props so the next phase starts on a clean field
         missionSeq = adv.seq;
         startMissionPhase(missionSeq, game.wave, false);   // sets `mission` active again -> handleWaves stays blocked
@@ -808,18 +793,18 @@ function onMissionResolved(won, reason) {
       }
     }
     run.missions = (run.missions || 0) + 1;
-    showBanner(t('banner.missionComplete'));
+    cue.banner('banner.missionComplete');
     missionSeq = null; phaseEvents = null;
-    audio.power(); game.empFlash = Math.max(game.empFlash, 0.35);
+    sound.power(); cue.flash(0.35);
     const bonus = Math.round((40 + game.wave * 4) * player.rpMul);
     player.tp += bonus; player.score += Math.round(1200 * player.scoreMul);
     clearMissionLeftovers();
   } else {
     missionSeq = null; phaseEvents = null;
-    if (game.campaignMode) { beginCampaignEnd('fail', reason || 'objective'); return; }
-    showBanner(t('banner.missionFailedObj'));
-    audio.warn();
-    gameOver();
+    if (game.campaignMode) { cue.levelOver('fail', reason || 'objective'); return; }
+    cue.banner('banner.missionFailedObj');
+    sound.warn();
+    cue.gameOver();
   }
 }
 

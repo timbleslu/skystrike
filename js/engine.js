@@ -9,6 +9,7 @@ import { settings } from './prefs.js';
 import { enemies, game, player, run, weather } from './state.js';
 import { t1, UPV } from './vec.js';
 import { prefersReducedMotion } from './theme.js';
+import { react } from './feedback.js';
 import { audio } from './audio.js';
 import { clouds, gustAtPlayer } from './weather.js';
 import { buildEffectRenderer, makePuff } from './effects.js';
@@ -19,7 +20,7 @@ import { cloudVolSupported, renderCloudVol, sizeCloudVol } from './clouds-vol.js
 import { loadFlipbooks } from './fx-flip.js';
 import { BIOME_BLDS, BIOME_TREES, loadProps, loadUnitModels, PROP_WORLD_SCALE, propBuckets, PROPS, UNIT_MODELS } from './props.js';
 import { OPERATIONS } from './opmap.js';
-import { g, shakeCam } from './ui-hud.js';
+import { g } from './ui-hud.js';
 import { initTouchControls, isTouchEnabled } from './controls.js';
 
 export const terrainH = terrainHeight;
@@ -604,7 +605,7 @@ export function drawWeatherOverlay(ctx, dt) {
 /* The sky and the land light up, not just the screen. */
 export function showLightning(strength) {
   _wx.flash = strength * weather.blend;
-  game.empFlash = Math.max(game.empFlash, _wx.flash * 0.5);
+  react('flash', _wx.flash * 0.5);
   audio.thunder(strength);
 }
 export function drawWeather(dt) {
@@ -615,7 +616,7 @@ export function drawWeather(dt) {
   ASSET.ebulletMat.opacity = weather.type === 'fog' ? 0.5 : weather.type === 'storm' ? 0.65 : 0.98;
   if (weather.type === 'fog') scene.fog.density = _wx.density * fogDeckMul('fog', player.group.position.y);
   const g = gustAtPlayer();
-  if (g > 0 && (_wx.buffetT -= dt) <= 0) { shakeCam(0.05 + vary(0, 0.09) * g); _wx.buffetT = vary(0.25, 0.85); }
+  if (g > 0 && (_wx.buffetT -= dt) <= 0) { react('shake', 0.05 + vary(0, 0.09) * g); _wx.buffetT = vary(0.25, 0.85); }
 }
 
 export let groundObjGroup = null;

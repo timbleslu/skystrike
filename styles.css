@@ -186,13 +186,11 @@ canvas{display:block}
 
 #banner{position:absolute;top:34%;left:0;right:0;text-align:center;font-family:var(--disp);font-weight:900;font-size:40px;letter-spacing:10px;color:var(--primary);text-shadow:0 0 30px rgba(var(--primary-rgb),.7);opacity:0;transition:opacity var(--dur-base);transform:scale(1)}
 #banner.show{opacity:1;animation:bpop var(--dur-slow) var(--ease-out)}
-#missionCard{position:absolute;inset:0;z-index:42;display:none;align-items:center;justify-content:center;pointer-events:none}
+#missionCard{position:absolute;inset:0;z-index:42;display:none;align-items:center;justify-content:center;background:rgba(2,6,12,0.62);pointer-events:auto;cursor:pointer}
 #missionCard.show{display:flex}
-#missionCard.interactive{pointer-events:auto;background:rgba(2,6,12,0.62);cursor:pointer}
 #missionCard .mcard{max-width:min(560px,82vw);max-height:86vh;overflow-y:auto;padding:26px 30px;text-align:center;background:rgba(6,11,20,0.82);border:var(--bd);clip-path:polygon(10px 0,100% 0,calc(100% - 10px) 100%,0 100%);box-shadow:0 0 40px rgba(var(--primary-rgb),.25);animation:mcardIn var(--dur-base) var(--ease-out)}
 #missionCard .mcard-type{font-family:var(--disp);font-weight:900;font-size:30px;letter-spacing:6px;color:var(--primary);text-shadow:0 0 22px rgba(var(--primary-rgb),.6)}
 #missionCard .mcard-desc{margin-top:10px;font-size:15px;line-height:1.5;color:#d6e6f2;opacity:.92}
-#missionCard .mcard-blurb{margin-top:14px;font-size:13px;line-height:1.55;font-style:italic;color:var(--primary);opacity:.85;border-top:1px solid rgba(var(--primary-rgb),.25);padding-top:12px;white-space:pre-line;text-align:left}
 #missionCard .mcard-hint{margin-top:18px;font-family:var(--disp);font-size:11px;letter-spacing:3px;color:var(--primary);opacity:.7;animation:mhintPulse 1.3s ease-in-out infinite}
 @keyframes mcardIn{from{opacity:0;transform:translateY(14px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes mhintPulse{0%,100%{opacity:.35}50%{opacity:.9}}

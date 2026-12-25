@@ -22,10 +22,6 @@ function freshFlight() {
     barrelRollCooldown: 0,
     barrelRollAnim: 0,           // seconds left of the roll in progress
     barrelRollRequest: false,    // set by a double-tap, cleared by combat.js
-    /** New objective shown large in the middle of the HUD. @type {{ text: string, phase: number, total: number, t0: number } | null} */
-    objectiveCallout: null,
-    empFlash: 0,                 // 0..1, how white the screen is
-    killFlash: 0,
   };
 }
 export const game = {

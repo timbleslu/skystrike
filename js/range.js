@@ -5,15 +5,15 @@ import { settings } from './prefs.js';
 import { enemies, game, player, run } from './state.js';
 import { fwdOf, UPV } from './vec.js';
 import { HUD, HUDFONT, rgba } from './theme.js';
+import { cue, sound } from './cues.js';
 import { jetText, t } from './i18n.js';
-import { audio } from './audio.js';
 import { H, h2d, terrainH, W } from './engine.js';
 import { removeEnemy } from './enemies/common.js';
 import { droneKind } from './enemies/drone.js';
 import { createEnemy } from './enemies/index.js';
 import { fmtClock } from './missions.js';
 import { hudScaleAt } from './hud.js';
-import { el, g, showBanner } from './ui-hud.js';
+import { el, g } from './ui-hud.js';
 import { tutorial } from './tutorial.js';
 import { launchBlocked } from './ui-hangar.js';
 import { showDebrief, startGame } from './ui-flow.js';
@@ -59,7 +59,7 @@ function startRangePass() {
   }
   player.bullets = player.maxBullets;
   player.missiles = player.maxMissiles;
-  if (r.pass % 4 === 1) showBanner(t('range.stage' + rangeStage(r.pass)));
+  if (r.pass % 4 === 1) cue.banner('range.stage' + rangeStage(r.pass));
 }
 
 /* The target is a drone that follows a drawn path and pays no usual reward. */
@@ -98,7 +98,7 @@ function scoreRangeTarget(e) {
   const r = rangeRun;
   r.hits++;
   run.kills++;
-  if (r.hits === 3) { r.sweeps++; audio.power(); }
+  if (r.hits === 3) { r.sweeps++; sound.power(); }
   player.score = rangeScore(run.kills, r.sweeps);
   removeEnemy(e);
 }
@@ -121,7 +121,7 @@ export function finishRange() {
   const score = rangeScore(run.kills, r.sweeps);
   if (score > best) store.set(key, String(score));
   el.banner.classList.remove('show');
-  audio.stopEngine();
+  sound.stopEngine();
   h2d.clearRect(0, 0, W, H);
   g('gameover').querySelector('.gowrap').classList.add('range-result');
   setTxt('go_pilot', jetText(player.jet, 'name'));

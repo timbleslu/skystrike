@@ -4,6 +4,7 @@ import { makeRng } from './random.js';
 import { JETS } from './roster.js';
 import { game, player, run } from './state.js';
 import { FAM_C, TECH_BY_ID, TECH_TAB_NODES, TECH_TREE } from './upgrades.js';
+import { react } from './feedback.js';
 import { jetText, t, techText, tf } from './i18n.js';
 import { audio } from './audio.js';
 import { clock } from './engine.js';
@@ -221,7 +222,7 @@ function commitNode(node, wingShape) {
   capWeeklyAmmo(player);
   if (node.repeat) { player.techRepeat[node.id] = repeatCount(node) + 1; }
   else { player.tech.push(node.id); player.upgrades.push(node.id); }
-  audio.ui('buy'); game.empFlash = 0.26;
+  audio.ui('buy'); react('flash', 0.26);
   showBanner(tf('banner.researched', { name: techText(node, 'name') }));
   if (techTab === 'tech') { draftState.pity[node.id] = 0; return; }
   renderArmory();

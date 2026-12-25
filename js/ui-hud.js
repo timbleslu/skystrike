@@ -2,8 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { store } from './storage.js';
 import {
-  altDisplay, AWACS_COOLDOWNS, AWACS_USES_MAX, CAMSHAKE_K, clamp, decayShake, fogDeckMul, HEAT, instrumentState, pad2, precipFor, RANGE_PASSES, rangeScore,
-  speedDisplay
+  altDisplay, AWACS_COOLDOWNS, AWACS_USES_MAX, CAMSHAKE_K, clamp, fogDeckMul, HEAT, instrumentState, pad2, precipFor, RANGE_PASSES, rangeScore, speedDisplay
 } from './core.js';
 import { vary } from './random.js';
 import { JETS } from './roster.js';
@@ -11,6 +10,7 @@ import { settings } from './prefs.js';
 import { enemies, game, player, run, weather, wingmen } from './state.js';
 import { fwdOf, q1, t1, t2, t3, t4, ZERO } from './vec.js';
 import { prefersReducedMotion } from './theme.js';
+import { feedback } from './feedback.js';
 import { jetText, t, tf } from './i18n.js';
 import { audio } from './audio.js';
 import { musicSting } from './music.js';
@@ -28,14 +28,14 @@ const pp1 = new THREE.Vector3(), pp2 = new THREE.Vector3(), pp3 = new THREE.Vect
 const _hudIp = new THREE.Vector3();   // hudViewState's gun lead point (read by drawHUD later the same frame)
 const _hudGun = { target: null, interceptPoint: null }, _hudView = { k: 1, gun: null, kt: 0, altFt: 0, inst: null };   // reused per frame
 const CAM_NAMES = ['CHASE', 'CLOSE', 'COCKPIT'];
-let camShake = 0;
-export function shakeCam(amount) { camShake = Math.max(camShake, amount); }   // the strongest shake wins; they never add up
+const lookingAt = new THREE.Vector3();
+let flownBy = null, lookedBack = false;                // whose flight `lookingAt` belongs to; was the last picture a look back?
 export function updateCamera(dt) {
   const p = player.group, fwd = fwdOf(p, t1);
   const trackCam = mouseRight && player.lockedTarget && player.lockedTarget.alive;
   const lookBack = down('KeyV') && !trackCam;
-  const lbChanged = lookBack !== player._lbPrev;     // snap on transitions (don't sweep through the jet)
-  player._lbPrev = lookBack;
+  const snap = lookBack || lookedBack;               // don't sweep through the jet
+  lookedBack = lookBack;
 
   if (game.camMode === 2) {
     p.visible = false;
@@ -59,25 +59,18 @@ export function updateCamera(dt) {
     if (trackCam) look = t3.copy(player.lockedTarget.group.position);
     else if (lookBack) look = t3.copy(p.position).addScaledVector(fwd, -90);
     else look = t3.copy(p.position).addScaledVector(fwd, 90);
-    if (lookBack || lbChanged) {
-      camera.position.copy(desired);
-      if (!player._look) player._look = look.clone(); else player._look.copy(look);
-    } else {
-      camera.position.lerp(desired, 1 - Math.exp(-9 * dt));
-      if (!player._look) player._look = look.clone();
-      player._look.lerp(look, 1 - Math.exp(-13 * dt));
-    }
-    camera.lookAt(player._look);
+    if (snap || flownBy !== player) lookingAt.copy(look);
+    else lookingAt.lerp(look, 1 - Math.exp(-13 * dt));
+    if (snap) camera.position.copy(desired);
+    else camera.position.lerp(desired, 1 - Math.exp(-9 * dt));
+    flownBy = player;
+    camera.lookAt(lookingAt);
   }
-  if (player.shake > 0) {
-    camera.position.x += vary(-1, 1) * player.shake * 3;
-    camera.position.y += vary(-1, 1) * player.shake * 3;
-    camera.position.z += vary(-1, 1) * player.shake * 2;
-  }
-  if (camShake > 0) {
-    camera.position.x += vary(-1, 1) * camShake * CAMSHAKE_K;
-    camera.position.y += vary(-1, 1) * camShake * CAMSHAKE_K;
-    camShake = decayShake(camShake, dt);
+  const { recoil, shake } = feedback, jolt = recoil * 3 + shake * CAMSHAKE_K;
+  if (jolt > 0) {
+    camera.position.x += vary(-1, 1) * jolt;
+    camera.position.y += vary(-1, 1) * jolt;
+    camera.position.z += vary(-1, 1) * recoil * 2;
   }
   camera.updateMatrixWorld();   // Camera.updateMatrixWorld also refreshes matrixWorldInverse
 }
@@ -211,35 +204,20 @@ export function hideLoading() {
     _loadingHideT = setTimeout(() => { ls.classList.remove('show', 'fading'); _loadingHideT = null; }, 420);
   }, 450);
 }
-export let missionCardT = 0;
-export function showMissionCard(verb, blurbKey) {
-  const card = g('missionCard');
-  if (!card || !verb) return;
-  const nameStr = t('mission.name.' + verb), descStr = t('mission.desc.' + verb);
-  const ti = g('missionCardTitle'); if (ti) ti.textContent = (nameStr !== 'mission.name.' + verb) ? nameStr : verb;
-  const de = g('missionCardDesc'); if (de) de.textContent = (descStr !== 'mission.desc.' + verb) ? descStr : '';
-  const be = g('missionCardBlurb'); if (be) { be.textContent = ''; be.style.display = 'none'; }
-  let firstTime = false;
-  const seenKey = 'skystrike_seenMissionType_' + verb;
-  try { firstTime = !store.get(seenKey); } catch (e) {}
-  const hi = g('missionCardHint'); if (hi) { hi.textContent = t('card.tapContinue'); hi.style.display = firstTime ? '' : 'none'; }
-  card.classList.add('show');
-  if (firstTime) {
-    try { store.set(seenKey, '1'); } catch (e) {}
-    missionCardT = 0;
-    card.classList.add('interactive');    // capture pointer events so the tap dismisses instead of flying the jet
-    const onInput = () => { dismissMissionCard(); window.removeEventListener('pointerdown', onInput, true); window.removeEventListener('keydown', onInput, true); };
-    window.addEventListener('pointerdown', onInput, true);
-    window.addEventListener('keydown', onInput, true);
-  } else {
-    card.classList.remove('interactive');
-    missionCardT = 5;
-  }
+/** What this kind of mission asks for, the first time the player flies one. It stays until a tap or a key. */
+export function showMissionCard(verb) {
+  const seen = 'skystrike_seenMissionType_' + verb;
+  if (store.get(seen)) return;
+  store.set(seen, '1');
+  g('missionCardTitle').textContent = t('mission.name.' + verb);
+  g('missionCardDesc').textContent = t('mission.desc.' + verb);
+  g('missionCardHint').textContent = t('card.tapContinue');
+  g('missionCard').classList.add('show');
+  for (const type of ['pointerdown', 'keydown']) window.addEventListener(type, dismissMissionCard, true);
 }
 export function dismissMissionCard() {
-  const card = g('missionCard');
-  if (card) { card.classList.remove('show'); card.classList.remove('interactive'); }
-  missionCardT = 0;
+  g('missionCard').classList.remove('show');
+  for (const type of ['pointerdown', 'keydown']) window.removeEventListener(type, dismissMissionCard, true);
 }
 
 function updateWingmanSidebar() {
@@ -391,7 +369,6 @@ export function updateDom(dt, hudView) {
   else el.bossbar.classList.remove('show');
 
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) el.banner.classList.remove('show'); }
-  if (missionCardT > 0) { missionCardT -= dt; if (missionCardT <= 0) dismissMissionCard(); }
   tickComms(dt);
   if (missionIntroT > 0) { missionIntroT -= dt; if (missionIntroT <= 0) { const f = missionIntroAfter; hideMissionIntro(); if (f) f(); } }
 
@@ -399,8 +376,8 @@ export function updateDom(dt, hudView) {
   let vig = gforce * 0.7; if (player.highG) vig = Math.max(vig, 0.92);
   if (player.slow > 0) vig = Math.max(vig, 0.55);
   putStyle(el.vignette, 'opacity', vig.toFixed(2));
-  putStyle(el.dmg, 'opacity', clamp(player.damageFlash / 0.5, 0, 1).toFixed(2));
-  if (game.empFlash > 0) { game.empFlash -= dt; putStyle(el.flash, 'opacity', (game.empFlash * 0.5).toFixed(2)); } else putStyle(el.flash, 'opacity', '0');
+  putStyle(el.dmg, 'opacity', clamp(feedback.damage / 0.5, 0, 1).toFixed(2));
+  putStyle(el.flash, 'opacity', (feedback.flash * 0.5).toFixed(2));
   updateAwacsHud();
   if (el.pilotTag) putStyle(el.pilotTag, 'display', (game.state === 'playing' && !game.paused && meta) ? 'flex' : 'none');
 }

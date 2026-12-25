@@ -9,6 +9,7 @@ import {
   bullets, decoys, enemies, flares, game, loots, missiles, pendingSpawns, player, resetFlight, run, setMission, setPlayer, setSortie, SHARED_RULES, startRun
 } from './state.js';
 import { prefersReducedMotion } from './theme.js';
+import { clearFeedback } from './feedback.js';
 import { t, tf } from './i18n.js';
 import { audio } from './audio.js';
 import { musicSting } from './music.js';
@@ -29,7 +30,7 @@ import {
 import { clearAllies, fmtClock } from './missions.js';
 import { resetAwacs } from './combat.js';
 import { spawnBossRushBoss } from './waves.js';
-import { dmgNumbers, hitMarkers } from './hud.js';
+import { clearHud } from './hud.js';
 import { hideAllScreens, showScreen } from './nav.js';
 import { countUp, el, g, hideMissionIntro, hideOutroStamp, putStyle, replayClass, showBanner } from './ui-hud.js';
 import { startTutorial, tutorial } from './tutorial.js';
@@ -66,7 +67,7 @@ export function clearArenaEntities() {
   for (let i = 0; i < decoys.length; i++) despawnObject(decoys[i].mesh);
   clearWingmen(); clearRibbons();
   enemies.length = bullets.length = missiles.length = flares.length = loots.length = particles.length = decoys.length = 0;
-  pendingSpawns.length = 0; hitMarkers.length = 0; dmgNumbers.length = 0;
+  pendingSpawns.length = 0; clearHud(); clearFeedback();
   clearAllies();
   game.campaignEnd = null;
   hideOutroStamp();

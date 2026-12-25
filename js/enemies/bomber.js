@@ -5,10 +5,10 @@ import { rand } from '../random.js';
 import { DIFFS } from '../prefs.js';
 import { player, run } from '../state.js';
 import { dirToQuat, fwdOf, fwdQ, q1, q2, t1, t2, t3, t4, t5, ZAX } from '../vec.js';
+import { cue } from '../cues.js';
 import { t, tf } from '../i18n.js';
 import { terrainH } from '../engine.js';
 import { dropBombs, pickRaidTarget } from '../missions.js';
-import { radioKey, showBanner } from '../ui-hud.js';
 import {
   activeEnemyMissiles, airPoint, enemyFireGun, enemyFireMissile, enemyFlares, faceAlong, leaveTrail, moveEnemy, nearestMissileSq, raidPoint,
   removeEnemy, tickHitFlash, updateMarker
@@ -30,9 +30,9 @@ export function bomberKind() {
       e.escapeDir = new THREE.Vector3().copy(player.group.position).sub(e.spawnPos); e.escapeDir.y *= 0.2; e.escapeDir.normalize();
       faceAlong(e, e.escapeDir);
     },
-    spawn(opts) { const e = createEnemy('bomber', airPoint(5500, 5500, -150, 500, 700, 4200), opts); showBanner(t('banner.bomberDetected')); return e; },
+    spawn(opts) { const e = createEnemy('bomber', airPoint(5500, 5500, -150, 500, 700, 4200), opts); cue.banner('banner.bomberDetected'); return e; },
     update: crossSky,
-    killed() { showBanner(t('banner.bomberDown')); },
+    killed() { cue.banner('banner.bomberDown'); },
   };
 }
 
@@ -52,7 +52,7 @@ export function courierKind() {
       const e = createEnemy('courier', new THREE.Vector3(x, clamp(p.y + rand(0, 400), terrainH(x, z) + 700, 4000), z));
       e.escapeDir.set(fx + rand(-0.3, 0.3), 0, fz + rand(-0.3, 0.3)).normalize();
       faceAlong(e, e.escapeDir);
-      showBanner(t('banner.courier'));
+      cue.banner('banner.courier');
       return e;
     },
   };
@@ -71,8 +71,8 @@ export function raidBomberKind() {
       e.raid = target;
       e.escapeDir.copy(target ? target.group.position : player.group.position).sub(pos).setY(0).normalize();
       faceAlong(e, e.escapeDir);
-      showBanner(t('banner.bomberRun'));
-      radioKey('ovl', 'comms.gen.bomberRun');
+      cue.banner('banner.bomberRun');
+      cue.radio('ovl', 'comms.gen.bomberRun');
       return e;
     },
     update(e, dt) {
@@ -120,6 +120,6 @@ function crossSky(e, dt) {
   if (nearestMissileSq(e) < 640000) { e.flareCd -= dt; if (e.flareCd <= 0 && e.flareAmmo > 0) { enemyFlares(e); e.flareCd = 2.2; } }
   if (e.group.position.distanceToSquared(e.spawnPos) > 144000000) {
     removeEnemy(e);
-    if (!e.bombed) showBanner(t('banner.bomberEscaped'));
+    if (!e.bombed) cue.banner('banner.bomberEscaped');
   }
 }

@@ -4,10 +4,9 @@ import { clamp, clearLockIf, damp, EVADE, evadeDecision, TWO_PI } from '../core.
 import { dice, rand, randInt } from '../random.js';
 import { decoys, flares, missiles, player, run } from '../state.js';
 import { dirToQuat, fwdQ, q1, q2, t1, t2, t4, t5, tLead, ZAX } from '../vec.js';
-import { audio } from '../audio.js';
+import { cue, sound } from '../cues.js';
 import { ASSET, despawnEnemy, scene, SEA_LEVEL_Y, terrainH } from '../engine.js';
 import { inCloud } from '../weather.js';
-import { spawnTrail } from '../effects.js';
 import { interceptPoint, spawnBullet, spawnMissile } from '../combat.js';
 
 /* ---------------- describing one ---------------- */
@@ -81,7 +80,7 @@ export function flyFighter(e, desired, fwd, turnMul, dt) {
 export function leaveTrail(e, dt, shown = true) {
   const trail = e.kind.trail;
   e.trailT -= dt;
-  if (e.trailT <= 0 && !e.isInCloud && shown) { spawnTrail(e.group.position, trail.color, trail.opacity); e.trailT = trail.every; }
+  if (e.trailT <= 0 && !e.isInCloud && shown) { cue.trail(e.group.position, trail.color, trail.opacity); e.trailT = trail.every; }
 }
 
 /** @param {Enemy} e */
@@ -160,14 +159,14 @@ export function enemyFireGun(e, at = null) {
   const dir = t1.copy(aimPos).sub(e.group.position).normalize();
   dir.x += rand(-0.03, 0.03); dir.y += rand(-0.03, 0.03); dir.normalize();
   spawnBullet(true, e.kind.roundDmg * (at && e.headhunter ? 1.5 : 1), 2.2, e.group.position, fwdQ(e.logicQuat, t2), 12, dir, 1150);
-  audio.enemyGun(e.group.position);
+  sound.enemyGun(e.group.position);
 }
 /** @param {Enemy} e */
 export function enemyFireMissile(e, dir = fwdQ(e.logicQuat, t1), from = e.group.position) {
   if (e.missileAmmo <= 0) return;
   e.missileAmmo--;
   spawnMissile(from, dir, null, true, 1);
-  audio.missile(false, e.group.position);
+  sound.missile(false, e.group.position);
 }
 /** @param {Enemy} e */
 export function enemyFlares(e) {
@@ -177,7 +176,7 @@ export function enemyFlares(e) {
 }
 /** @param {Enemy} e */
 function spawnEnemyFlares(e, n, spread) {
-  audio.flare(e.group.position);
+  sound.flare(e.group.position);
   for (let i = 0; i < n; i++) {
     const m = new THREE.Mesh(ASSET.flareGeo, ASSET.flareMat); m.position.copy(e.group.position); scene.add(m);
     flares.push({ mesh: m, vel: new THREE.Vector3(rand(-spread, spread), rand(-30, -90), rand(-spread, spread)), life: 3, owner: 'enemy' });

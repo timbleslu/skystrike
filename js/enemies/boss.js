@@ -2,15 +2,12 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { clamp, nextBossPhase, resolveBossPhase } from '../core.js';
 import { dice, rand } from '../random.js';
-import { game, player, run, wingmen } from '../state.js';
+import { player, run, wingmen } from '../state.js';
 import { fwdQ, t1, t3, UPV } from '../vec.js';
+import { cue, sound } from '../cues.js';
 import { t } from '../i18n.js';
-import { audio } from '../audio.js';
 import { setWeather } from '../weather.js';
-import { spawnPulseRing, spawnSmoke } from '../effects.js';
 import { damagePlayer, spawnMissile } from '../combat.js';
-import { radioKey, shakeCam, showBanner } from '../ui-hud.js';
-import { haptic } from '../controls.js';
 import { damageWingman } from '../wingmen.js';
 import { dogfight, dogfightNumbers, fighterKind } from './fighter.js';
 import { createEnemy, spawnEnemy } from './index.js';
@@ -41,7 +38,7 @@ export function bossKind() {
       if (!(e.stun > 0)) tickSpecial(e, dt, dist);
     },
     damaged: advancePhase,
-    killed() { showBanner(t('banner.bossDestroyed')); game.empFlash = 0.5; },
+    killed() { cue.banner('banner.bossDestroyed'); cue.flash(0.5); },
   };
 }
 
@@ -57,16 +54,16 @@ export function advancePhase(e) {
 function enterPhase(e, ph) {
   e.phase = ph;
   applyPhase(e, ph);
-  game.empFlash = Math.max(game.empFlash, ph >= 3 ? 0.6 : 0.45);
+  cue.flash(ph >= 3 ? 0.6 : 0.45);
   if (e.group.userData.body) e.group.userData.body.emissiveIntensity = ph >= 3 ? 2.4 : 1.8;
   if (e.group.userData.core) e.group.userData.core.material.emissiveIntensity = ph >= 3 ? 5.5 : 3.5;
-  if (ph >= 3) for (let i = 0; i < 6; i++) spawnSmoke(e.group.position, 0xff5a8a, 2.2);   // armor shed
-  showBanner(t(ph >= 3 ? 'banner.bossPhase3' : 'banner.bossPhase2'));
+  if (ph >= 3) for (let i = 0; i < 6; i++) cue.smoke(e.group.position, 0xff5a8a, 2.2);   // armor shed
+  cue.banner(ph >= 3 ? 'banner.bossPhase3' : 'banner.bossPhase2');
   const say = e._phaseCfg?.[ph - 1]?.say;
-  if (say) radioKey('boss', 'comms.' + say);
-  audio.power(); audio.warn();
-  haptic([40, 30, 60]);
-  shakeCam(ph >= 3 ? 1.0 : 0.8);
+  if (say) cue.radio('boss', 'comms.' + say);
+  sound.power(); sound.warn();
+  cue.haptic([40, 30, 60]);
+  cue.shake(ph >= 3 ? 1.0 : 0.8);
 }
 /* The numbers of a phase, without the show. The first turnRate is kept in phaseState.baseTurnRate, so each phase
    multiplies the true base. */
@@ -107,8 +104,8 @@ function tickSpecial(e, dt, dist) {
     const roll = dice();
     e.attack = dist < 1000 && roll < 0.4 ? 'pulse' : roll < 0.7 ? 'barrage' : 'drones';
     e.tele = e.teleMax = e.attack === 'pulse' ? 0.9 : 1.2;
-    showBanner(e.attack === 'pulse' ? t('banner.shockwavePulse') : e.attack === 'barrage' ? t('banner.missileBarrage') : t('banner.droneDeploy'));
-    audio.warn(); audio.blip(300, 0.2, 'sawtooth', 0.13, 90);
+    cue.banner({ pulse: 'banner.shockwavePulse', barrage: 'banner.missileBarrage', drones: 'banner.droneDeploy' }[e.attack]);
+    sound.warn(); sound.blip(300, 0.2, 'sawtooth', 0.13, 90);
   }
 }
 /** @param {Enemy} e */
@@ -126,13 +123,13 @@ function fireSpecial(e) {
       dir.y += rand(-0.05, 0.13); dir.normalize();
       spawnMissile(pp, dir, null, true, 0.8);
     }
-    audio.missile(false, pp); audio.blip(220, 0.3, 'sawtooth', 0.12, 70);
+    sound.missile(false, pp); sound.blip(220, 0.3, 'sawtooth', 0.12, 70);
   } else if (e.attack === 'drones') {
     spawnEnemy('drone', { n: p3 ? 6 : enr ? 5 : 3, origin: pp });
   } else if (e.attack === 'pulse') {
-    spawnPulseRing(pp);
-    game.empFlash = 0.5;
-    audio.explode(true, pp); audio.blip(120, 0.5, 'sine', 0.16, 40);
+    cue.pulseRing(pp);
+    cue.flash(0.5);
+    sound.explode(true, pp); sound.blip(120, 0.5, 'sine', 0.16, 40);
     if (player.invuln <= 0 && pp.distanceTo(player.group.position) < 900) {
       damagePlayer(p3 ? 46 : enr ? 38 : 26, pp);
     }

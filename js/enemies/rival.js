@@ -5,12 +5,11 @@ import { varyInt } from '../random.js';
 import { aceShapePool, jetNameForShape } from '../roster.js';
 import { game, player, run, wingmen } from '../state.js';
 import { fwdQ, t1, t2, t3 } from '../vec.js';
-import { t, tf } from '../i18n.js';
-import { audio } from '../audio.js';
+import { cue, sound } from '../cues.js';
+import { t } from '../i18n.js';
 import { terrainH } from '../engine.js';
 import { animEngines } from '../models.js';
 import { spawnMissile } from '../combat.js';
-import { showBanner } from '../ui-hud.js';
 import { aceKind, aceLabel, acePoint } from './aces.js';
 import { clearLocks, enemyFlares, flyFighter, leaveTrail, livery, nearestMissileSq, removeEnemy, tickHitFlash, updateMarker } from './common.js';
 import { dogfight, temper } from './fighter.js';
@@ -105,11 +104,11 @@ export function rivalKind() {
     },
     spawn() {
       const e = createEnemy('rival', acePoint());
-      showBanner(tf('banner.rivalOnStation', { name: rival.name, lvl: rival.level }));
+      cue.banner('banner.rivalOnStation', { name: rival.name, lvl: rival.level });
       return e;
     },
     update(e, dt) {
-      if (!e.fleeing && e.hp / e.maxHp < 0.2) { e.fleeing = true; showBanner(tf('banner.rivalBreaksOff', { name: e.callsign })); }
+      if (!e.fleeing && e.hp / e.maxHp < 0.2) { e.fleeing = true; cue.banner('banner.rivalBreaksOff', { name: e.callsign }); }
       if (e._ghostT > 0) e._ghostT -= dt;
       e.marker.visible = !(e._ghostT > 0);
       if (e.fleeing) return flee(e, dt);
@@ -120,7 +119,7 @@ export function rivalKind() {
         if (e._volleyT <= 0 && e.missileAmmo > 0) {
           const dir = t1.copy(player.group.position).sub(e.group.position).normalize();
           spawnMissile(t2.copy(e.group.position), dir, null, true, 1);
-          e._volley--; e._volleyT = 0.3; audio.missile(false, e.group.position);
+          e._volley--; e._volleyT = 0.3; sound.missile(false, e.group.position);
         }
       }
       dogfight(e, dt);
@@ -128,7 +127,7 @@ export function rivalKind() {
     killed() {
       const pay = rivalDefeated(game.wave);
       player.tp += pay;
-      showBanner(tf('banner.rivalDown', { rp: pay }));
+      cue.banner('banner.rivalDown', { rp: pay });
     },
   };
 }
@@ -136,10 +135,10 @@ export function rivalKind() {
 function useSpecial(e) {
   const kind = rivalSpecialFor(e.shapeKey), body = e.group.userData.body;
   if (body) { body.emissiveIntensity = SPECIAL_GLOW; setTimeout(() => { body.emissiveIntensity = BODY_GLOW; }, 500); }
-  if (kind === 'OVERDRIVE') { e.sprintTimer = 4; audio.special('F-22', e.group.position); }
+  if (kind === 'OVERDRIVE') { e.sprintTimer = 4; sound.special('F-22', e.group.position); }
   else if (kind === 'VOLLEY') { e._volley = 3; e._volleyT = 0; }
   else if (kind === 'FLARESTORM') { enemyFlares(e); enemyFlares(e); enemyFlares(e); }
-  else if (kind === 'GHOST') { e._ghostT = 3; clearLocks(e); audio.special('F-35', e.group.position); }
+  else if (kind === 'GHOST') { e._ghostT = 3; clearLocks(e); sound.special('F-35', e.group.position); }
 }
 
 const FLEE_SPEED = 625;
@@ -164,6 +163,6 @@ function flee(e, dt) {
   if (dist > 5000) {
     removeEnemy(e);
     rivalEscaped({ missiles: run.pMissiles, gunKills: run.pGunKills, flares: run.pFlares, wingmen: wingmen.length });
-    showBanner(tf('banner.rivalWithdraws', { name: e.callsign }));
+    cue.banner('banner.rivalWithdraws', { name: e.callsign });
   }
 }

@@ -1,17 +1,24 @@
 /* SKYSTRIKE — view.js: how the things of the fight look in each picture. It only reads them; what they do is in the rules. */
 import * as THREE from '../vendor/three.module.min.js';
-import { clamp } from './core.js';
+import { clamp, TWO_PI } from './core.js';
 import { vary } from './random.js';
 import { player } from './state.js';
 import { fwdOf, rightOf } from './vec.js';
+import { feedback } from './feedback.js';
 import { playerRibbons, ribbonEmit } from './trails.js';
 import { animEngines } from './models.js';
 
 const back = new THREE.Vector3(), right = new THREE.Vector3(), from = new THREE.Vector3();
 
+/** One shot: every one lights up in another size and angle. */
+export function flashMuzzle() {
+  const { muzzle } = player.group.userData;
+  muzzle.scale.setScalar(vary(11, 18)); muzzle.material.rotation = vary(0, TWO_PI);
+  feedback.muzzle = 0.045;
+}
 export function drawPlayer(dt) {
   const { group, throttle, stats } = player, boost = player.overdrive > 0;
-  const { span, engines } = group.userData;
+  const { span, engines, muzzle } = group.userData;
   const pos = group.position;
   fwdOf(group, back).negate(); rightOf(group, right);
 
@@ -36,4 +43,5 @@ export function drawPlayer(dt) {
     flame.material.color.setHex(boost ? 0xff7a2a : player.jet.accent);
   }
   animEngines(group, throttle);
+  muzzle.visible = feedback.muzzle > 0;
 }

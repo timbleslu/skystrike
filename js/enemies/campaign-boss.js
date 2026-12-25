@@ -3,13 +3,12 @@ import * as THREE from '../../vendor/three.module.min.js';
 import { clamp, lerp } from '../core.js';
 import { rand } from '../random.js';
 import { jetNameForShape } from '../roster.js';
-import { game, player } from '../state.js';
+import { player } from '../state.js';
 import { t1, tA, tLead } from '../vec.js';
-import { t, tf } from '../i18n.js';
-import { audio } from '../audio.js';
+import { cue, sound } from '../cues.js';
+import { t } from '../i18n.js';
 import { terrainH } from '../engine.js';
 import { interceptPoint } from '../combat.js';
-import { radioKey, showBanner } from '../ui-hud.js';
 import { aceKind } from './aces.js';
 import { advancePhase, applyPhase } from './boss.js';
 import { enemyFlares, faceAlong, livery } from './common.js';
@@ -39,14 +38,14 @@ export function campaignBossKind() {
       const pos = new THREE.Vector3(x, clamp(pp.y + 500, terrainH(x, z) + 600, 4200), z);
       const e = createEnemy('campaignBoss', pos, row);
       faceAlong(e, t1.copy(pp).sub(pos).normalize());
-      showBanner(tf('banner.bossArrives', { name: e.callsign }));
-      audio.warn();
-      radioKey('boss', row.introKey);
+      cue.banner('banner.bossArrives', { name: e.callsign });
+      sound.warn();
+      cue.radio('boss', row.introKey);
       return e;
     },
     steer: followPattern,
     damaged: advancePhase,
-    killed(e) { showBanner(tf('banner.aceDown', { name: e.callsign })); game.empFlash = 0.5; },
+    killed(e) { cue.banner('banner.aceDown', { name: e.callsign }); cue.flash(0.5); },
   };
 }
 

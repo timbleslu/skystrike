@@ -45,7 +45,7 @@ declare global {
   interface JetSpecial {
     cooldown: number;              // seconds until it is ready again
     sound: SpecialSound;
-    use(): string | void;          // the player's version; may return its own banner text instead of the ability's name
+    use(): void;                   // the player's version
     wing(w: Wingman): number;      // a wingman's version; returns how many missiles it fires on top
     passive(p: Player): void;      // what the jet is better and worse at all the time
   }
@@ -80,12 +80,10 @@ declare global {
     gunLocked?: boolean;
     noCannon: boolean;
     firingT?: number;            // > 0 just after firing; stealth patrols notice it
-    muzzleT?: number;
 
     lockTarget: Enemy | null;    // candidate being acquired
     lockedTarget: Enemy | null;  // fully locked
     lockProgress: number;
-    lockFlash?: number;
 
     special: SpecialSlot;
     special2: SpecialSlot;
@@ -127,12 +125,10 @@ declare global {
     _weeklyAces?: boolean;
     _weeklyWavePlan?: any[];
 
-    // screen feedback
-    damageFlash: number; shake: number;
-    hurtDir: Vector3 | null; hurtT: number;
+    // warnings
     incoming: boolean; gpws: boolean;
-    _gpwsT: number; _missT: number; _lockT: number; _trailT: number; _wakeT: number;
-    _look: any; _lbPrev: boolean; _gunSol?: any;
+    _gpwsT: number; _missT: number; _lockT: number; _wakeT: number;
+    _gunSol?: any;
     // barrel roll
     _brQuat0?: Quaternion; _brEnding?: boolean; _brSettle?: boolean;
   }

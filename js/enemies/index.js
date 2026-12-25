@@ -4,8 +4,8 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { dice, randInt } from '../random.js';
 import { enemies, game, run } from '../state.js';
+import { cue } from '../cues.js';
 import { makeMarker, scene } from '../engine.js';
-import { spawnSmoke, spawnTrail } from '../effects.js';
 import { buildEnemy } from '../models.js';
 import { damageEnemy } from '../combat.js';
 import { rangeTargetKind } from '../range.js';
@@ -111,7 +111,7 @@ function tickStatus(e, dt) {
   if (e.stun > 0) {
     e.stun -= dt;
     e.stunSparkT = (e.stunSparkT || 0) - dt;
-    if (e.stunSparkT <= 0) { e.stunSparkT = 0.08; spawnTrail(e.group.position, 0x6cc8ff, 0.7); }
+    if (e.stunSparkT <= 0) { e.stunSparkT = 0.08; cue.trail(e.group.position, 0x6cc8ff, 0.7); }
   }
   if (e.burnT > 0) {
     e.burnT -= dt;
@@ -119,7 +119,7 @@ function tickStatus(e, dt) {
     if (e.burnTickT <= 0) {
       e.burnTickT = 0.4;
       damageEnemy(e, e.burnDps * 0.4, e.group.position, true);   // DoT counts as player damage
-      if (e.alive) spawnSmoke(e.group.position, 0xff7a2a, 0.6);
+      if (e.alive) cue.smoke(e.group.position, 0xff7a2a, 0.6);
     }
   }
 }
