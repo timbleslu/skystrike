@@ -141,7 +141,7 @@ function drawStarObjectives(ctx, cx, k) {
   if (!run) return;
   let items = campaignStarItems();
   if (!items) {
-    const killsMet = (run.kills + run.ground + run.boss) / (Math.max(1, wave) * 4) >= 0.6;
+    const killsMet = runKills(run) / (Math.max(1, wave) * 4) >= STAR_KILL_FRAC;
     items = [[killsMet ? 'met' : 'pending', t('stars.obj.kills')], [run.cleanWaves >= 1 ? 'met' : 'pending', t('stars.obj.noDamage')], [run.missions >= 1 ? 'met' : 'pending', t('stars.obj.rescue')]];
   }
   const good = it => it[0] === 'met' || it[0] === 'track';
@@ -149,7 +149,7 @@ function drawStarObjectives(ctx, cx, k) {
     ? [[items.some(it => it[0] === 'met') ? 'met' : 'pending', items.map(it => STAR_GLYPH[it[0]]).join(' ') + '  ' + items.filter(good).length + '/3']]
     : items.map(it => [it[0], STAR_GLYPH[it[0]] + ' ' + it[1]]);
   ctx.save();
-  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   ctx.font = (11 * k) + 'px ' + HUDFONT;
   let maxW = 0;
   for (let i = 0; i < lines.length; i++) maxW = Math.max(maxW, ctx.measureText(lines[i][1]).width);
@@ -160,7 +160,7 @@ function drawStarObjectives(ctx, cx, k) {
   for (let i = 0; i < lines.length; i++) {
     const label = lines[i][1];
     ctx.fillStyle = starFill(lines[i][0]);
-    ctx.fillText(label, cx - ctx.measureText(label).width / 2, y);
+    ctx.fillText(label, cx, y);
     y += STAR_ROW * k;
   }
   ctx.restore();

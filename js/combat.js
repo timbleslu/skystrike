@@ -87,6 +87,8 @@ function updateBullets(dt, ts) {
 }
 
 /* ---------------- missiles ---------------- */
+// spawnMissile copies its launch direction before either salvo reuses it.
+const barrageDir = new THREE.Vector3();
 function fireMissile() {
   if (player.missileCd > 0) return;
   if (player.missiles <= 0) { audio.ui(); return; }
@@ -100,9 +102,8 @@ function fireMissile() {
   player.missileCd = 0.55;
   player.firingT = 0.12;
   const salvo = 1 + player.mslSwarm;   // SWARM RACK birds are free: only one leaves the rack
-  const baseDir = fwdOf(player.group, t1).clone();
   for (let s = 0; s < salvo; s++) {
-    const dir = baseDir.clone();
+    const dir = fwdOf(player.group, barrageDir);
     if (salvo > 1) dir.applyAxisAngle(UPV, (s - (salvo - 1) / 2) * 0.16).normalize();
     const m = spawnMissile(player.group.position, dir, tgt, false, dm);
     if (ambush) { m.ambush = true; m.hardHome = true; }
@@ -812,7 +813,6 @@ function useSpecial(slot) {
 }
 
 // Round-robin over the nearest live targets. Only the pilot can fire a blind salvo.
-const barrageDir = new THREE.Vector3();
 function missileBarrage(shooter, n, yaw, yLo, yHi, damage) {
   const ai = shooter !== player;
   const pos = shooter.group.position, targets = aliveByDistance(pos);

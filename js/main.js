@@ -523,13 +523,45 @@ window.addEventListener('touchstart', function firstTouch() {
     window.removeEventListener('touchstart', firstTouch);
 });
 
+// One simulation step for live flight, campaign checks and screenshot tooling.
+// Combat Trance slows the world. Controls, campaign outro timers and friendly shots use real dt.
+function stepFlight(dt) {
+  const speed = player?.slow > 0 ? 0.4 : 1;
+  const worldDt = dt * speed;
+  readFlightInput();
+  updateWeather(worldDt);
+  if (!campaignEnd?.frozen) updatePlayer(dt);
+  tickTutorial();
+  for (const enemy of enemies) {
+    if (!enemy.alive) continue;
+    tickEnemyStatus(enemy, worldDt);
+    if (enemy.alive) updateEnemy(enemy, worldDt);
+  }
+  cullDistantEnemies();
+  updateWingmen(worldDt);
+  updateBullets(dt, speed);
+  updateMissiles(dt, speed);
+  updateFlares(worldDt);
+  updateDecoys(dt);
+  updateLoot(dt);
+  updateParticles(worldDt);
+  for (let i = enemies.length - 1; i >= 0; i--) if (!enemies[i].alive) enemies.splice(i, 1);
+  updateMission(worldDt);
+  tickCampaignEnd(dt);
+  if (rangeRun) tickRange(dt);
+  else {
+    if (run.mode === 'bossRush') handleBossRush(dt);
+    else handleWaves(dt);
+    maybeSpawnCrate(dt);
+  }
+  return worldDt;
+}
+
 let hangarCoverT = 0;
 function animate() {
   requestAnimationFrame(animate);
   syncManualBtn();
   const dt = Math.min(clock.getDelta(), 0.05); lastDt = dt;
-  if (seaMat) seaMat.uniforms.time.value = clock.elapsedTime;
-  updateSunRig();
   // AUDIO: gate the synthesized storm rain bed EVERY frame, BEFORE the paused early-return so the
   // bed ducks to silence while paused / in menus / on weather change (tickWeather reads state+paused
   // +weather.type itself; muted/volume apply upstream via the master gain). See AudioEngine.tickWeather.
@@ -541,34 +573,18 @@ function animate() {
   const covered = hangarVisible && currentScreen === 'hangar';
   if (!covered) hangarCoverT = 0; else if (!hangarCoverT) hangarCoverT = performance.now();
   if (covered && performance.now() - hangarCoverT > 600) return;
+  if (seaMat) seaMat.uniforms.time.value = clock.elapsedTime;
+  updateSunRig();
   if (paused) { renderFrame(); return; }
   updateClouds(dt);
 
   if (state === 'hangar') {
     if (platform) platform.children[1].rotation.z += dt * 0.6;
   } else if (state === 'playing') {
-    const ts = (player && player.slow > 0) ? 0.4 : 1;   // COMBAT TRANCE slows the world, not the player
-    readFlightInput();
-    updateWeather(dt * ts);
-    if (!(campaignEnd && campaignEnd.frozen)) updatePlayer(dt);
-    tickTutorial();
-    for (let i = 0; i < enemies.length; i++) { const e = enemies[i]; if (!e.alive) continue; tickEnemyStatus(e, dt * ts); if (e.alive) updateEnemy(e, dt * ts); }
-    cullDistantEnemies();
-    updateWingmen(dt * ts);
-    updateBullets(dt, ts); updateMissiles(dt, ts); updateFlares(dt * ts); updateDecoys(dt); updateLoot(dt); updateParticles(dt * ts);
-    for (let i = enemies.length - 1; i >= 0; i--) if (!enemies[i].alive) enemies.splice(i, 1);
-    updateMission(dt * ts);
-    tickCampaignEnd(dt);
-    if (rangeRun) {
-      tickRange(dt);
-      if (state !== 'playing') { renderFrame(); return; }
-    } else {
-      if (run.mode === 'bossRush') handleBossRush(dt);
-      else handleWaves(dt);
-      maybeSpawnCrate(dt);
-    }
+    const worldDt = stepFlight(dt);
+    if (rangeRun && state !== 'playing') { renderFrame(); return; }
     updateCamera(dt);
-    updateRibbons(dt * ts);
+    updateRibbons(worldDt);
     updatePlayerShadow();
     audio.setEngineJet(player.jet && player.jet.id, player.throttle, clamp(player.speed / player.stats.maxSpeed, 0, 1));
     const hudView = hudViewState();
