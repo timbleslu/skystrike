@@ -1,14 +1,12 @@
 /* Dev-only headless verification of F2 enemy FORMATIONS — the browser-only behaviour the Node unit tests
    can't reach: the real spawn path (spawnFighterFormation) tags a leader + slot-holding followers, and
-   applyFormationSteer (hooked in updateEnemy) keeps followers on their leader-relative slots over several
-   seconds of real frames. Boots the game, enters a run, freezes the player far from the ring so the
-   formation legitimately HOLDS (> engage range), steps ~3.5s, then asserts each follower is within
-   tolerance of its slot's world position and the group is a tight cluster. Saves formation-check-vee.png.
+   applyFormationSteer (hooked in updateEnemy) keeps followers on their leader-relative slots. Parks the
+   player far enough away that the formation HOLDS (> engage range), simulates four seconds, then asserts
+   the followers settle on their slots and the group is a tight cluster. Picture: formation-check-vee.png.
    Usage: node scripts/verify-formation.mjs */
 import { launchGame, bootToHangar } from './lib/boot.mjs';
 import { checkFormation } from './lib/formation.mjs';
-import { join } from 'path';
-const { page, port, root, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
+const { page, port, shoot, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
 const errs = [];
 page.on('pageerror', e => errs.push('PAGEERR ' + e.message));
 page.on('console', m => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()); });
@@ -16,8 +14,8 @@ await bootToHangar(page, { port, gotoWait: 1400, mode: 'hide' });
 
 const { setup, R } = await checkFormation(page, 5, 'vee');
 
-await page.waitForTimeout(500);
-await page.screenshot({ path: join(root, 'formation-check-vee.png') });
+await page.waitForTimeout(200);
+await shoot('formation-check-vee.png');
 
 await close();
 

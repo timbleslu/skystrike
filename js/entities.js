@@ -761,6 +761,7 @@ function applyEvade(e, dt, missileSq = nearestMissileSq(e)) {
     spawnEnemyFlares(e, 3, 60);
   }
 }
+const FORMATION_LEAD = 320;
 /* formation FOLLOWER (e.formation; leaders have none) holds a leader-relative slot until formationBreak,
    then flies normal AI for good. Returns true while holding — it then runs updateEnemy's post-movement
    housekeeping (marker/ring/hit-flash) itself. */
@@ -781,8 +782,9 @@ function applyFormationSteer(e, dt) {
   const off = f.offset;
   const slot = t4.copy(leader.group.position).addScaledVector(right, off.x).addScaledVector(lf, -off.z);
   const toSlot = t1.copy(slot).sub(e.group.position);
-  const gap = toSlot.length();
-  const desired = toSlot.multiplyScalar(1 / Math.max(gap, 0.001));
+  const behind = toSlot.dot(lf);
+  // Aim ahead of the slot along the leader's heading: aiming AT it made a follower that overtook its slot turn around.
+  const desired = toSlot.addScaledVector(lf, FORMATION_LEAD).normalize();
   dirToQuat(desired, q1);
   e.logicQuat.rotateTowards(q1, e.turnRate * 1.5 * dt);     // a touch more agile to hold station
   const nf = fwdQ(e.logicQuat, t2);
@@ -790,7 +792,7 @@ function applyFormationSteer(e, dt) {
   q2.setFromAxisAngle(ZAX, e.bank);
   e.group.quaternion.copy(e.logicQuat).multiply(q2);
   const cruise = leader.speed || 200;
-  const tgt = clamp(cruise + gap * 0.9 - 30, 140, 420);     // close the gap, settle near leader speed
+  const tgt = clamp(cruise + behind * 0.9, 140, 420);       // close the gap, brake when ahead of the slot
   e.speed = lerp(e.speed, tgt, dt * 3);
   moveEnemy(e, nf, dt);
   if (e.group.userData.ring) e.group.userData.ring.rotation.z += dt * 2;

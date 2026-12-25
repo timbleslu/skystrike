@@ -1,65 +1,61 @@
 // Run the same slot and spacing checks for built-in and content-pack formations.
+// The player is parked while four simulated seconds pass at a fixed step, so the result does not depend on frame rate.
 export async function checkFormation(page, count, type) {
-  const setup = await page.evaluate(({ count, type }) => {
+  return page.evaluate(({ count, type }) => {
+    let seed = 7;
+    Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
     opMode = false;
     startGame(0);
-    updatePlayer = function () {};
-    if (player) { player.hp = 1e9; player.invuln = 999; if (player.vel) player.vel.set(0, 0, 0); }
+    const parked = player.group.position.clone();
     pendingSpawns.length = 0; enemies.length = 0;
     const leader = spawnFighterFormation(count, type);
     const followers = enemies.filter(e => e.formation);
-    return {
+    const setup = {
       total: enemies.length,
       followers: followers.length,
       type: followers[0] && followers[0].formation.type,
       leaderHasFormation: !!(leader && leader.formation),
-      dist0: Math.round(leader ? leader.group.position.distanceTo(player.group.position) : 0),
+      dist0: Math.round(leader.group.position.distanceTo(parked)),
     };
-  }, { count, type });
 
-  await page.waitForTimeout(3500);
-
-  const R = await page.evaluate(({ count, type }) => {
-    const out = [];
-    const ok = (name, cond) => out.push({ name, pass: !!cond });
-
-    const followers = enemies.filter(e => e.alive && e.formation);
-    const leader = enemies.find(e => e.alive && e.type === 'fighter' && !e.formation);
-    ok('leader alive + flying NORMAL AI (carries no e.formation)', !!leader && !leader.formation);
-    ok(type + ' followers still holding formation', followers.length === count - 1);
-
-    const lf = fwdQ(leader.logicQuat, new THREE.Vector3());
-    const right = new THREE.Vector3().copy(lf).cross(UPV); if (right.lengthSq() > 1e-6) right.normalize();
-    let maxErr = 0;
-    for (const f of followers) {
-      const off = f.formation.offset;
-      const slot = new THREE.Vector3().copy(leader.group.position).addScaledVector(right, off.x).addScaledVector(lf, -off.z);
-      const err = slot.distanceTo(f.group.position);
-      if (err > maxErr) maxErr = err;
+    const right = new THREE.Vector3(), slot = new THREE.Vector3(), forward = new THREE.Vector3();
+    const slotErrors = () => {
+      fwdQ(leader.logicQuat, forward);
+      right.copy(forward).cross(UPV).normalize();
+      return followers.map(f => {
+        const off = f.formation ? f.formation.offset : { x: 0, z: 0 };
+        slot.copy(leader.group.position).addScaledVector(right, off.x).addScaledVector(forward, -off.z);
+        return slot.distanceTo(f.group.position);
+      });
+    };
+    const DT = 1 / 60, settled = [];
+    for (let i = 0; i < 4 / DT; i++) {
+      player.hp = 1e9; player.invuln = 999;
+      leader.hp = 1e9; for (const f of followers) f.hp = 1e9;   // the player's escorts shoot back
+      player.group.position.copy(parked);
+      stepFlight(DT);
+      if (i * DT > 2) settled.push(Math.max(...slotErrors()));
     }
-    ok('every follower within tolerance of its slot (formation HELD): maxErr=' + Math.round(maxErr) + ' < 600', maxErr < 600);
+
+    const R = [];
+    const ok = (name, cond) => R.push({ name, pass: !!cond });
+    const mean = settled.reduce((sum, err) => sum + err, 0) / settled.length;
+    ok('leader alive + flying NORMAL AI (carries no e.formation)', leader.alive && !leader.formation);
+    ok(type + ' followers still holding formation', followers.every(f => f.alive && f.formation));
+    ok('followers settle on their slots: mean worst error ' + Math.round(mean) + ' < 200', mean < 200);
 
     const jets = [leader].concat(followers);
     let diam = 0;
-    for (let i = 0; i < jets.length; i++) for (let j = i + 1; j < jets.length; j++) {
-      const d = jets[i].group.position.distanceTo(jets[j].group.position);
-      if (d > diam) diam = d;
-    }
-    ok('formation is a tight cluster (diameter ' + Math.round(diam) + ' << scattered) < 2200', diam < 2200);
-
+    for (const a of jets) for (const b of jets) diam = Math.max(diam, a.group.position.distanceTo(b.group.position));
+    ok('formation is a tight cluster (diameter ' + Math.round(diam) + ' << scattered) < 1500', diam < 1500);
     const leaderDist = leader.group.position.distanceTo(player.group.position);
-    if (type === 'vee') ok('held clear of engage range (leader dist ' + Math.round(leaderDist) + ' > ' + FORMATIONS.vee.engageRange + ')', leaderDist > FORMATIONS.vee.engageRange);
+    ok('held clear of engage range (leader dist ' + Math.round(leaderDist) + ' > ' + FORMATIONS[type].engageRange + ')', leaderDist > FORMATIONS[type].engageRange);
 
-    const c = new THREE.Vector3();
-    for (const e of jets) c.add(e.group.position);
-    c.multiplyScalar(1 / jets.length);
-    const dir = new THREE.Vector3().copy(c).sub(player.group.position); if (dir.lengthSq() > 1e-6) dir.normalize();
-    dirToQuat(dir, player.group.quaternion);
-    if (player.logicQuat) dirToQuat(dir, player.logicQuat);
-    ['langSelect', 'onboard', 'manual', 'touchControls', 'hangar', 'gameover'].forEach(id => { const e = document.getElementById(id); if (e) e.style.display = 'none'; });
-
-    return out;
+    // Point the camera at the group for the picture.
+    const center = new THREE.Vector3();
+    for (const e of jets) center.addScaledVector(e.group.position, 1 / jets.length);
+    dirToQuat(center.sub(player.group.position).normalize(), player.group.quaternion);
+    ['langSelect', 'onboard', 'manual', 'touchControls', 'hangar', 'gameover'].forEach(id => { document.getElementById(id).style.display = 'none'; });
+    return { setup, R };
   }, { count, type });
-
-  return { setup, R };
 }

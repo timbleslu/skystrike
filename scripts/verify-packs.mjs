@@ -2,11 +2,10 @@
    reach: the load-time merge in globals.js (packRuntime), a PACK formation flying through the REAL
    spawn path (spawnFighterFormation + applyFormationSteer holding template slots over real frames),
    and the weekly runtime drawing from the pack-extended pools. Mirrors verify-formation.mjs.
-   Saves pack-check-diamond.png. Usage: node scripts/verify-packs.mjs */
+   Picture: pack-check-diamond.png. Usage: node scripts/verify-packs.mjs */
 import { launchGame, bootToHangar } from './lib/boot.mjs';
 import { checkFormation } from './lib/formation.mjs';
-import { join } from 'path';
-const { page, port, root, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
+const { page, port, shoot, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
 const errs = [];
 page.on('pageerror', e => errs.push('PAGEERR ' + e.message));
 page.on('console', m => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()); });
@@ -30,8 +29,8 @@ const merge = await page.evaluate(() => {
 
 const { setup, R } = await checkFormation(page, 4, 'diamond');
 
-await page.waitForTimeout(500);
-await page.screenshot({ path: join(root, 'pack-check-diamond.png') });
+await page.waitForTimeout(200);
+await shoot('pack-check-diamond.png');
 
 await bootToHangar(page, { port, gotoWait: 1400, mode: 'hide' });
 const weekly = await page.evaluate(() => {
