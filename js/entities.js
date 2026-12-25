@@ -124,6 +124,14 @@ function applyJetPassives(p, j) {
 const CALLPFX = ['BANDIT','BOGEY','TANGO','VENOM','GHOST','REAPER','TALON','VIPER','RAVEN','SPECTRE'];
 export function genCallsign(pfx) { return (pfx || CALLPFX[randInt(0, CALLPFX.length - 1)]) + '-' + randInt(1, 99).toString().padStart(2, '0'); }
 
+const roll = r => Array.isArray(r) ? rand(r[0], r[1]) : r || 0;
+const NUMBERS = {
+  fighter: { speed: [150, 205], turnRate: [0.85, 1.15], fireCd: [0.6, 2], missileCd: [3, 7], gunRunCd: [2.5, 5.5] },
+  boss: { speed: [150, 205], turnRate: 0.82, fireCd: [0.6, 2], missileCd: [3, 7], gunRunCd: [2.5, 5.5] },
+  bomber: { speed: 150, turnRate: 0.5, fireCd: [0.6, 2], missileCd: [3, 7] },
+  drone: { speed: [150, 190], turnRate: [1.55, 2.05] },
+  sam: { missileCd: [3, 7] }, aaa: { missileCd: [3, 7] },
+};
 export function createEnemy(type, pos, opts) {
   opts = opts || {};
   let mesh, hp, shapeKey;
@@ -141,34 +149,28 @@ export function createEnemy(type, pos, opts) {
   }
   else {
     const pool = opts.shapePool || FIGHTER_SHAPES;
-    shapeKey = pool[randInt(0, pool.length - 1)];
+    shapeKey = pool.length > 1 ? pool[randInt(0, pool.length - 1)] : pool[0];
     mesh = buildJetOrGLTF(0xff5a5a, 0xff2a2a, SHAPES[shapeKey] || SHAPES.ENEMY, !!opts.useGLTF, { enemy: true });   // only aces/rivals set useGLTF
     hp = 46 + game.wave * 4;
   }
   scene.add(mesh); mesh.position.copy(pos);
   if (type === 'ground') mesh.position.y = Math.max(pos.y, surfaceH(pos.x, pos.z));   // never below the visible surface
   if (mesh.userData.body) { mesh.userData.body.emissive = new THREE.Color(type === 'boss' ? 0x550033 : 0x3a0606); mesh.userData.body.emissiveIntensity = 0.7; }
-  // ~40% of fighters are aggressive (sharper turn, tighter cadence) — orthogonal to `archetype`
-  const aggressive = type === 'fighter' && Math.random() < 0.4;
-  const fighterTurn = type === 'fighter'
-    ? (aggressive ? rand(1.18, 1.5) : rand(0.85, 1.15))
-    : rand(0.95, 1.32);
-  const fighterFireCd = aggressive ? rand(0.45, 1.1) : rand(0.6, 2);
+  const num = { ...NUMBERS[type === 'ground' ? opts.gkind || 'sam' : type], ...opts.stats };
   /** @type {Enemy} */
   const e = {
-    group: mesh, type, hp, maxHp: hp, aggressive, aimingPlayer: false,
-    vel: new THREE.Vector3(), speed: type === 'ground' ? 0 : rand(150, 205),
-    turnRate: type === 'boss' ? 0.82 : type === 'ground' ? 0 : fighterTurn,
+    group: mesh, type, hp, maxHp: hp, aggressive: false, aimingPlayer: false,
+    vel: new THREE.Vector3(), speed: roll(num.speed), turnRate: roll(num.turnRate),
     logicQuat: mesh.quaternion.clone(), bank: 0, baseScale: mesh.scale.x,
-    fireCd: fighterFireCd, missileCd: rand(3, 7), flareCd: 0, trailT: 0,
-    gunRun: 0, gunRunCd: rand(2.5, 5.5),
+    fireCd: roll(num.fireCd), missileCd: roll(num.missileCd), flareCd: 0, trailT: 0,
+    gunRun: 0, gunRunCd: roll(num.gunRunCd),
     orbitSign: Math.random() < 0.5 ? -1 : 1,
     // duelist / baiter (jukes off locks) / decoy (proactive flares) / pincer (pairs up to flank)
-    archetype: type === 'fighter' ? pickArchetype(Math.random, game.wave, { elite: !!opts.elite }) : 'duelist',
+    archetype: 'duelist',
     jinkCd: 0, pincerPartner: null,
     state: 'engage', alive: true, isInCloud: false, hitFlash: 0,
     marker: type === 'drone' ? null : makeMarker(type),
-    callsign: type === 'fighter' ? genCallsign() : null,
+    callsign: null,
     shapeKey: shapeKey || null,
     gkind: type === 'ground' ? (opts.gkind || 'sam') : null,
   };
@@ -177,7 +179,13 @@ export function createEnemy(type, pos, opts) {
   else if (type === 'ground') { e.bulletAmmo = 0; e.missileAmmo = e.gkind === 'sam' ? 4 : 0; e.flareAmmo = 0; }
   else if (type === 'drone')  { e.bulletAmmo = 0;   e.missileAmmo = 0;  e.flareAmmo = 0;  }
   else                        { e.bulletAmmo = 42;  e.missileAmmo = 1;  e.flareAmmo = 0;  }
-  e.flares = type === 'fighter' ? (opts.useGLTF ? randInt(2, 3) : 1) : 0;   // applyEvade's pool, separate from flareAmmo
+  e.flares = type === 'fighter' ? (opts.useGLTF ? (opts.elite ? 4 : randInt(2, 3)) : 1) : 0;   // applyEvade's pool, separate from flareAmmo
+  if (type === 'fighter') {
+    e.aggressive = Math.random() < 0.4;
+    if (e.aggressive) e.fireCd = rand(0.45, 1.1);
+    e.archetype = pickArchetype(Math.random, game.wave, { elite: !!opts.elite });
+    if (!opts.useGLTF) { if (e.aggressive) e.turnRate = rand(1.18, 1.5); e.callsign = genCallsign(); }
+  }
   if (e.marker) scene.add(e.marker);
   run.spawned = (run.spawned || 0) + 1;   // kill-efficiency star denominator
   enemies.push(e); return e;
@@ -250,32 +258,33 @@ function fireRivalSpecial(e) {
   else if (kind === 'GHOST') { e._ghostT = 3; clearLocks(e); audio.special('F-35', e.group.position); }
 }
 
+const RIVAL_FLEE_SPEED = 625;
 /* rival escape run: burn away from the player, flare against missiles, vanish past 5000u.
-   Returns true once despawned (caller must stop processing it this frame). */
+   It is all the rival does until it is gone or dead. */
 /** @param {Enemy} e */
 function updateRivalFlee(e, dt) {
-  const away = t1.copy(e.group.position).sub(player.group.position);
+  const away = t2.copy(e.group.position).sub(player.group.position);
   const dist = away.length();
-  away.multiplyScalar(1 / Math.max(dist, 0.001)); away.y = Math.max(away.y, 0.05); away.normalize();
-  dirToQuat(away, q1);
-  e.logicQuat.rotateTowards(q1, e.turnRate * 1.4 * dt);
-  const nf = fwdQ(e.logicQuat, t4);
-  e.group.quaternion.copy(e.logicQuat);
-  e.speed = lerp(e.speed, 360, dt * 2);
-  e.vel.copy(nf).multiplyScalar(e.speed);
-  e.group.position.addScaledVector(e.vel, dt);
+  away.multiplyScalar(1 / Math.max(dist, 0.001)); away.y = Math.max(away.y, 0.05);
+  if (e.group.position.y - terrainH(e.group.position.x, e.group.position.z) < 220) away.y = Math.max(away.y, 0.45);
+  away.normalize();
+  e.aimingPlayer = false;
+  e.speed = lerp(e.speed, RIVAL_FLEE_SPEED, dt * 2);
+  flyFighter(e, away, fwdQ(e.logicQuat, t3), 1.4, dt);
+  animEngines(e.group, 1);
+  e.trailT -= dt;
+  if (e.trailT <= 0 && !e.isInCloud) { spawnTrail(e.group.position, 0xffb4b4, 0.4); e.trailT = 0.06; }
   e.flareCd -= dt;
   if (e.flareCd <= 0 && e.flareAmmo > 0 && nearestMissileSq(e) < Infinity) { enemyFlares(e); e.flareCd = 1.6; }
   updateMarker(e);
+  tickHitFlash(e, dt, 0.14);
   if (dist > 5000) {
     e.alive = false;
     despawnEnemy(e);
     clearLocks(e);
     rivalEscaped({ missiles: run.pMissiles, gunKills: run.pGunKills, flares: run.pFlares, wingmen: wingmen.length });
     showBanner(tf('banner.rivalWithdraws', { name: e.callsign }));
-    return true;
   }
-  return false;
 }
 
 /* status effects for every enemy type (ticked before the per-type AI so a burn can finish a foe) */
@@ -435,22 +444,11 @@ export function updateEnemy(e, dt) {
   if (e.patrol && !game.stealthBlown) { updateStealthPatrol(e, dt); return; }
   if (e.raid && updateRaider(e, dt)) return;
   if (applyFormationSteer(e, dt)) return;
-  const toP = t1.copy(player.group.position).sub(e.group.position);
-  const dist = toP.length();
-  toP.multiplyScalar(1 / Math.max(dist, 0.001));
-  const fwd = fwdQ(e.logicQuat, t3);
-  animEngines(e.group, clamp((e.speed || 480) / 700, 0.35, 1));
-
-  const prev = e.state;
-  let missileSq = nearestMissileSq(e);
-  const incoming = missileSq < 640000;
-  if (e.elite && !e.desprintUsed && e.hp / e.maxHp < 0.3) { e.desprintUsed = true; e.sprintTimer = 2.5; e.orbitSign *= -1; }
-  if (e.rival && !e.noFlee && !e.fleeing && e.hp / e.maxHp < 0.2) { e.fleeing = true; e.sprintTimer = 9; showBanner(tf('banner.rivalBreaksOff', { name: e.callsign })); }
-  if (e.rival && e.fleeing) {
-    if (updateRivalFlee(e, dt)) return;
-    missileSq = nearestMissileSq(e);   // flee moved the aircraft
-  }
-  if (e.rival && !e.fleeing) {
+  if (e.rival) {
+    if (!e.fleeing && e.hp / e.maxHp < 0.2) { e.fleeing = true; showBanner(tf('banner.rivalBreaksOff', { name: e.callsign })); }
+    if (e._ghostT > 0) e._ghostT -= dt;
+    e.marker.visible = !(e._ghostT > 0);
+    if (e.fleeing) return updateRivalFlee(e, dt);
     e.rivalSpCd -= dt;
     if (e.rivalSpCd <= 0) { e.rivalSpCd = 12; fireRivalSpecial(e); }
     if (e._volley > 0) {
@@ -461,10 +459,18 @@ export function updateEnemy(e, dt) {
         e._volley--; e._volleyT = 0.3; audio.missile(false, e.group.position);
       }
     }
-    if (e._ghostT > 0) { e._ghostT -= dt; if (e.marker) e.marker.visible = e._ghostT <= 0; }
-    else if (e.marker && !e.marker.visible) e.marker.visible = true;
   }
-  if (e.elite && e.flareCd <= 0 && e.flareAmmo > 0 && missileSq < 1440000) { enemyFlares(e); e.flareCd = 2.0; }
+  const toP = t1.copy(player.group.position).sub(e.group.position);
+  const dist = toP.length();
+  toP.multiplyScalar(1 / Math.max(dist, 0.001));
+  const fwd = fwdQ(e.logicQuat, t3);
+  animEngines(e.group, clamp((e.speed || 480) / 700, 0.35, 1));
+
+  const prev = e.state;
+  const missileSq = nearestMissileSq(e);
+  const incoming = missileSq < 640000;
+  if (e.elite && !e.desprintUsed && e.hp / e.maxHp < 0.3) { e.desprintUsed = true; e.sprintTimer = 2.5; e.orbitSign *= -1; }
+  if (e.elite && e.flareCd <= 0 && e.flareAmmo > 0 && missileSq < (e.flareWall ? 1800 * 1800 : 1200 * 1200)) { enemyFlares(e); e.flareCd = 2.0; }
   applyEvade(e, dt, missileSq);
   e.jinkCd -= dt;
   const lockedByPlayer = (player.lockTarget === e) || (player.lockedTarget === e);
@@ -553,7 +559,7 @@ export function updateEnemy(e, dt) {
     const ai = _aimIn; ai.ang = ang; ai.dist = dist; ai.gunCone = gunCone; ai.gunRange = gunRange; ai.canSee = visible;
     e.aimingPlayer = enemyIsAimingPlayer(ai);
     if (ang < gunCone && dist < gunRange && e.fireCd <= 0 && e.bulletAmmo > 0) {
-      const wm = (wingmen.length && Math.random() < 0.34) ? firstAliveWingman() : null;
+      const wm = (wingmen.length && Math.random() < (e.headhunter ? 0.75 : 0.34)) ? firstAliveWingman() : null;
       enemyFireGun(e, wm);
       if (e.type === 'boss') { enemyFireGun(e); enemyFireGun(e); }
       else if (e.elite && e.gunRun > 0 && dist < 900) { enemyFireGun(e); }
@@ -779,7 +785,7 @@ function enemyFireGun(e, aimObj = null) {
   else { aimPos = interceptPoint(e.group.position, player.group.position, player.vel, 1100, tLead) || player.group.position; }
   const dir = t1.copy(aimPos).sub(e.group.position).normalize();
   dir.x += rand(-0.03, 0.03); dir.y += rand(-0.03, 0.03); dir.normalize();
-  spawnBullet(true, e.type === 'boss' ? 6 : 4, 2.2, e.group.position, fwdQ(e.logicQuat, t2), 12, dir, 1150);
+  spawnBullet(true, e.type === 'boss' ? 6 : aimObj && e.headhunter ? 6 : 4, 2.2, e.group.position, fwdQ(e.logicQuat, t2), 12, dir, 1150);
   audio.enemyGun(e.group.position);
 }
 /** @param {Enemy} e */

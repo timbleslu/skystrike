@@ -26,9 +26,7 @@ engine code: edit the row, add its strings, run the campaign gate.
   squadron: ['sable.s5'],                              // callsign.<key> list for spawn.squadron aces
   turncoat: 'hound',                                   // callsign.<key> for event turncoats
   starUnique: { type: 'noDamage' },                    // 3rd star (see Stars)
-  waves: 1,                                            // always 1 — the beats ARE the level
-  spawn: { fighters, aces, bombers, ground, weather: 'clear'|'fog'|'storm', tod: 0|1|2, hostileAce },
-                                                       // weather/tod apply to the level; budget is legacy (tests read it)
+  weather: 'clear'|'fog'|'storm', tod: 0|1|2,          // sky on arrival; tod is day, dusk or night
   objectives: [ beat, beat, … ],
   isBoss: true, boss: { … } }                          // FINAL levels only
 ```

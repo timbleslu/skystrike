@@ -43,7 +43,7 @@ const reloaded = await page.evaluate(() => ({
 const light = await page.evaluate(() => {
   const out = [];
   changeSetting('timeOfDay', 0);
-  launchLevel('sarai', OPERATIONS[0].levels.findIndex(level => level.spawn.tod > 0));
+  launchLevel('sarai', OPERATIONS[0].levels.findIndex(level => level.tod > 0));
   out.push(timeOfDay);
   returnToHangar();
   out.push(settings.timeOfDay);

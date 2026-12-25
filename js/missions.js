@@ -16,7 +16,7 @@ import { snapshotRunCounters } from './meta.js';
 import { levelBlurbKey, sectorMission } from './opmap.js';
 import { damagePlayer, explode, spawnSmoke } from './combat.js';
 import {
-  currentCampaignLevel, queueFighterWave, queueStrikeSite, spawnAce, spawnBomber, spawnBoss, spawnCampaignBoss, spawnCourier, spawnDroneSwarm, spawnFighter,
+  currentCampaignLevel, queueFighterWave, queueStrikeSite, spawnAce, spawnBomber, spawnCampaignBoss, spawnCourier, spawnDroneSwarm, spawnFighter,
   spawnGroundAt, spawnHostileAce, spawnInterceptTarget, spawnSquadronAce, spawnTurncoat
 } from './waves.js';
 import { fireObjectiveCallout } from './hud.js';
@@ -167,7 +167,7 @@ export function phaseClearTarget(verb, wave, budget) {
   return campaignClearTarget(verb, wave, budget);
 }
 
-export function planPhase(desc, wave, phase, total, isFirst) {
+export function planPhase(desc, wave) {
   const d = (desc && typeof desc === 'object') ? desc : {};
   const verb = missionForSector(d === desc ? d.type : desc);
   const mission = startMission(verb, wave, Math.random);
@@ -201,30 +201,8 @@ export function planPhase(desc, wave, phase, total, isFirst) {
     events: Array.isArray(d.events) ? d.events : null,
     barrage: (d.barrage && typeof d.barrage === 'object') ? d.barrage : null,
     checkpoint: !!d.checkpoint,
-    banners: {
-      callout: { phase: phase, total: total },
-      missionStart: !!isFirst,
-      missionCard: isFirst ? verb : null,
-      objective: true,
-    },
   };
 }
-export function planObjective(verb, wave, budget) {
-  const mission = startMission(verb, wave, Math.random);
-  const clamped = phaseClearTarget(verb, wave, budget);
-  if (clamped !== null) mission.target = clamped;
-  return {
-    verb: verb,
-    mission: mission,
-    spawnRequests: [{ kind: 'props', verb: verb }],
-    banners: {
-      callout: { phase: 1, total: 1 },
-      objective: true,
-      missionCard: verb,
-    },
-  };
-}
-
 // the air-budget part of a spawn block as spawnRequests, in pendingSpawns order: fighters -> aces ->
 // hostileAce -> bombers -> drones. Shared by planPhase and the glue's timed events (tickPhaseEvents).
 function budgetRequests(out, spawn, raid, bomberVerb) {
@@ -424,8 +402,6 @@ export function objectiveText(m) {
 }
 export function fmtClock(sec) { sec = Math.ceil(sec); return Math.floor(sec / 60) + ':' + pad2(sec % 60); }
 
-function missionName(type) { return t('mission.name.' + type) !== 'mission.name.' + type ? t('mission.name.' + type) : ''; }
-
 function missionCardBlurbKey() { return levelBlurbKey(currentCampaignLevel()); }
 function missionTypeSeen(verb) { try { return !!store.get('skystrike_seenMissionType_' + verb); } catch (e) { return true; } }
 function sayLines(lines) {
@@ -433,24 +409,15 @@ function sayLines(lines) {
   for (let i = 0; i < lines.length; i++) { const l = lines[i]; if (l && l[1]) radioKey(l[0], 'comms.' + l[1]); }
 }
 
-export function startSectorMission(plan, wave) {
-  missionSeq = missionSequence(plan.objectives);
-  if (missionSeq && sortie.startPhase > 0) missionSeq.idx = Math.min(sortie.startPhase, missionSeq.phases.length - 1);
+export function startObjectives(objectives, wave) {
+  missionSeq = missionSequence(objectives);
+  if (sortie.startPhase > 0) missionSeq.idx = Math.min(sortie.startPhase, missionSeq.phases.length - 1);
   sortie.startPhase = 0;
-  if (missionSeq) { startMissionPhase(missionSeq, wave, true); return; }
-  const type = plan.mission;
-  if (type === 'none' || type === 'boss' || !MISSIONS[type]) { setMission(null); return; }
-  const p = planObjective(type, wave, plan);
-  setMission(p.mission);
-  phaseClock = 0; phaseEvents = null; missionNotes = {};
-  applySpawnRequests(p.spawnRequests, mission, wave);
-  const b = p.banners;
-  announceObjective(b, () => showBanner(tf('banner.missionStart', { name: missionName(type) })));
-  if (b.missionCard) showMissionCard(b.missionCard, missionCardBlurbKey());
+  startMissionPhase(missionSeq, wave, true);
 }
 
 function startMissionPhase(seq, wave, isFirst) {
-  const plan = planPhase(sequenceDescriptor(seq), wave, seq.idx + 1, seq.phases.length, isFirst);
+  const plan = planPhase(sequenceDescriptor(seq), wave);
   setMission(plan.mission);
   phaseClock = 0; missionNotes = {};
   phaseEvents = plan.events ? plan.events.map(ev => Object.assign({ _fired: false }, ev)) : null;
@@ -464,23 +431,16 @@ function startMissionPhase(seq, wave, isFirst) {
   }
   phaseBarrage = plan.barrage ? { every: plan.barrage.every || 14, radius: plan.barrage.radius || 260, dmg: plan.barrage.dmg || 22, delay: plan.barrage.delay || 3, t: (plan.barrage.every || 14) * 0.5 } : null;
   applySpawnRequests(plan.spawnRequests, mission, wave);
-  const b = plan.banners;
-  announceObjective(b);
-  if (b.missionStart && b.missionCard && !missionTypeSeen(b.missionCard)) showMissionCard(b.missionCard, missionCardBlurbKey());
+  announceObjective(seq.idx + 1, seq.phases.length);
+  if (isFirst && !missionTypeSeen(plan.verb)) showMissionCard(plan.verb, missionCardBlurbKey());
   sayLines(plan.say);
 }
 
-// callout + objective banner for a new objective; held until the launch title card clears so the two
-// never stack (a phase that already ended by then stays silent — its successor announces itself)
-function announceObjective(b, lead) {
+// Held until the launch title card clears so the two never stack. A phase that already ended by then stays
+// silent: its successor announces itself.
+function announceObjective(phase, total) {
   const m = mission;
-  const go = () => {
-    if (mission !== m) return;
-    if (lead) lead();
-    if (b.callout) fireObjectiveCallout(objectiveText(m), b.callout.phase, b.callout.total);
-    else if (b.objective) showBanner(objectiveText(m));
-  };
-  afterMissionIntro(go);
+  afterMissionIntro(() => { if (mission === m) fireObjectiveCallout(objectiveText(m), phase, total); });
 }
 
 // turn the pure spawnRequests descriptors into real entities/props. Ordered props -> strikeSite ->
@@ -506,10 +466,8 @@ function applySpawnRequests(reqs, m, wave) {
     else if (r.kind === 'boss') {
       pendingSpawns.push(() => {
         const lvl = currentCampaignLevel();
-        game.campaignBossPhases = (lvl && lvl.boss && lvl.boss.phases) || null;
-        if (lvl && lvl.boss) spawnCampaignBoss(lvl);
-        else spawnBoss();
-        if (lvl && lvl.boss && lvl.boss.introKey) radioKey('boss', lvl.boss.introKey);
+        spawnCampaignBoss(lvl);
+        radioKey('boss', lvl.boss.introKey);
       });
     }
   }
@@ -902,11 +860,9 @@ function onMissionResolved(won, reason) {
 }
 
 function clearMissionLeftovers() {
-  const strikeLive = mission && mission.type === 'strike' && mission.status === 'active';
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
     if (!e.alive) continue;
-    if (e.type === 'ground' && e.strikeSite && strikeLive) continue;
     e.alive = false; despawnEnemy(e); clearLocks(e);
   }
   pendingSpawns.length = 0;

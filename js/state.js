@@ -15,8 +15,6 @@ function freshFlight() {
     bossRushIndex: 0,            // Boss Rush bosses sent so far
     noDamageWave: false,         // true until the player is hit; a clean wave counts in run.cleanWaves
     crateTimer: 9,
-    /** Phases the campaign level wrote for the boss about to spawn. @type {any[] | null} */
-    campaignBossPhases: null,
     /** The moment between winning or losing a level and its debrief. @type {{ kind: 'win' | 'fail', reason: string | null, t: number, frozen: boolean } | null} */
     campaignEnd: null,
     stealthBlown: false,         // cover blown, so the mission goes loud (ADR-0006)
@@ -42,7 +40,6 @@ export const game = {
   /** @type {string | null} */
   campaignOpId: null,
   campaignLevelIdx: -1,
-  campaignWavesLeft: 0,
   /** Operation the live player belongs to; it survives from level to level. @type {string | null} */
   campaignPlayerOpId: null,
   ...freshFlight(),
@@ -57,7 +54,7 @@ function freshRun(mode = 'endless', seed = 1) {
     mode, seed,
     time: 0,                     // seconds flown. Pausing stops it, so rules and in-flight timers read this, never the real clock
     shots: 0, hits: 0, missiles: 0, kills: 0, ground: 0, boss: 0, missions: 0, escortKills: 0,
-    pMissiles: 0, pGunKills: 0, pFlares: 0, lastRivalWave: 0, damageTaken: 0, sectorAceSpawned: {}, cleanWaves: 0,
+    pMissiles: 0, pGunKills: 0, pFlares: 0, lastRivalWave: 0, damageTaken: 0, cleanWaves: 0,
   };
 }
 export let run = freshRun();

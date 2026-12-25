@@ -62,7 +62,7 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 | `main.js` | Game loop `animate` and the shared simulation step `stepFlight` |
 | `wingmen.js` | Wingmen and CCA drones, orders, steering and weapons |
 | `meta.js` | Persistent progression (SP, jets, skins, perks, achievements, stars, campaign saves) |
-| `opmap.js` | `OPERATIONS` campaign data with briefingKeys prefixes (one war, 4 acts, 18 missions incl. 2 branch alternates) + `levelPlan` |
+| `opmap.js` | `OPERATIONS` campaign data with briefingKeys prefixes (one war, 4 acts, 18 missions incl. 2 branch alternates) |
 | `missions.js` | Typed missions + multi-beat sequence walker (pure `planPhase`) + glue: `allies` (friendly units), raids, radio `say`, timed events, campaign set pieces (penetrate ceiling, barrage, support cut, checkpoints) |
 | `hud.js` | Canvas HUD (`drawHUD(hudView)`, `draw*`, `orientEdgeMarker`) |
 | `ui-hud.js` · `tutorial.js` | DOM HUD (`updateDom`), camera, `hudViewState` (reused objects — same-frame only), radio comms, mission title card, banners · first-flight lessons |

@@ -164,7 +164,7 @@ declare global {
 
     elite?: boolean;             // an ace
     rival?: boolean;             // the named rival, who can flee and return
-    noFlee?: boolean; fleeing?: boolean;
+    fleeing?: boolean;
     rivalSpCd?: number; _volley?: number; _volleyT?: number; _ghostT?: number;
 
     // bosses: the bomber-sized 'boss', or a campaign ace with campaignBoss set
@@ -178,10 +178,10 @@ declare global {
     _diving?: boolean; _chaffCd?: number; _mirrorCd?: number; _mirrorMove?: number;
 
     // formations
-    formation?: any; formSlot?: any; formLeader?: Enemy | null;
+    formation?: any;
 
     // campaign and mission roles
-    _missionTarget?: boolean; strikeSite?: boolean; siteCore?: boolean;
+    _missionTarget?: boolean; strikeSite?: boolean;
     squadKey?: string; turncoat?: boolean; courier?: boolean; hostileAce?: boolean;
     aceName?: string;            // aircraft name shown for a named ace
     headhunter?: boolean; flareWall?: boolean;
@@ -302,8 +302,7 @@ declare global {
     alt?: boolean;
     coords: { x: number; y: number };
     nameKey: string; loreKey: string; objectivesKey: string; enemyIntelKey: string; missionBlurbKey?: string;
-    waves: number;
-    spawn: Record<string, any>;
+    weather: 'clear' | 'fog' | 'storm'; tod: 0 | 1 | 2;   // sky on arrival; tod is day, dusk or night
     objectives: any[];
     starUnique: { type: string; n?: number };
     stars?: { type: string; n?: number }[];      // replaces the default stars

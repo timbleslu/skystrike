@@ -1,6 +1,6 @@
 /* SKYSTRIKE — ui-campaign.js: campaign screens: theater, dossier, sortie map, briefing and debriefs; starts and ends a level. */
 import {
-  CAMPAIGN_REPLAY_REWARDS, campaignWaveCount, captureSnapshot, grantLevelRewards, levelSlots, nextSlotIdx, pad2, rollbackSnapshot, slotCount, slotLetter,
+  CAMPAIGN_REPLAY_REWARDS, captureSnapshot, grantLevelRewards, levelSlots, nextSlotIdx, pad2, rollbackSnapshot, slotCount, slotLetter,
   slotMembers
 } from './core.js';
 import { JETS } from './roster.js';
@@ -92,9 +92,8 @@ function freshSortie(p) {
 /** @param {Level} lvl */
 function resetArenaForLevel(lvl) {
   clearCampaignArena();   // idempotent: tears down enemies/projectiles/particles/mission (keeps the player)
-  const sp = (lvl && lvl.spawn) || {};
-  applyTimeOfDay(sp.tod || 0);
-  applyWeather(sp.weather || 'clear');
+  applyTimeOfDay(lvl.tod);
+  applyWeather(lvl.weather);
   buildGroundObjects();
   freshSortie(player);
   // Approach over the bay. The normal ridge launch is already ~650 m over radar.
@@ -143,7 +142,7 @@ function levelBest(opId, lvl) {
 }
 function starRow(n) { return '<span class="cw-pips">' + '★'.repeat(n) + '<i>' + '★'.repeat(3 - n) + '</i></span>'; }
 /** @param {Level} lvl */
-export function condLabel(lvl) { const sp = lvl.spawn || {}; return [t('tod.' + (['DAY', 'DUSK', 'NIGHT'][sp.tod || 0])), t('weather.' + (sp.weather || 'clear'))]; }
+export function condLabel(lvl) { return [t('tod.' + ['DAY', 'DUSK', 'NIGHT'][lvl.tod]), t('weather.' + lvl.weather)]; }
 /** @param {Level} lvl */
 function levelBeats(lvl) {
   return (lvl.objectives || []).map(o => {
@@ -344,7 +343,6 @@ export function launchLevel(opId, idx, checkpoint = null) {
   showLoading();
   if (game.campaignPlayerOpId !== opId || !player) enterOperationRun(opId);
   game.campaignOpId = opId; game.campaignLevelIdx = idx;
-  game.campaignWavesLeft = lvl.waves || campaignWaveCount(idx);
   if (player.group) player.group.visible = true;
   setSortie({
     snapshot: captureSnapshot(player), base: snapshotRunCounters(run), checkpoint,
@@ -374,7 +372,7 @@ export function campaignLevelComplete() {
   const rw = grantLevelRewards(idx, !!lvl.isBoss, !firstClear, CAMPAIGN_REPLAY_REWARDS);
   if (player) { player.tp = (player.tp || 0) + rw.rp; player.score += rw.score; }
   const lr = levelRunDelta(run, sortie.base);
-  lr.waveReached = lvl.waves || campaignWaveCount(idx);
+  lr.waveReached = 1;
   lr.timeSecs = sortie.elapsed;
   lr.expectedKills = lr.spawned || 0;
   const conds = sortie.conditions;

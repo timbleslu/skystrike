@@ -1,6 +1,5 @@
 import assert from 'node:assert';
-import { OPERATIONS, levelPlan, levelBlurbKey, sectorMission } from '../js/opmap.js';
-import { LEVEL_WAVE_CAP } from '../js/core.js';
+import { OPERATIONS, levelBlurbKey, sectorMission } from '../js/opmap.js';
 import { levelConds } from '../js/meta.js';
 import { I18N } from '../js/lang/messages.js';
 
@@ -35,10 +34,8 @@ OPERATIONS.forEach(function (op) {
     assert.strictEqual(typeof lvl.loreKey, 'string', where + ' loreKey is a string');
     assert.strictEqual(typeof lvl.objectivesKey, 'string', where + ' objectivesKey is a string');
     assert.strictEqual(typeof lvl.enemyIntelKey, 'string', where + ' enemyIntelKey is a string');
-    assert.ok(lvl.spawn && typeof lvl.spawn === 'object', where + ' has a spawn object');
-    assert.strictEqual(typeof lvl.spawn.fighters, 'number', where + ' spawn.fighters is numeric');
-    assert.strictEqual(typeof lvl.spawn.aces, 'number', where + ' spawn.aces is numeric');
-    assert.strictEqual(typeof lvl.spawn.bombers, 'number', where + ' spawn.bombers is numeric');
+    assert.ok(['clear', 'fog', 'storm'].includes(lvl.weather), where + ' weather is known (' + lvl.weather + ')');
+    assert.ok([0, 1, 2].includes(lvl.tod), where + ' tod is day, dusk or night (' + lvl.tod + ')');
 
     const isLast = (i === op.levels.length - 1);
     if (isLast) {
@@ -51,25 +48,8 @@ OPERATIONS.forEach(function (op) {
       assert.notStrictEqual(sectorMission(lvl.type), 'boss', where + ' non-boss type does not resolve to boss');
       assert.ok(!lvl.isBoss, where + ' non-last level is not a boss');
     }
-
-    if (lvl.type === 'RECON' || lvl.type === 'STEALTH') {
-      assert.strictEqual(lvl.waves, 1, where + ' (' + lvl.type + ') has waves === 1');
-    }
   });
 });
-
-const recon = OPERATIONS[0].levels[0];
-const rPlan = levelPlan(recon);
-assert.notStrictEqual(rPlan, recon.spawn, 'levelPlan returns a NEW object (not the spawn row)');
-assert.strictEqual(rPlan.fighters, 4, 'lowTide plan carries authored fighters');
-assert.strictEqual(rPlan.mission, 'penetrate', 'lowTide plan mission = penetrate');
-assert.strictEqual(rPlan.boss, false, 'lowTide plan is not a boss');
-assert.strictEqual(rPlan.weather, 'clear', 'lowTide plan carries authored weather');
-assert.strictEqual(rPlan.tod, 0, 'lowTide plan carries authored tod');
-const bossLvl = OPERATIONS[0].levels[3];
-const bPlan = levelPlan(bossLvl);
-assert.strictEqual(bPlan.boss, true, 'rook plan flags boss:true (type FINAL)');
-assert.strictEqual(bPlan.mission, 'boss', 'rook plan mission = boss');
 
 const VALID_STAR_TYPES = ['kills', 'clean', 'objective', 'noDamage', 'accuracy', 'flawless', 'gunOnly', 'noFlares', 'fastClear', 'killsN', 'alliesIntact', 'stayLow', 'silent', 'noBarrage'];
 const KNOWN_BOSS_PATTERNS = ['standoff', 'headOn', 'dive', 'mirror'];
@@ -82,8 +62,6 @@ assert.strictEqual(new Set(allLevelIds).size, allLevelIds.length, 'every level i
 OPERATIONS.forEach(function (op) {
   op.levels.forEach(function (lvl, i) {
     const where = op.id + '.' + lvl.id;
-    assert.ok(Number.isInteger(lvl.waves) && lvl.waves >= 1 && lvl.waves <= LEVEL_WAVE_CAP,
-      where + ' waves is an int in 1..' + LEVEL_WAVE_CAP + ' (got ' + lvl.waves + ')');
     assert.strictEqual(new Set(levelConds(lvl).map(c => c.type)).size, 3, where + ' must have three distinct goals');
     assert.ok(lvl.starUnique && typeof lvl.starUnique === 'object', where + ' has a starUnique descriptor');
     assert.ok(VALID_STAR_TYPES.indexOf(lvl.starUnique.type) !== -1,
@@ -134,5 +112,5 @@ opKeys.forEach(function (k) {
   });
 });
 
-console.log('ok - operation map: OPERATIONS table, levelPlan, sector missions, set-pieces');
+console.log('ok - operation map: OPERATIONS table, sector missions, set-pieces');
 console.log('ok - campaign text: table-shape invariants + EN/ZH/KO i18n parity (' + opKeys.size + ' keys)');

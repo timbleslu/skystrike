@@ -358,34 +358,19 @@ export function isStrikeWave(wave, on) { return !!on && wave >= 5 && wave % 5 ==
 export function isWildcardWave(wave, isBoss, roll) {
   return !isBoss && wave >= 5 && roll < 0.18;
 }
-// Decide the whole wave up front as one manifest; main.js nextWave only enacts it.
-//   CAMPAIGN: { campaignPlan, bossPhases, bossWaveNext } — authored, no rng, boss schedule passed through.
-//   ENDLESS:  { wave, strike, difficulty, weatherSeed, lockWeather, weeklyAces, weeklyWavePlan, countDelta,
-//             groundAllowed, bossWaveNext, rivalDue, rng }.
+// Decides a whole Endless wave up front; nextWave (waves.js) carries it out. ctx = { wave, strike, difficulty,
+// weatherSeed, lockWeather, weeklyAces, weeklyWavePlan, countDelta, groundAllowed, bossWaveNext, rivalDue, rng }.
 // CONTRACT: rng() is drawn in the exact order (with randInt(a,b) expanded as a + floor(rng()·(b+1−a)))
 // of the old inline nextWave, so rng === Math.random consumes the global stream byte-identically.
 // Boss-schedule state comes in via ctx and goes out on the manifest — never a side effect.
 export function composeWave(ctx) {
-  if (ctx.campaignPlan) {
-    const p = ctx.campaignPlan;
-    return {
-      mode: 'campaign',
-      objectives: (Array.isArray(p.objectives) && p.objectives.length) ? p.objectives : null,
-      fighters: p.fighters, aces: p.aces, bombers: p.bombers, mission: p.mission,
-      ground: !!p.ground, boss: !!p.boss,
-      bossPhases: p.boss ? (ctx.bossPhases || null) : null,
-      hostileAce: !!p.hostileAce,
-      weather: p.weather || 'clear', tod: p.tod || 0,
-      bossWaveNext: ctx.bossWaveNext, bossWaveActive: !!p.boss,
-    };
-  }
   const rng = ctx.rng, wave = ctx.wave;
   let weather = rollWeather(ctx.weatherSeed + wave);
   if (ctx.lockWeather) weather = ctx.lockWeather;
   // STRIKE wave: consumes NO rng and leaves the boss schedule alone.
   if (ctx.strike) {
     return {
-      mode: 'endless', strike: true, weather,
+      strike: true, weather,
       fighters: 3, formation: null, boss: false, wildcard: false,
       aces: 0, bomber: false, droneSwarm: 0, ground: 0, rival: false,
       banner: 'strike', strikeSite: true,
@@ -410,7 +395,7 @@ export function composeWave(ctx) {
   if (wave >= 3 && !boss && rng() < 0.5) droneSwarm = (3 + Math.floor(rng() * 2)) + Math.floor(wave / 4);
   const ground = ctx.groundAllowed ? (1 + Math.floor(rng() * 2)) : 0;
   return {
-    mode: 'endless', strike: false, weather,
+    strike: false, weather,
     fighters: count, formation: wrow ? (wrow.formation || null) : null,
     boss, wildcard, aces, bomber, droneSwarm, ground, rival: !!ctx.rivalDue,
     banner: boss ? 'boss' : (wildcard ? 'wildcard' : 'wave'), strikeSite: false,
@@ -915,12 +900,6 @@ export function altDisplay(ft, system) {
 /* ---------------- campaign progression ---------------- */
 // `campaign` = meta.campaign ({ [opId]: { unlocked, furthest, levels: { [levelId]: {cleared,bestScore,bestStars} } } });
 // `ops` = OPERATIONS, injected so this file stays load-order-free. Store wrappers live in meta.js.
-export const LEVEL_WAVE_MIN = 2;
-export const LEVEL_WAVE_CAP = 4;
-// A level row's literal `waves` overrides this at the call site.
-export function campaignWaveCount(index, cap) {
-  return clamp(2 + (index >> 1), LEVEL_WAVE_MIN, cap === undefined ? LEVEL_WAVE_CAP : cap);
-}
 function _levelIsCleared(campaign, opId, levelId) {
   const op = campaign && campaign[opId];
   return !!(op && op.levels && op.levels[levelId] && op.levels[levelId].cleared);
@@ -1033,12 +1012,6 @@ export function grantLevelRewards(index, isBoss, alreadyCleared, farmable) {
 // -1 once the sequence is exhausted (level complete).
 export function nextObjectivePhase(idx, total) {
   return (idx + 1 < total) ? idx + 1 : -1;
-}
-
-// Multi-phase levels run a STRIKE phase with spawn.ground false, so strikeWaveActive is never set
-// then — gating on the flag alone hangs the level. Also resolve off the live mission type.
-export function strikeSiteResolves(strikeWaveActive, missionType) {
-  return !!strikeWaveActive || missionType === 'strike';
 }
 
 // Bounded levels spawn a fixed air budget, but the procedural kill target grows with the wave and

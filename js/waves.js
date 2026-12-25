@@ -10,11 +10,10 @@ import { enemies, game, mission, pendingSpawns, player, run, sortie, wingmen } f
 import { dirToQuat, fwdOf, fwdQ, t1, t3, UPV } from './vec.js';
 import { t, tf } from './i18n.js';
 import { audio } from './audio.js';
-import { applyTimeOfDay, applyWeather, ASSET, camera, particles, scene, terrainH } from './engine.js';
+import { applyWeather, ASSET, camera, particles, scene, terrainH } from './engine.js';
 import { createEnemy, genCallsign } from './entities.js';
 import { hostileAceFor, rival, rivalDue, rivalHpFor } from './rival.js';
-import { levelPlan } from './opmap.js';
-import { landPoint, startSectorMission } from './missions.js';
+import { landPoint, startObjectives } from './missions.js';
 import { damagePlayer, resetAwacs, spawnMissile } from './combat.js';
 import { showBanner, weatherLabel } from './ui-hud.js';
 import { openTechScreen } from './ui-tech.js';
@@ -33,33 +32,14 @@ export function nextWave() {
   game.wave++;
   game.noDamageWave = true;   // arm the per-wave no-damage star tracker; damagePlayer clears it on a hit
   resetAwacs();
-  const strike = isStrikeWave(game.wave, settings.groundWar);
-  game.strikeWaveActive = strike;
   if (game.campaignMode && game.campaignOpId) {
     const lvl = currentCampaignLevel();
-    const plan = levelPlan(lvl);
-    const m = composeWave({ campaignPlan: plan, bossPhases: (lvl.boss && lvl.boss.phases) || null, bossWaveNext: game.bossWaveNext });
-    game.strikeWaveActive = !!m.ground;
-    game.lastWaveWasBoss = m.boss;
-    applyWeather(m.weather); applyTimeOfDay(m.tod);
     if (sortie.startPhase) game.noDamageWave = sortie.checkpoint.clean;
-    startSectorMission(plan, game.wave);
-    if (!m.objectives) {
-      const sectorLine = m.boss ? t('banner.finalTarget') : t(lvl.nameKey); const condLine = weatherLabel();
-      showBanner(condLine ? sectorLine + '  ·  ' + condLine : sectorLine);
-      queueFighterWave(m.fighters);
-      for (let i = 0; i < m.aces; i++) pendingSpawns.push(spawnAce);
-      for (let i = 0; i < m.bombers; i++) pendingSpawns.push(m.mission === 'intercept' ? spawnInterceptTarget : spawnBomber);
-      if (m.boss) {
-        game.campaignBossPhases = m.bossPhases;
-        if (settings.rivalEnabled) { run.lastRivalWave = game.wave; pendingSpawns.push(spawnFinalRival); } else pendingSpawns.push(spawnBoss);
-      }
-      if (m.ground) queueStrikeSite(game.wave);
-      const aceKey = game.campaignOpId + ':' + game.campaignLevelIdx;
-      if (m.hostileAce && !run.sectorAceSpawned[aceKey]) { run.sectorAceSpawned[aceKey] = true; pendingSpawns.push(spawnHostileAce); }
-    }
+    startObjectives(lvl.objectives, game.wave);
     return;
   }
+  const strike = isStrikeWave(game.wave, settings.groundWar);
+  game.strikeWaveActive = strike;
   const m = composeWave({
     wave: game.wave, strike, difficulty: settings.difficulty,
     weatherSeed: run.seed,
@@ -114,17 +94,16 @@ function styleElite(e, bodyHex, emissiveHex, intensity, glowHex, flameHex) {
   for (let i = 0; i < eng.length; i++) { eng[i].glow.material.color.setHex(glowHex); eng[i].flame.material.color.setHex(flameHex); }
   e.marker.material.color.setHex(glowHex);
 }
-function spawnEliteFighter(shapePool) {
-  const e = createEnemy('fighter', airSpawnPos(2800, 4400, -300, 600, 450, 4300), { shapePool, useGLTF: true });
+function spawnEliteFighter(shapePool, stats) {
+  const e = createEnemy('fighter', airSpawnPos(2800, 4400, -300, 600, 450, 4300), { shapePool, useGLTF: true, stats });
   e.elite = true; e.desprintUsed = false; e.sprintTimer = 0;
   return e;
 }
 export function spawnAce() {
-  const e = spawnEliteFighter(aceShapePool());
+  const e = spawnEliteFighter(aceShapePool(), { turnRate: 1.5, gunRunCd: [1.5, 3] });
   e.aceName = jetNameForShape(e.shapeKey);
   e.callsign = genCallsign('ACE');
   e.hp = e.maxHp = 170 + game.wave * 9;
-  e.turnRate = 1.5; e.gunRunCd = rand(1.5, 3);
   e.bulletAmmo = 75; e.missileAmmo = 2; e.flareAmmo = 1;
   styleElite(e, 0xffcf3a, 0x4a3300, 0.9, 0xffd24d, 0xffd24d);
   showBanner(t('banner.aceInbound'));
@@ -132,25 +111,21 @@ export function spawnAce() {
 export function spawnHostileAce() {
   const aceEntry = hostileAceFor(currentCampaignLevel()?.type);
   if (!aceEntry) return;
-  const e = spawnEliteFighter(aceShapePool());
+  const e = spawnEliteFighter(aceShapePool(), { speed: [150 * aceEntry.speed, 205 * aceEntry.speed], turnRate: aceEntry.turnRate, gunRunCd: [1.2, 2.5] });
   e.aceName = jetNameForShape(e.shapeKey);
   e.callsign = aceEntry.callsign;
   e.hostileAce = true;
   e.hp = e.maxHp = Math.round((170 + game.wave * 9) * aceEntry.hpMul);
-  e.turnRate = aceEntry.turnRate;
-  e.speed = (e.speed || 280) * aceEntry.speed;
-  e.gunRunCd = rand(1.2, 2.5);
   e.bulletAmmo = 90; e.missileAmmo = 3; e.flareAmmo = 2;
   styleElite(e, 0xd44fff, 0x330044, 1.0, 0xcc55ff, 0xcc44ff);
   showBanner(tf('banner.hostileAceInbound', { name: aceEntry.callsign }));
 }
 function spawnRival() {
-  const e = spawnEliteFighter([rival.shape]);
+  const e = spawnEliteFighter([rival.shape], { turnRate: 1.55, gunRunCd: [1.2, 2.5] });
   e.rival = true;
   e.aceName = rival.jetName;
   e.callsign = rival.name;
   e.hp = e.maxHp = rivalHpFor(game.wave, rival.level);
-  e.turnRate = 1.55; e.gunRunCd = rand(1.2, 2.5);
   e.bulletAmmo = 120; e.missileAmmo = 3; e.flareAmmo = 2;
   e.rivalSpCd = 6;
   e.fleeing = false;
@@ -212,11 +187,11 @@ export function spawnSquadronAce() {
   const lvl = currentCampaignLevel();
   const names = (lvl && lvl.squadron) || ['sable.lead'];
   const key = names[sortie.squadronNext++ % names.length];
-  const e = spawnEliteFighter(aceShapePool());
+  const e = spawnEliteFighter(aceShapePool(), { speed: [162, 221.4], turnRate: 1.55, gunRunCd: [1.2, 2.4] });
   e.aceName = jetNameForShape(e.shapeKey);
   e.callsign = t('callsign.' + key); e.squadKey = key;
-  e.hp = e.maxHp = 260; e.turnRate = 1.55; e.speed = (e.speed || 280) * 1.08;
-  e.gunRunCd = rand(1.2, 2.4); e.bulletAmmo = 110; e.missileAmmo = 3; e.flareAmmo = 3;
+  e.hp = e.maxHp = 260;
+  e.bulletAmmo = 110; e.missileAmmo = 3; e.flareAmmo = 3;
   styleElite(e, 0x2a2d33, 0x05060a, 0.9, 0xff3a2a, 0xff5a3a);
   showBanner(tf('banner.hostileAceInbound', { name: e.callsign }));
   return e;
@@ -226,10 +201,10 @@ export function spawnTurncoat() {
   const p = player.group.position, fwd = fwdOf(player.group, t1);
   const side = rand(-1, 1) < 0 ? -1 : 1;
   const pos = new THREE.Vector3(p.x - fwd.x * 700 + fwd.z * side * 260, p.y + rand(-60, 120), p.z - fwd.z * 700 - fwd.x * side * 260);
-  const e = createEnemy('fighter', pos, { shapePool: ['FA18'], useGLTF: true });
+  const e = createEnemy('fighter', pos, { shapePool: ['FA18'], useGLTF: true, stats: { turnRate: 1.45, gunRunCd: [0.6, 1.4] } });
   e.elite = true; e.turncoat = true;
   e.callsign = t('callsign.' + ((lvl && lvl.turncoat) || 'hound')) + ' ' + (2 + enemies.filter(o => o.turncoat).length);
-  e.hp = e.maxHp = 210; e.turnRate = 1.45; e.gunRunCd = rand(0.6, 1.4);
+  e.hp = e.maxHp = 210;
   e.bulletAmmo = 120; e.missileAmmo = 2; e.flareAmmo = 2;
   dirToQuat(fwd, e.logicQuat); e.group.quaternion.copy(e.logicQuat);
   styleElite(e, 0x6f7a6a, 0x101408, 0.6, 0xff7a3a, 0xff7a3a);
@@ -253,22 +228,17 @@ export function spawnCourier() {
   showBanner(t('banner.courier'));
   return e;
 }
-function spawnFinalRival() {
-  const e = spawnRival();
-  e.finalCap = true; e.noFlee = true; e.hp = e.maxHp = Math.round(e.maxHp * 1.25);
-  if (game.campaignBossPhases) e._phaseCfg = game.campaignBossPhases;
-}
 /** @param {Level} lvl */
 export function spawnCampaignBoss(lvl) {
   const shape = (lvl.boss && lvl.boss.shape) || 'SU57';
   const pp = player.group.position;
   const x = pp.x + rand(-1400, 1400), z = pp.z - 4400;
   const pos = new THREE.Vector3(x, clamp(pp.y + 500, terrainH(x, z) + 600, 4200), z);
-  const e = createEnemy('fighter', pos, { shapePool: [shape], useGLTF: true, elite: true });
-  e.elite = true; e.campaignBoss = true; e.finalCap = true; e.noFlee = true; e.desprintUsed = true;
+  const e = createEnemy('fighter', pos, { shapePool: [shape], useGLTF: true, elite: true, stats: { speed: 260, turnRate: 1.55, gunRunCd: [1.2, 2.2] } });
+  e.elite = true; e.campaignBoss = true; e.finalCap = true; e.desprintUsed = true;
   e.callsign = t(lvl.boss.callsignKey); e.aceName = jetNameForShape(shape);
-  e.hp = e.maxHp = 1150; e.turnRate = 1.55; e.speed = 260; e.gunRunCd = rand(1.2, 2.2);
-  e.bulletAmmo = 500; e.missileAmmo = 18; e.flareAmmo = 6; e.flares = 4;
+  e.hp = e.maxHp = 1150;
+  e.bulletAmmo = 500; e.missileAmmo = 18; e.flareAmmo = 6;
   e.phase = 1; e._phaseCfg = lvl.boss.phases;
   styleElite(e, 0xc8389a, 0x40002a, 1.1, 0xff50dc, 0xff50dc);
   dirToQuat(t1.copy(pp).sub(pos).normalize(), e.logicQuat); e.group.quaternion.copy(e.logicQuat);
@@ -278,9 +248,7 @@ export function spawnCampaignBoss(lvl) {
 }
 export function spawnBoss() {
   const px = player.group.position.x + rand(-1200, 1200), pz = player.group.position.z - 4200, py = player.group.position.y + 450;
-  const e = createEnemy('boss', new THREE.Vector3(px, py, pz));
-  if (game.campaignBossPhases) e._phaseCfg = game.campaignBossPhases;
-  return e;
+  return createEnemy('boss', new THREE.Vector3(px, py, pz));
 }
 function spawnGround() {
   createEnemy('ground', groundSpawnPos(1600, 4200));
@@ -319,8 +287,6 @@ export function spawnDroneSwarm(n, origin) {
   for (let i = 0; i < n; i++) {
     const p = base.clone().add(new THREE.Vector3(rand(-220, 220), rand(-130, 130), rand(-220, 220)));
     const e = createEnemy('drone', p);
-    e.speed = rand(150, 190);
-    e.turnRate = rand(1.55, 2.05);
     e.wob = rand(0, TWO_PI);
     e.droneLife = 16;
     dirToQuat(t1.copy(player.group.position).sub(p).normalize(), e.logicQuat);
@@ -417,12 +383,7 @@ export function handleWaves(dt) {
     if (!aliveCombat && pendingSpawns.length === 0 && game.wave > 0 && !(mission && mission.status === 'active')) {
       if (game.noDamageWave) run.cleanWaves = (run.cleanWaves || 0) + 1;
       game.betweenWaves = true; game.waveTimer = 4; if (!game.campaignMode) showBanner(tf('banner.waveClear', { n: game.wave }));
-      if (game.campaignMode) {
-        game.campaignWavesLeft--;
-        const clvl = currentCampaignLevel();
-        if ((clvl && clvl.isBoss) || game.campaignWavesLeft <= 0) beginCampaignEnd('win');
-        return;
-      }
+      if (game.campaignMode) { beginCampaignEnd('win'); return; }
       // Tech-screen cadence (balance pass 2026-06): the shop opens on a cadence (skip wave 1, then every 2nd
       // wave + after any boss) so it stops ejecting the player from the dogfight every ~60-90s; RP banks in
       // player.tp between visits. When skipped, the waveTimer above auto-advances to the next wave.

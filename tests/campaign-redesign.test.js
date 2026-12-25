@@ -58,17 +58,17 @@ const ph = [{}, { checkpoint: true }, {}, { checkpoint: true }];
 assert.deepStrictEqual(Object.keys(pruneCampaign({ sarai: {}, ironVeil: {}, polarVortex: {} }, OPERATIONS)), ['sarai'], 'old operations are dropped');
 
 // ---- planPhase carries the set-piece fields
-const p1 = planPhase({ type: 'PENETRATE', wp: 4, ceiling: 280, say: [['ovl', 'x']] }, 1, 1, 3, true);
+const p1 = planPhase({ type: 'PENETRATE', wp: 4, ceiling: 280, say: [['ovl', 'x']] }, 1);
 assert.strictEqual(p1.verb, 'penetrate');
 assert.strictEqual(p1.mission.target, 4, 'wp count is the target');
 assert.strictEqual(p1.mission.params.ceiling, 280, 'ceiling carried');
-const p2 = planPhase({ type: 'INTERCEPT', timer: 75, checkpoint: true, spawn: { courier: 1 }, barrage: { every: 10, radius: 200, dmg: 9 } }, 1, 2, 3, false);
+const p2 = planPhase({ type: 'INTERCEPT', timer: 75, checkpoint: true, spawn: { courier: 1 }, barrage: { every: 10, radius: 200, dmg: 9 } }, 1);
 assert.strictEqual(p2.mission.target, 1, 'a chase needs the one courier');
 assert.ok(p2.spawnRequests.some(r => r.kind === 'courier'), 'courier spawn request');
 assert.strictEqual(p2.checkpoint, true, 'checkpoint flag carried');
 assert.deepStrictEqual(p2.barrage, { every: 10, radius: 200, dmg: 9 }, 'barrage carried');
 assert.strictEqual(campaignSpawnedKillCount('intercept', { courier: 1 }), 1, 'courier counts as an intercept kill');
-const p3 = planPhase({ type: 'SWEEP', spawn: { squadron: 3, fighters: 1 } }, 1, 1, 2, true);
+const p3 = planPhase({ type: 'SWEEP', spawn: { squadron: 3, fighters: 1 } }, 1);
 assert.strictEqual(p3.mission.target, 4, 'squadron aces count toward the sweep');
 
 // ---- stars

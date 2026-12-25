@@ -357,7 +357,7 @@ export function cullDistantEnemies() {
     const e = enemies[i];
     if (!e.alive || !e.group) continue;
     if (high) { if (!e.group.visible) e.group.visible = true; continue; }
-    if (e.type === 'boss' || e.rival) { if (!e.group.visible) e.group.visible = true; continue; }
+    if (e.type === 'boss' || e.campaignBoss || e.rival) { if (!e.group.visible) e.group.visible = true; continue; }
     const inactiveJet = e.type !== 'ground';
     const r = inactiveJet ? GFX_CULL_JET : GFX_CULL_FAR;
     const vis = e.group.position.distanceToSquared(px) <= r * r;

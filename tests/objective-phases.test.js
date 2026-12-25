@@ -38,7 +38,6 @@ for (const op of OPERATIONS) {
     // campaign redesign: every mission has a mid-mission checkpoint (never the opening beat)
     assert.ok(obj.some((o, i) => i > 0 && o.checkpoint), where + ' has a checkpoint after its first beat');
     assert.ok(!obj[0].checkpoint, where + ' first beat is not a checkpoint (it is the level start)');
-    assert.strictEqual(lvl.waves, 1, where + ' waves:1 (the sequence IS the level)');
     const types = obj.map(o => o.type);
     types.forEach(t => { assert.ok(PHASE_TYPES.includes(t), where + ' phase type is known (' + t + ')'); opTypes.add(t); });
     assert.ok(types.includes(HEADLINE[lvl.type] || lvl.type), where + ' runs its headline type (' + lvl.type + ') somewhere in ' + types.join('>'));

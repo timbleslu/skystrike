@@ -1,7 +1,6 @@
-// composeWave (core.js) — the pure "what is this wave" decision. Campaign path is a deterministic
+// composeWave (core.js): what an Endless wave is made of, decided up front.
 import assert from 'node:assert';
 import { composeWave } from '../js/core.js';
-import { levelPlan } from '../js/opmap.js';
 
 function rngQueue(vals) {
   let i = 0;
@@ -10,53 +9,6 @@ function rngQueue(vals) {
     return vals[i++];
   };
 }
-
-(function testCampaignBossPassThrough() {
-  const bossPlan = { fighters: 2, aces: 1, bombers: 1, ground: false, weather: 'storm', tod: 2,
-    hostileAce: false, mission: 'boss', boss: true };
-  const phases = [{ turnMul: 1.2 }, { fireMul: 1.5 }, { extraMissiles: 2 }];
-  const m = composeWave({ campaignPlan: bossPlan, bossPhases: phases, bossWaveNext: 7 });
-  assert.strictEqual(m.mode, 'campaign');
-  assert.strictEqual(m.boss, true);
-  assert.strictEqual(m.bossPhases, phases, 'authored boss phases pass through by reference');
-  assert.strictEqual(m.weather, 'storm');
-  assert.strictEqual(m.tod, 2);
-  assert.strictEqual(m.fighters, 2);
-  assert.strictEqual(m.aces, 1);
-  assert.strictEqual(m.bombers, 1);
-  assert.strictEqual(m.mission, 'boss');
-  assert.strictEqual(m.bossWaveNext, 7, 'endless boss schedule is untouched in campaign');
-  assert.strictEqual(m.bossWaveActive, true);
-  console.log('ok - campaign boss pass-through');
-})();
-
-(function testCampaignNonBoss() {
-  const objPlan = { fighters: 4, aces: 0, bombers: 0, ground: true, weather: undefined, tod: undefined,
-    hostileAce: true, mission: 'sweep', boss: false, objectives: [{ type: 'recon' }] };
-  const m = composeWave({ campaignPlan: objPlan, bossPhases: null, bossWaveNext: 3 });
-  assert.strictEqual(m.boss, false);
-  assert.strictEqual(m.bossPhases, null, 'no phases on a non-boss level');
-  assert.strictEqual(m.weather, 'clear', 'undefined weather -> clear');
-  assert.strictEqual(m.tod, 0, 'undefined tod -> 0');
-  assert.strictEqual(m.ground, true);
-  assert.strictEqual(m.hostileAce, true);
-  assert.deepStrictEqual(m.objectives, [{ type: 'recon' }]);
-  console.log('ok - campaign non-boss');
-})();
-
-(function testCampaignViaLevelPlan() {
-  const lvl = { id: 't.final', nameKey: 'op.t.l1.name', type: 'FINAL',
-    spawn: { fighters: 3, aces: 2, bombers: 0, ground: false, weather: 'fog', tod: 1 },
-    boss: { callsignKey: 'x', phases: [{ a: 1 }, { b: 2 }, { c: 3 }] } };
-  const plan = levelPlan(lvl);
-  const m = composeWave({ campaignPlan: plan, bossPhases: (lvl.boss && lvl.boss.phases) || null, bossWaveNext: 5 });
-  assert.strictEqual(m.boss, true, 'FINAL level -> boss wave');
-  assert.strictEqual(m.bossPhases, lvl.boss.phases, 'boss.phases threaded through levelPlan+composeWave');
-  assert.strictEqual(m.weather, 'fog');
-  assert.strictEqual(m.fighters, 3);
-  assert.strictEqual(m.aces, 2);
-  console.log('ok - campaign via levelPlan');
-})();
 
 (function testEndlessBossSeedAndReschedule() {
   const m = composeWave({

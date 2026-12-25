@@ -57,7 +57,7 @@ function startRangePass() {
   for (const lane of [0, -1, 1]) {
     const base = origin.clone().addScaledVector(right, lane * 185);
     base.y += lane * 40;
-    const e = createEnemy('drone', base);
+    const e = createEnemy('drone', base, { stats: { speed: 0, turnRate: 0 } });
     e.hp = e.maxHp = 1;
     e.group.scale.setScalar(2);
     e.track = { base, lane, right, forward };

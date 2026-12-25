@@ -1,10 +1,9 @@
-// Campaign progression + bounded-level wave scaling + checkpoint snapshot/rollback cores
+// Campaign progression + checkpoint snapshot/rollback cores
 import assert from 'node:assert';
 import { saved } from './lib/browser-storage.js';
 import { campaignClearLevel, campaignLevelState, campaignOpUnlocked, freshMeta, loadMeta, META_KEY } from '../js/meta.js';
 import { OPERATIONS } from '../js/opmap.js';
 import {
-  LEVEL_WAVE_MIN, LEVEL_WAVE_CAP, campaignWaveCount,
   isOpUnlocked, isLevelUnlocked, levelState, markLevelCleared,
   captureSnapshot, rollbackSnapshot, grantLevelRewards, CAMPAIGN_REPLAY_REWARDS
 } from '../js/core.js';
@@ -13,15 +12,6 @@ const OPS = [
   { id: 'a', levels: [ { id: 'a1' }, { id: 'a2' }, { id: 'aBoss', isBoss: true } ] },
   { id: 'b', levels: [ { id: 'b1' }, { id: 'bBoss', isBoss: true } ] },
 ];
-
-assert.strictEqual(LEVEL_WAVE_MIN, 2);
-assert.strictEqual(LEVEL_WAVE_CAP, 4);
-assert.deepStrictEqual(
-  [0, 1, 2, 3, 4, 5, 6, 7, 8].map(function (i) { return campaignWaveCount(i); }),
-  [2, 2, 3, 3, 4, 4, 4, 4, 4],
-  'waves per level ramp then cap at 4');
-assert.strictEqual(campaignWaveCount(0, 8), 2, 'custom cap keeps the floor of 2');
-assert.strictEqual(campaignWaveCount(20, 8), 8, 'custom cap clamps the high end');
 
 const fresh = {};
 assert.strictEqual(isOpUnlocked(fresh, OPS, 'a'), true, 'first op always unlocked');

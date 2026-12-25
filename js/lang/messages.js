@@ -288,7 +288,6 @@ I18N.KO = {
   };
 
   message("lang.tagline", "ARCADE JET COMBAT", "街机空战", "아케이드 제트 전투");
-  message("lang.begin", "SELECT LANGUAGE TO BEGIN", "选择语言以开始", "시작하려면 언어를 선택하세요");
   message("onboard.title", "CONTROLS", "操作说明", "조작법");
   message("onboard.sub", "// PRE-FLIGHT BRIEF //", "// 起飞前简报 //", "// 비행 전 브리핑 //");
   message("onboard.flight", "FLIGHT", "飞行", "비행");
@@ -402,8 +401,6 @@ I18N.KO = {
   message("banner.hostileAceInbound", "☠ HOSTILE ACE INBOUND — {name} ☠", "☠ 敌方王牌来袭 — {name} ☠", "☠ 적 에이스 접근 — {name} ☠");
   message("banner.bomberDetected", "⚑ BOMBER DETECTED ⚑", "⚑ 发现轰炸机 ⚑", "⚑ 폭격기 탐지 ⚑");
   message("banner.strikeWave", "⚒ STRIKE WAVE — FLATTEN THE SITE ⚒", "⚒ 对地打击波 — 夷平据点 ⚒", "⚒ 타격 웨이브 — 거점을 초토화하라 ⚒");
-  message("banner.finalTarget", "⚠ FINAL TARGET ⚠", "⚠ 最终目标 ⚠", "⚠ 최종 표적 ⚠");
-  message("banner.missionStart", "▣ OBJECTIVE — {name} ▣", "▣ 任务目标 — {name} ▣", "▣ 목표 — {name} ▣");
   message("banner.missionComplete", "✔ OBJECTIVE COMPLETE ✔", "✔ 任务目标完成 ✔", "✔ 목표 완료 ✔");
   message("banner.missionFailedObj", "✘ OBJECTIVE FAILED ✘", "✘ 任务目标失败 ✘", "✘ 목표 실패 ✘");
   message("banner.objectiveComplete", "✔ PHASE CLEAR — NEXT OBJECTIVE ✔", "✔ 阶段完成 — 下一目标 ✔", "✔ 단계 클리어 — 다음 목표 ✔");

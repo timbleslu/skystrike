@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import {
   advanceLock, aimAssistCfg, aimAssistStep, AWACS_COOLDOWNS, AWACS_JAM_TIME, AWACS_USES_MAX, awacsResolve, awardHit, awardKill, clamp, damp, EVADE, heatStep,
-  isBoss, lerp, nextBossPhase, rand, randInt, resolveBossPhase, resolveDamage, STEER, steerCommand, streakStep, strikeSiteResolves, sweepHit, TERRAIN_MAX_H,
+  isBoss, lerp, nextBossPhase, rand, randInt, resolveBossPhase, resolveDamage, STEER, steerCommand, streakStep, sweepHit, TERRAIN_MAX_H,
   TWO_PI
 } from './core.js';
 import { JETS } from './roster.js';
@@ -13,7 +13,7 @@ import { refillAmmo } from './upgrades.js';
 import { jetText, t, tf } from './i18n.js';
 import { audio } from './audio.js';
 import {
-  applyTimeOfDay, applyWeather, ASSET, buildCrate, buildMissileMesh, camera, cloudPuffTex, despawnEnemy, despawnObject, detachFromScene, fireTex, glowTex,
+  applyWeather, ASSET, buildCrate, buildMissileMesh, camera, cloudPuffTex, despawnEnemy, despawnObject, detachFromScene, fireTex, glowTex,
   holoTint, inCloud, particles, particleSpark, particleSprite, releaseParticle, scene, SEA_LEVEL_Y, spawnMissileTrail, spawnShockwave, spawnTrail, terrainH
 } from './engine.js';
 import { playerRibbons, ribbonEmit } from './trails.js';
@@ -674,7 +674,6 @@ export function bossApplyPhase(e, ph) {
   const cfg = e._phaseCfg && e._phaseCfg[ph - 1];
   if (cfg) {
     if (cfg.weather) applyWeather(cfg.weather, true);
-    if (cfg.tod != null) applyTimeOfDay(cfg.tod);
   }
 }
 /** @param {Enemy} e */
@@ -686,8 +685,6 @@ function tpBaseFor(e) {
 export function killEnemy(e, byPlayer = true, byCCA = false) {
   missionKill(mission, e);   // credit objectives before the entity is torn down
   if (byPlayer && mission && mission.type === 'stealth') onStealthKill(e);
-  if (e.squadKey && game.campaignMode) radioKey('sable', 'comms.gen.squadDown', { name: e.callsign });
-  else if (e.turncoat && game.campaignMode && !missionNotes._houndDown) { missionNotes._houndDown = true; radioKey('pike', 'comms.gen.houndDown'); }
   const big = e.type === 'boss' || e.type === 'bomber';
   e.alive = false; explode(e.group.position, big);
   if (byPlayer) { haptic(big ? [30, 30, 30] : 20); shakeCam(big ? 0.42 : 0.25); audio.killSfx(); game.killFlash = big ? 0.5 : 0.28; }
@@ -731,18 +728,18 @@ export function killEnemy(e, byPlayer = true, byCCA = false) {
   else if (e.rival) { const pay = rivalDefeated(game.wave); player.tp += pay; showBanner(tf('banner.rivalDown', { rp: pay })); run.kills++; }
   else if (e.type === 'ground') {
     run.ground++;
-    if (strikeSiteResolves(game.strikeWaveActive, mission ? mission.type : null)) {
-      if (e.gkind === 'radar') showBanner(t('banner.radarDown'));
-      // Endless strike-wave payout only; campaign strike phases resolve on the site core (missions.js siteFlattened)
-      if (!game.campaignMode && !enemies.some(o => o.alive && o.type === 'ground')) {
-        const pay = Math.round((60 + game.wave * 6) * player.rpMul);
-        player.tp += pay; player.score += Math.round(1500 * player.scoreMul);
-        showBanner(tf('banner.siteFlattened', { rp: pay })); audio.power(); game.empFlash = Math.max(game.empFlash, 0.4);
-      }
+    if (e.gkind === 'radar') showBanner(t('banner.radarDown'));
+    // Endless strike waves pay once the whole site is down. A campaign strike pays for its core (siteFlattened).
+    if (game.strikeWaveActive && !enemies.some(o => o.alive && o.type === 'ground')) {
+      const pay = Math.round((60 + game.wave * 6) * player.rpMul);
+      player.tp += pay; player.score += Math.round(1500 * player.scoreMul);
+      showBanner(tf('banner.siteFlattened', { rp: pay })); audio.power(); game.empFlash = Math.max(game.empFlash, 0.4);
     }
   }
   else if (e.type === 'bomber') { run.kills++; showBanner(t('banner.bomberDown')); }
   else run.kills++;
+  if (e.squadKey) radioKey('sable', 'comms.gen.squadDown', { name: e.callsign });
+  else if (e.turncoat && !missionNotes._houndDown) { missionNotes._houndDown = true; radioKey('pike', 'comms.gen.houndDown'); }
   if (e.type === 'drone') { if (Math.random() < 0.12) spawnLoot(e.group.position); }
   else if (e.type !== 'fighter' || e.elite || Math.random() < 0.5) spawnLoot(e.group.position);
   despawnEnemy(e);
