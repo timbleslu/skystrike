@@ -83,7 +83,7 @@ function propBuckets(list, keys, salt) {
 }
 
 /* Ground/mission unit models (assets/models/units). Loaded at boot; the build* functions in
-   entities.js / missions.js use unitModel() and keep their box-model fallback while loading. */
+   models.js use unitModel() and keep their box-model fallback while loading. */
 const UNIT_MODELS = {};
 const UNIT_NAMES = ['sam_launcher', 'aaa_gun', 'radar_site', 'truck', 'truck_friendly', 'transport', 'ship_frigate', 'ship_cargo', 'outpost'];
 function loadUnitModels() {

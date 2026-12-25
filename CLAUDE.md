@@ -28,7 +28,7 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` steps in `page.evaluate` rather than waiting in real time (see `verify-campaign.mjs` `__step`). New browser scripts MUST boot via `scripts/lib/boot.mjs` (`launchGame`/`bootToHangar`), never copied glue. `node --check` + `npm test` do NOT load most browser files — a refactor isn't verified until the browser gates pass.
 
 ## Load order (index.html — defines what exists when)
-`vendor/three → GLTFLoader → storage → core → prefs → roster → content-packs → globals → i18n → lang/messages → engine → gfx-textures → atmosphere → terrain → sea → clouds-vol → trails → fx-flip → props → airframes → entities → rival → meta → opmap → missions → combat → hud → nav → ui-hud → ui-tech → ui-hangar → ui-flow → ui-settings → controls → range → main`
+`vendor/three → GLTFLoader → storage → core → prefs → roster → content-packs → globals → i18n → lang/messages → audio → engine → gfx-textures → atmosphere → terrain → sea → clouds-vol → trails → fx-flip → props → airframes → models → entities → rival → meta → opmap → missions → combat → hud → nav → ui-hud → ui-tech → ui-hangar → ui-flow → ui-campaign → ui-settings → controls → range → wingmen → main`
 
 **Require-safe (Node-testable, CommonJS footer, NO THREE/DOM/store at load):** `core.js` (all pure game logic), `prefs.js`, `roster.js`, `content-packs.js`, `airframes.js`, `meta.js`, `rival.js`, `opmap.js`, `missions.js` (pure half), `nav.js`. Tests `require()` the real code — never mirror it. New pure logic → `core.js` + a test. Localization tables load in Node via `tests/lib/i18n.js`.
 
@@ -38,23 +38,27 @@ Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` 
 | `core.js` | Pure cores: math, weather, boss phases, wave composition (`composeWave` — rng draw order is a contract), AWACS, aim-assist, steering, targeting, enemy tactical state, campaign progression/rewards, raids/convoys/escort outcomes, terrain height, instruments, units |
 | `globals.js` | Shared runtime state (`player`, `enemies`, `missiles`, `run` via `freshRun()`, campaign flags) + multi-file scratch (`t1…tA`, `q1/q2`) + palettes/skins |
 | `i18n.js` + `lang/messages.js` | `t(key)`/`tf(key,vars)`/`jetText`/`techText`/`metaText`; one row per key (EN, ZH, KO) |
-| `engine.js` | Renderer, biomes, ground scatter, post (bloom, grade, sun lens flare; `renderFrame()` — never `renderer.render`), env map, particle pool, audio engine (assets/audio WAVs with synthesized fallback) |
+| `engine.js` | Renderer, biomes, ground scatter, post (bloom, grade, sun lens flare; `renderFrame()` — never `renderer.render`), env map, particle pool |
+| `audio.js` | Audio engine and assets/audio WAVs with synthesized fallback |
 | `gfx-textures.js` · `atmosphere.js` | GPU-baked tileable noise textures (`bakeTexture`) + CC0 photo terrain detail (`assets/tex/`, packed by `scripts/tex/pack_terrain.py`) · physical sky bake (`core.js` `atmoScatter`), TOD palettes, exponential height fog with sun in-scatter (overrides `THREE.ShaderChunk.fog_*`; every material gets `atmoUniforms`) |
 | `terrain.js` · `sea.js` · `clouds-vol.js` · `trails.js` | Terrain mesh + baked AO/sun-shadow/curvature + layered shader · sea shader (sky reflection, glitter, whitecaps) · high-tier raymarched volumetric clouds (WebGL2) · contrail/wingtip ribbon trails |
 | `fx-flip.js` · `props.js` | Flipbook sprites from `assets/fx` (explosion, smoke, flak, splash; procedural fallback until loaded) · Blender models (`assets/models`, names per `assets/MANIFEST.json`, units and vegetation share adjacent WebP atlases): trees/rocks/buildings swapped into `buildGroundObjects`, ground/mission units via `unitModel()` (box-model fallback while loading), missiles via `UNIT_MODELS.aam`. Blender sources: `scripts/blender/{veg,rocks,town,units,ordnance,fx,jet_detail}.py` |
 | `airframes.js` · `roster.js` | Jet geometry spec `SHAPES` · jet roster `JETS` |
-| `entities.js` | Shared movement (`moveEnemy`, `flyFighter`), enemy creation + per-type AI (`updateEnemy/Bomber/Drone/Ground/Raider`), jet mesh building (cached opaque hull batches on non-hero jets), glTF hero models (`JET_MODELS`) |
+| `entities.js` | Shared movement (`moveEnemy`, `flyFighter`), enemy creation + per-type AI (`updateEnemy/Bomber/Drone/Ground/Raider`) |
+| `models.js` | Friendly and hostile model builders (cached opaque hull batches on non-hero jets), glTF hero models (`JET_MODELS`) |
 | `combat.js` | Player flight/weapons, shared flare and missile salvos, damage, target selection (`selectLock`), `killEnemy`, specials, boss phase FX, AWACS calls |
 | `range.js` | Training range passes, moving targets, HUD, scoring and per-jet records. Uses simulation time and bypasses progression. |
-| `main.js` | Game loop `animate`, wave scheduling `nextWave`/`handleWaves`, spawners, wingmen/CCA, `spawnCampaignBoss` |
+| `main.js` | Game loop `animate`, wave scheduling `nextWave`/`handleWaves`, spawners, `spawnCampaignBoss` |
+| `wingmen.js` | Wingmen and CCA drones, orders, steering and weapons |
 | `meta.js` | Persistent progression (SP, jets, skins, perks, achievements, stars, campaign saves) |
 | `opmap.js` | `OPERATIONS` campaign data with briefingKeys prefixes (one war, 4 acts, 18 missions incl. 2 branch alternates) + `levelPlan` |
 | `missions.js` | Typed missions + multi-beat sequence walker (pure `planPhase`) + glue: `allies` (friendly units), raids, radio `say`, timed events, campaign set pieces (penetrate ceiling, barrage, support cut, checkpoints) |
 | `hud.js` | Canvas HUD (`drawHUD(hudView)`, `draw*`, `orientEdgeMarker`) |
 | `ui-hud.js` | DOM HUD (`updateDom`), camera, `hudViewState` (reused objects — same-frame only), radio comms, mission title card, banners, tutorial |
 | `nav.js` | Full-screen router `SCREENS`/`showScreen`, Esc = BACK (`MENU_BACK`) |
-| `ui-flow.js` | Shared range/run debrief, run lifecycle (`startGame`/`gameOver`/`endRun`), campaign screens (theater → dossier → sortie map → briefing → debriefs), `launchLevel`, `beginCampaignEnd` |
-| `ui-hangar.js` · `ui-tech.js` · `ui-settings.js` | Hangar, jet preview, settings UI · tech tree + armory · settings persistence, data-i18n labels and data-manual sections in index.html, `applyLang`, `clearArenaEntities` (THE arena teardown) |
+| `ui-flow.js` | Shared range/run debrief, run lifecycle (`startGame`/`gameOver`/`endRun`), `clearArenaEntities` and hangar return |
+| `ui-campaign.js` | Campaign screens (theater → dossier → sortie map → briefing → debriefs), `launchLevel`, `beginCampaignEnd` |
+| `ui-hangar.js` · `ui-tech.js` · `ui-settings.js` | Hangar, jet preview, perks, settings UI · tech tree + armory · settings persistence, data-i18n labels and data-manual sections in index.html, `applyLang` |
 | `controls.js` | Input seam `flightInput` (touch stick / mouse / motion), touch buttons, haptics |
 | `storage.js` | The ONLY `localStorage` access (`store.get/set`) |
 

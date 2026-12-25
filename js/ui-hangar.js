@@ -597,3 +597,79 @@ function refreshSkinGallery(current) {
     const ds = card.querySelector('.sc-desc'); if (ds) ds.textContent = t('skin.' + id + '.d');
   });
 }
+
+function initPreviewDrag() {
+  if (initPreviewDrag._bound) return; initPreviewDrag._bound = true;
+  let lastX = 0, lastY = 0;
+  addEventListener('pointerdown', (e) => {
+    if (state !== 'hangar' || hangarPreview.dragging) return;
+    if (!previewCanvas || e.target !== previewCanvas) return;
+    hangarPreview.dragging = true; lastX = e.clientX; lastY = e.clientY;
+    previewCanvas.style.cursor = 'grabbing'; e.preventDefault();
+  });
+  addEventListener('pointermove', (e) => {
+    if (!hangarPreview.dragging) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY;
+    hangarPreview.yaw += dx * 0.01;
+    hangarPreview.pitch = clamp(hangarPreview.pitch + dy * 0.01, -PREVIEW_PITCH_MAX, PREVIEW_PITCH_MAX);
+    if (previewJet) previewJet.rotation.set(hangarPreview.pitch, hangarPreview.yaw, 0);
+    e.preventDefault();
+  });
+  const endDrag = () => {
+    if (!hangarPreview.dragging) return;
+    hangarPreview.dragging = false; hangarPreview.spinResumeAt = performance.now() + 3000;
+    if (previewCanvas) previewCanvas.style.cursor = 'grab';
+  };
+  addEventListener('pointerup', endDrag);
+  addEventListener('pointercancel', endDrag);
+  addEventListener('resize', resizePreview);
+}
+
+let metaTab = 'perks';
+// #meta is a MODAL over the still-visible hangar (state stays 'hangar'), NOT a screen swap — so it is
+// deliberately NOT routed through nav.js showScreen (which would hide the hangar underneath). Direct
+// .show toggle. Same rationale for #manual / #upgrade / #wingpick below.
+function openMetaScreen() { if (state !== 'hangar') return; metaTab = 'perks'; g('meta').classList.add('show'); renderMetaScreen(); audio.ui(); }
+function closeMetaScreen() { g('meta').classList.remove('show'); audio.ui(); }
+function showMetaTab(name) { metaTab = name; renderMetaScreen(); audio.ui(); }
+function renderMetaScreen() {
+  const sp = g('metaSpVal'); if (sp) sp.textContent = spBalance().toLocaleString();
+  document.querySelectorAll('#meta .mnavbtn').forEach(b => b.classList.toggle('on', b.dataset.tab === metaTab));
+  g('metaGrid').innerHTML = (metaTab === 'ach') ? renderAchGrid() : renderPerkGrid();
+}
+function renderPerkGrid() {
+  let html = '<div class="perkgrid">';
+  for (let i = 0; i < META_PERKS.length; i++) {
+    const d = META_PERKS[i], lvl = perkLevel(d.id), maxed = perkMaxed(d.id), unlocked = perkUnlocked(d.id);
+    const cost = perkCost(d.id, lvl), afford = spBalance() >= cost;
+    const cls = maxed ? 'maxed' : (!unlocked ? 'locked' : (afford ? 'afford' : 'poor'));
+    html += '<div class="perknode ' + cls + '">' +
+      '<div class="pntitle">' + metaText(d, 'name') + '</div>' +
+      '<div class="pndesc">' + metaText(d, 'desc') + '</div>' +
+      '<div class="pnlvl">' + tf('meta.level', { l: lvl, m: d.max }) + '</div>' +
+      (maxed ? '<div class="pnmax">' + t('meta.maxed') + '</div>'
+        : !unlocked ? '<div class="pnreq">' + tf('meta.requires', { r: metaText(META_BY_ID[d.req], 'name') }) + '</div>'
+        : '<button class="pnbuy" data-perk="' + d.id + '">' + tf('meta.buyLvl', { c: cost }) + '</button>') +
+      '</div>';
+  }
+  return html + '</div>';
+}
+function renderAchGrid() {
+  let html = '<div class="achgrid">';
+  for (let i = 0; i < ACHIEVEMENTS.length; i++) {
+    const a = ACHIEVEMENTS[i], earned = achEarned(a.id);
+    html += '<div class="achnode ' + (earned ? 'earned' : 'lockedach') + '">' +
+      '<div class="achbadge">' + (earned ? '★' : '☆') + '</div>' +
+      '<div class="achname">' + metaText({ id: 'ach.' + a.id }, 'name') + '</div>' +
+      '<div class="achdesc">' + metaText({ id: 'ach.' + a.id }, 'desc') + '</div>' +
+      '<div class="achsp">+' + a.sp + ' SP</div>' +
+      '</div>';
+  }
+  return html + '</div>';
+}
+function onMetaGridClick(e) {
+  const b = e.target.closest('[data-perk]');
+  if (!b) return;
+  if (buyPerk(b.dataset.perk)) { updateSpHud(); renderMetaScreen(); audio.ui(); }
+  else showBanner(t('meta.needSp'));
+}

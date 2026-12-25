@@ -9,7 +9,7 @@ const ctx = vm.createContext({
   ASSET: { bulletGeo: new THREE.BoxGeometry(), bulletMat: new THREE.MeshBasicMaterial(), ebulletMat: new THREE.MeshBasicMaterial() },
   lerp: THREE.MathUtils.lerp, TWO_PI: 2 * Math.PI, clamp: THREE.MathUtils.clamp, detachFromScene: mesh => scene.remove(mesh),
 });
-for (const file of ['entities.js', 'combat.js']) {
+for (const file of ['models.js', 'entities.js', 'combat.js']) {
   vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', file), 'utf8'), ctx, { filename: file });
 }
 ctx.nozzleHeatTex = ctx.flameFadeTex = () => null; // browser canvas texture

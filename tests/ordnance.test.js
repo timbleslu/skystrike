@@ -26,6 +26,7 @@ const source = name => fs.readFileSync(path.join(__dirname, '../js', name + '.js
 vm.runInContext(source('core') + '\nMath.random = makeRng(183);', ctx);
 vm.runInContext(source('globals').split('\n').filter(line => /^function (fwdQ|fwdOf|upOf)\(/.test(line)).join('\n'), ctx);
 vm.runInContext(source('combat'), ctx);
+vm.runInContext(source('wingmen'), ctx);
 vm.runInContext(source('main').split('loadSettings();')[0], ctx);
 
 ctx.spawnMissile(new V(), new V(0, 0, -1), null, true, 1);

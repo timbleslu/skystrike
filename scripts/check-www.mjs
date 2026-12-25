@@ -18,7 +18,7 @@ const game = vm.createContext({
   gfxTier: 'high',
   THREE: { ...THREE, TextureLoader: CaptureLoader, GLTFLoader: CaptureLoader, DRACOLoader: CaptureLoader }
 });
-for (const file of ['gfx-textures', 'fx-flip', 'props', 'entities']) {
+for (const file of ['gfx-textures', 'fx-flip', 'props', 'models']) {
   const filename = 'www/js/' + file + '.js';
   vm.runInContext(readFileSync(filename, 'utf8'), game, { filename });
 }

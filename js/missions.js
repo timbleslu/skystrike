@@ -239,75 +239,8 @@ const barrageShells = [];
 
 let allies = [];
 let bombs = [];
-const ALLY_GREEN = 0x46ff8c;
-
-function allyBeacon(g, scale, x, y, z, opacity) {
-  const b = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: ALLY_GREEN, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity }));
-  b.scale.setScalar(scale); b.position.set(x, y, z); g.add(b); g.userData.beacon = b;
-}
 function allyGroundY(x, z) { return Math.max(terrainH(x, z), surfaceH(x, z), SEA_LEVEL_Y); }
 const ALLY_AIR_AGL = 520;
-function buildShip() {
-  const u = unitModel('ship_frigate', 1.2);
-  if (u) { allyBeacon(u, 22, 0, 52, 4, 0.9); return u; }
-  const g = new THREE.Group();
-  const hullM = new THREE.MeshStandardMaterial({ color: 0x5d6770, flatShading: true, roughness: 0.8 });
-  const hull = new THREE.Mesh(new THREE.BoxGeometry(22, 12, 120), hullM); hull.position.y = 4; g.add(hull);
-  const bow = new THREE.Mesh(new THREE.ConeGeometry(11, 26, 4), hullM); bow.rotation.x = -Math.PI / 2; bow.rotation.y = Math.PI / 4; bow.position.set(0, 4, -72); g.add(bow);
-  const sup = new THREE.Mesh(new THREE.BoxGeometry(16, 16, 34), new THREE.MeshStandardMaterial({ color: 0x7a848c, flatShading: true })); sup.position.set(0, 18, 8); g.add(sup);
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.4, 22, 6), hullM); mast.position.set(0, 36, 4); g.add(mast);
-  const dish = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 6, 2.5, 12, 1, true), new THREE.MeshStandardMaterial({ color: 0x9aa6ae, side: THREE.DoubleSide, flatShading: true }));
-  dish.position.set(0, 48, 4); dish.rotation.z = Math.PI / 3; g.add(dish); g.userData.dish = dish;
-  allyBeacon(g, 22, 0, 52, 4, 0.9);
-  markShadowCasters(g);
-  return g;
-}
-function buildTransport() {
-  const g = buildJetOrGLTF(0x8f9c94, 0x46ff8c, SHAPES.BOMBER, true, {});
-  if (!g.userData.gltf) g.scale.setScalar(1.7);
-  allyBeacon(g, 18, 0, 9, 6, 0.85);
-  return g;
-}
-function friendlyMarker() {
-  const m = makeMarker('fighter');
-  m.material.color.setHex(ALLY_GREEN);
-  scene.add(m);
-  return m;
-}
-function buildOutpost() {
-  const u = unitModel('outpost', 2.6);
-  if (u) {   // keep a spinning radar on the compound (the outpost model has none)
-    const radar = buildRadar(); radar.position.set(-30, 0, -14); u.add(radar);
-    u.userData.dish = radar.userData.dish;
-    allyBeacon(u, 26, -28, 40, -10, 0.9);
-    return u;
-  }
-  const g = new THREE.Group();
-  const conc = new THREE.MeshStandardMaterial({ color: 0x6b7068, flatShading: true, roughness: 1 });
-  const pad = new THREE.Mesh(new THREE.BoxGeometry(120, 2, 90), conc); pad.position.y = 1; g.add(pad);
-  const radar = buildRadar(); radar.scale.setScalar(2.2); radar.position.set(-28, 2, -10); g.add(radar);
-  g.userData.dish = radar.userData.dish;
-  const hangarMat = new THREE.MeshStandardMaterial({ color: 0x55604c, flatShading: true, roughness: 0.9 });
-  for (let i = 0; i < 2; i++) {
-    const h = new THREE.Mesh(new THREE.CylinderGeometry(14, 14, 34, 10, 1, false, 0, Math.PI), hangarMat);
-    h.rotation.z = Math.PI / 2; h.rotation.y = Math.PI / 2; h.position.set(18 + i * 30, 2, 18); g.add(h);
-  }
-  const tank = new THREE.Mesh(new THREE.CylinderGeometry(7, 7, 14, 12), new THREE.MeshStandardMaterial({ color: 0x8d8f86, flatShading: true }));
-  tank.position.set(30, 9, -24); g.add(tank);
-  allyBeacon(g, 26, -28, 40, -10, 0.9);
-  markShadowCasters(g);
-  return g;
-}
-function buildFriendlyTruck() {
-  // own silhouettes (cab-over truck / armoured carrier), never the enemy truck's shared materials
-  const u = unitModel(Math.random() < 0.5 ? 'truck_friendly' : 'transport', 2.2);
-  if (u) { allyBeacon(u, 22, 0, 16, 0, 0.85); return u; }
-  const g = buildTruck();
-  g.children.forEach(c => { if (c.material && c.material.color) { c.material.color.setHex(0x4f6a3a); c.material.emissive = new THREE.Color(0x0c2a10); c.material.emissiveIntensity = 0.6; } });
-  allyBeacon(g, 14, 0, 10, 0, 0.85);
-  g.scale.setScalar(1.6);
-  return g;
-}
 function spawnAlly(kind, x, z, opts) {
   opts = opts || {};
   const mesh = kind === 'outpost' ? buildOutpost() : kind === 'ship' ? buildShip() : kind === 'transport' ? buildTransport() : buildFriendlyTruck();
