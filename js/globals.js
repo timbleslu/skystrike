@@ -20,7 +20,7 @@ function jetStats(j) {
 
 let scene, camera, renderer, clock, sun;
 let skyMat, sunDisc, ambientLight, hemiLight, starsMat, rimLight, haloA, haloB;
-let timeOfDay = 0;
+let timeOfDay;
 const TODS = [
   // intensities are physical-light scaled (useLegacyLights = false ≈ legacy × π); fog matches the horizon
   // haze so distant land dissolves into the sky; seaK dims the biome's water colour for the light level
@@ -49,7 +49,7 @@ let tutorial = { active: false, step: 0, done: false, prevShots: 0, prevMissiles
 // first-run check isn't fooled by settings saved during this same boot.
 const isReturningPlayer = !!(store.get('skystrike_onboarded') || store.get('skystrike_settings'));
 let lastDt = 0.016, empFlash = 0;
-let selectedJet = 0, previewJet = null, platform = null;
+let selectedJet, previewJet = null, platform = null;
 // Hangar 3D preview. `skin` is a transient UI-only skin (owned OR not), never persisted or read by gameplay
 // (createPlayer uses owned-only jetPaint), so an unowned preview can't reach a launched jet.
 const PREVIEW_PITCH_MAX = Math.PI / 3;
@@ -86,12 +86,8 @@ const SPAWN_PER_FRAME = 2;
 let camMode = 0;
 let paused = false;
 let bestScore = 0;
-let invertY = false, volume = 0.55, muted = false;
-let autoLock = false;
-let startWingman = true;
-let rivalEnabled = true;
-let groundWar = true;
-let opMode = false;          // Operations chosen in the hangar (vs Endless)
+let invertY, volume, muted, autoLock, startWingman, rivalEnabled, groundWar;
+let opMode;                  // Operations chosen in the hangar (vs Endless)
 let campaignMode = false;    // a bounded campaign level's combat is live
 let campaignOpId = null;
 let campaignLevelIdx = -1;
@@ -100,19 +96,12 @@ let campaignWavesLeft = 0;
 let sortie = null;
 let campaignPlayerOpId = null; // operation the live player belongs to (null = no op player built)
 let campaignBossPhases = null; // authored boss phase descriptors handed to spawnBoss → e._phaseCfg
-let gunLead = true;
-let aimAssist = true;
-let aimStrength = 3;     // 1..5 (5 = forcing)
-let controlSensitivity = 1.0;
-let mobileControl = 'touch';      // 'touch' | 'motion'
-let motionAggression = 'balanced';// 'casual' | 'balanced' | 'direct'
-let haptics = true;
-let buttonOpacity = 0.8;
-let buttonLayout = 'right';       // 'right' | 'left' | 'compact'
+let gunLead, aimAssist, aimStrength;  // 1..5 (5 = forcing)
+let controlSensitivity, mobileControl, motionAggression, haptics, buttonOpacity, buttonLayout;
 let hudScale = 1.0;               // in-flight HUD only
 let uiScale = 1.0;                // every menu/overlay screen
 let choosingUpgrade = false;
-let difficulty = 1;
+let difficulty;
 const DIFFS = [
   { key: 'ROOKIE',  dmg: 0.6, fire: 1.35, missile: 1.5, count: -1, hp: 1.3,  desc: 'Forgiving — fewer, gentler foes & a tougher hull.' },
   { key: 'VETERAN', dmg: 1.0, fire: 1.0,  missile: 1.0, count: 0,  hp: 1.0,  desc: 'The intended challenge.' },
@@ -362,7 +351,7 @@ function resetAwacs() { awacsUses = { strike: 0, resupply: 0, jam: 0 }; awacsLas
 
 let isTouchEnabled = false;
 let joyActive = false, joyTouchId = null, joyBaseCenter = {x:0, y:0}, touchInput = {x:0, y:0};
-let mouseFlight = false;
+let mouseFlight;
 let mouseInput = { x: 0, y: 0, active: false };     // normalized pointer offset from center, -1..1
 let mouseFiring = false;
 let touchBtns = { gun:false, msl:false, flr:false, spc:false, thr:false, brk:false };
@@ -392,13 +381,11 @@ let motionOffset = { beta: 0, gamma: 0 };           // captured neutral attitude
 
 // How combat.js INTERPRETS flightInput: 'auto' = bank-hold + world-axis yaw with pitch left manual (so diagonals
 // work); 'pointer' = roll → held bank angle, auto-levels on release; 'rate' = roll → roll rate.
-let controlScheme = 'auto';
-let devUnlockAll = false;
-let devUnlockLevels = false;
-let devUnlocked = false;
-// VISUAL-ONLY render tier: gates shadow quality and a .visible cull of distant enemy meshes (never despawned).
-let gfxQuality = 'auto';
-let unitSystem = 'imperial';   // 'imperial' (mph + ft) | 'metric' (kph + m)
+let controlScheme, devUnlockAll, devUnlockLevels, devUnlocked;
+let gfxQuality, unitSystem;   // imperial (mph + ft) or metric (kph + m)
+for (const setting of SETTINGS) setting.set(setting.def);
+
+// Visual tier controls shadows and distance culling. Hidden enemies remain live.
 let gfxTier = 'high';
 const GFX_CULL_FAR = 9000, GFX_CULL_JET = 6500;   // low-tier cull radii (world units), well past radar reach
 function refreshGfxTier() {

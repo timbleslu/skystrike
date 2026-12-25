@@ -4,7 +4,6 @@ function renderKillBoard() {
     ? rival.board.slice().reverse().map(b => '<div class="rb-row"><span>☠ ' + b.name + '</span><span>' + b.jetName + '</span><span>' + tf('hud.killRow', { lv: b.level, wv: b.wave }) + '</span></div>').join('')
     : '<div class="rb-empty">' + t('hangar.noRivals') + '</div>';
 }
-function updateAimStrengthVis() { const r = g('rowAimStrength'); if (r) r.style.display = aimAssist ? '' : 'none'; }
 function buildHangar() {
   const dots = g('jetDots'); dots.innerHTML = '';
   JETS.forEach((j, i) => {
@@ -13,7 +12,6 @@ function buildHangar() {
     dots.appendChild(d);
   });
   g('jetPrev').addEventListener('click', () => cycleJet(-1));
-  g('wpCancel').addEventListener('click', () => { closeWingPicker(); audio.ui(); });
   g('jetNext').addEventListener('click', () => cycleJet(1));
   // double-click the aircraft PREVIEW = shortcut for the SELECT CTA (same gated path, opens mode choice).
   // Scoped to the preview host so double-clicking a skin chip / buy button / select never launches.
@@ -27,16 +25,7 @@ function buildHangar() {
   const ssn = g('ssetNav'); if (ssn) ssn.addEventListener('click', e => { const b = e.target.closest('.ssetbtn'); if (b) { showSettingsSubtab(b.dataset.sset); audio.ui(); } });
   g('redeploy').addEventListener('click', redeployRun);
   const goH = g('goHangar'); if (goH) goH.addEventListener('click', returnToHangar);
-  const td = g('techDeploy'); if (td) td.addEventListener('click', deployFromTech);
-  const trr = g('techReroll'); if (trr) trr.addEventListener('click', rerollDraft);
-  const tg = g('techgrid');
-  if (tg) {
-    let panning = false, sx = 0, sy = 0, sl = 0, stp = 0;
-    tg.addEventListener('pointerdown', e => { panning = true; techPanMoved = false; sx = e.clientX; sy = e.clientY; sl = tg.scrollLeft; stp = tg.scrollTop; });
-    tg.addEventListener('pointermove', e => { if (!panning) return; const dx = e.clientX - sx, dy = e.clientY - sy; if (Math.abs(dx) + Math.abs(dy) > 5) techPanMoved = true; tg.scrollLeft = sl - dx; tg.scrollTop = stp - dy; });
-    const endPan = () => { panning = false; };
-    tg.addEventListener('pointerup', endPan); tg.addEventListener('pointerleave', endPan); tg.addEventListener('pointercancel', endPan);
-  }
+  bindTechControls();
   document.querySelectorAll('.dbtn[data-d]').forEach(b => b.addEventListener('click', () => setDifficulty(+b.dataset.d)));
   setDifficulty(difficulty);
   document.querySelectorAll('.tbtn').forEach(b => b.addEventListener('click', () => setTimeOfDay(+b.dataset.t)));
@@ -47,46 +36,7 @@ function buildHangar() {
   g('modeBack').addEventListener('click', () => { g('modeChoice').classList.remove('show'); audio.ui(); });
   g('endlessBack').addEventListener('click', () => { g('endlessSetup').classList.remove('show'); openModeChoice(); });
   g('endlessStart').addEventListener('click', () => { opMode = false; g('endlessSetup').classList.remove('show'); startGame(selectedJet); });
-  const sv = g('setVol'); if (sv) { sv.value = Math.round(volume * 100); sv.addEventListener('input', () => { volume = sv.value / 100; audio.setMaster(muted ? 0 : volume); saveSettings(); }); }
-  bindToggle('setInvert', 'invertY', invertY, false);
-  bindToggle('setAutoLock', 'autoLock', autoLock);
-  bindToggle('setWingman', 'startWingman', startWingman);
-  const sdu = g('setDevUnlock'); if (sdu) { sdu.checked = devUnlockAll; sdu.addEventListener('change', () => { devUnlockAll = sdu.checked; audio.ui(); saveSettings(); renderJetCard(); }); }
-  bindToggle('setDevUnlockLevels', 'devUnlockLevels', devUnlockLevels);
-  syncDevPanel();
-  const dpb = g('devUnlockBtn'), dpf = g('devPass'), dpd = g('devDeny');
-  const tryDevUnlock = () => {
-    if (!dpf) return;
-    if (dpf.value === 'timbles') { devUnlocked = true; saveSettings(); if (dpd) dpd.hidden = true; dpf.value = ''; syncDevPanel(); audio.ui(); }
-    else { if (dpd) dpd.hidden = false; audio.warn(); const dl = g('devLock'); if (dl) replayClass(dl, 'deny-shake'); }
-  };
-  if (dpb) dpb.addEventListener('click', tryDevUnlock);
-  if (dpf) dpf.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tryDevUnlock(); } });
-  bindToggle('setRival', 'rivalEnabled', rivalEnabled);
-  bindToggle('setGroundWar', 'groundWar', groundWar);
-  bindToggle('setGunLead', 'gunLead', gunLead);
-  const saa = g('setAimAssist'); if (saa) { saa.checked = aimAssist; saa.addEventListener('change', () => { aimAssist = saa.checked; audio.ui(); saveSettings(); updateAimStrengthVis(); }); }
-  bindRange('setAimStrength', 'aimStrength', aimStrength, 1);
-  updateAimStrengthVis();
-  const sm = g('setMute'); if (sm) { sm.checked = muted; sm.addEventListener('change', () => { muted = sm.checked; audio.setMaster(muted ? 0 : volume); saveSettings(); }); }
-  bindRange('setSens', 'controlSensitivity', controlSensitivity, 100);
-  bindSegmentedSettings();
-  const sh = g('setHaptics'); if (sh) { sh.checked = haptics; sh.addEventListener('change', () => { haptics = sh.checked; if (haptics) haptic(20); saveSettings(); }); }
-  bindRange('setBtnOpacity', 'buttonOpacity', buttonOpacity, 100);
-  bindScale('setHudScale', hudScale, 0.6, v => { hudScale = v; }, applyHudScale);
-  bindScale('setUiScale', uiScale, 0.5, v => { uiScale = v; }, applyUiScale);
-  const storedSkin = store.get('skystrike_skin') || 'standard';
-  const storedPalette = store.get('skystrike_palette') || 'amber';
-  applySkin(storedSkin);
-  applyPalette(storedPalette);
-  buildSkinGallery(storedSkin);
-  const spal = g('setPalette');
-  if (spal) { spal.value = storedPalette; spal.addEventListener('change', () => { applyPalette(spal.value); audio.ui(); }); }
-  const sem = g('setEnableMotion'); if (sem) sem.addEventListener('click', () => { mobileControl = 'motion'; enableMotionFlow(); audio.ui(); });
-  const srec = g('setRecenter'); if (srec) srec.addEventListener('click', () => { recenterMotion(); audio.ui(); });
-  installMotionStatus();
-  syncControlSettingsUI();
-  document.querySelectorAll('.langbtn').forEach(b => b.addEventListener('click', () => { if (LANG === b.dataset.lang) return; LANG = b.dataset.lang; saveSettings(); applyLang(); audio.ui(); }));
+  bindSettings();
   applyLang();
   selectJet(selectedJet);
   updateBest();
@@ -101,22 +51,6 @@ function buildHangar() {
   const js = g('jetStage'); if (js) { js.addEventListener('click', onJetMetaClick);
     js.addEventListener('mouseover', onJetMetaHover); js.addEventListener('focusin', onJetMetaHover); }
   renderPilotPanel();
-}
-function bindToggle(id, key, on, sfx = true) {
-  const el = g(id); if (!el) return;
-  el.checked = on;
-  el.addEventListener('change', () => { applySetting(key, el.checked); if (sfx) audio.ui(); });
-}
-// the slider shows value*scale; scale 1 passes the raw slider string through, like the original handler
-function bindRange(id, key, v, scale) {
-  const el = g(id); if (!el) return;
-  el.value = scale === 1 ? v : Math.round(v * scale);
-  el.addEventListener('input', () => applySetting(key, scale === 1 ? el.value : el.value / scale));
-}
-function syncDevPanel() {
-  const lock = g('devLock'), panel = g('devPanel');
-  if (lock) lock.hidden = !!devUnlocked;
-  if (panel) panel.hidden = !devUnlocked;
 }
 const EMBLEM_GLYPHS = { wings: '✈', skull: '☠', star: '★', dragon: 'ᚴ', ace: '◈' };
 function renderPilotPanel() {
@@ -316,6 +250,7 @@ function openEndlessSetup() {
 }
 function setDifficulty(d) {
   difficulty = clamp(d, 0, 2);
+  bindTechControls();
   document.querySelectorAll('.dbtn[data-d]').forEach(b => b.classList.toggle('on', +b.dataset.d === difficulty));
   setTxt('diffdesc', t('diff.desc' + DIFFS[difficulty].key));
   refreshLaunchSub();
@@ -544,58 +479,6 @@ function onJetMetaClick(e) {
 function onJetMetaHover(e) {
   const sk = e.target.closest('.jmskin'); if (!sk) return;
   const lbl = g('jetSkinName'); if (lbl) lbl.textContent = metaText({ id: 'skin.' + sk.dataset.skin }, 'name');
-}
-
-const SKIN_IDS = ['standard', 'futuristic', 'analog', 'manual', 'flat', 'blueprint'];
-function buildSkinGallery(current) {
-  const gal = g('skinGallery');
-  if (!gal) return;
-  if (!gal._built) {
-    gal._built = true;
-    SKIN_IDS.forEach(id => {
-      const card = document.createElement('button');
-      card.type = 'button'; card.className = 'skin-card'; card.dataset.skin = id; card.dataset.id = id;
-      card.setAttribute('role', 'radio');
-      card.innerHTML =
-        '<span class="sc-name"></span>' +
-        '<span class="sc-prev" aria-hidden="true">' +
-          '<span class="pv pv-spd"><i class="pv-dial"></i><i class="pv-needle"></i><b class="pv-val">340</b></span>' +
-          '<span class="pv pv-alt"><i class="pv-dial"></i><i class="pv-needle"></i><b class="pv-val">12.4k</b></span>' +
-          '<span class="pv pv-thr"><i class="pv-bar"></i><i class="pv-dial"></i><i class="pv-needle"></i></span>' +
-        '</span>' +
-        '<span class="sc-desc"></span>';
-      card.addEventListener('click', () => selectSkinCard(id));
-      gal.appendChild(card);
-    });
-    gal.addEventListener('keydown', (e) => {
-      const cur = SKIN_IDS.indexOf(activeSkin);
-      let ni = -1;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') ni = (cur + 1) % SKIN_IDS.length;
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') ni = (cur - 1 + SKIN_IDS.length) % SKIN_IDS.length;
-      if (ni < 0) return;
-      e.preventDefault();
-      selectSkinCard(SKIN_IDS[ni]);
-      const c = gal.children[ni]; if (c) c.focus();
-    });
-  }
-  refreshSkinGallery(current || activeSkin);
-}
-function selectSkinCard(id) {
-  applySkin(id);
-  refreshSkinGallery(id);
-  audio.ui();
-}
-function refreshSkinGallery(current) {
-  const gal = g('skinGallery');
-  if (!gal) return;
-  Array.prototype.forEach.call(gal.children, (card) => {
-    const id = card.dataset.id, on = id === current;
-    card.classList.toggle('sel', on);
-    card.setAttribute('aria-checked', on ? 'true' : 'false');
-    card.tabIndex = on ? 0 : -1;
-    const nm = card.querySelector('.sc-name'); if (nm) nm.textContent = t('skin.' + id);
-    const ds = card.querySelector('.sc-desc'); if (ds) ds.textContent = t('skin.' + id + '.d');
-  });
 }
 
 function initPreviewDrag() {

@@ -61,6 +61,76 @@ function applyLang() {
   if (isShown('meta')) renderMetaScreen();
 }
 
+function updateAimStrengthVis() { const r = g('rowAimStrength'); if (r) r.style.display = aimAssist ? '' : 'none'; }
+function syncDevPanel() {
+  const lock = g('devLock'), panel = g('devPanel');
+  if (lock) lock.hidden = !!devUnlocked;
+  if (panel) panel.hidden = !devUnlocked;
+}
+function bindDeveloperPanel() {
+  syncDevPanel();
+  const dpb = g('devUnlockBtn'), dpf = g('devPass'), dpd = g('devDeny');
+  const tryDevUnlock = () => {
+    if (!dpf) return;
+    if (dpf.value === 'timbles') { devUnlocked = true; saveSettings(); if (dpd) dpd.hidden = true; dpf.value = ''; syncDevPanel(); audio.ui(); }
+    else { if (dpd) dpd.hidden = false; audio.warn(); const dl = g('devLock'); if (dl) replayClass(dl, 'deny-shake'); }
+  };
+  if (dpb) dpb.addEventListener('click', tryDevUnlock);
+  if (dpf) dpf.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tryDevUnlock(); } });
+}
+function bindToggle(id, key, value, after = () => audio.ui()) {
+  const input = g(id);
+  input.checked = value;
+  input.addEventListener('change', () => {
+    applySetting(key, input.checked);
+    after?.();
+  });
+}
+function bindRange(id, key, value, scale = 100, after) {
+  const input = g(id);
+  input.value = Math.round(value * scale);
+  input.addEventListener('input', () => {
+    applySetting(key, input.valueAsNumber / scale);
+    after?.();
+  });
+}
+function bindSettings() {
+  const updateVolume = () => audio.setMaster(muted ? 0 : volume);
+  bindRange('setVol', 'volume', volume, 100, updateVolume);
+  bindToggle('setMute', 'muted', muted, updateVolume);
+  bindToggle('setInvert', 'invertY', invertY, null);
+  bindToggle('setAutoLock', 'autoLock', autoLock);
+  bindToggle('setWingman', 'startWingman', startWingman);
+  bindToggle('setDevUnlock', 'devUnlockAll', devUnlockAll, () => { audio.ui(); renderJetCard(); });
+  bindToggle('setDevUnlockLevels', 'devUnlockLevels', devUnlockLevels);
+  bindDeveloperPanel();
+  bindToggle('setRival', 'rivalEnabled', rivalEnabled);
+  bindToggle('setGroundWar', 'groundWar', groundWar);
+  bindToggle('setGunLead', 'gunLead', gunLead);
+  bindToggle('setAimAssist', 'aimAssist', aimAssist, () => { audio.ui(); updateAimStrengthVis(); });
+  bindRange('setAimStrength', 'aimStrength', aimStrength, 1);
+  updateAimStrengthVis();
+  bindToggle('setMouseFlight', 'mouseFlight', mouseFlight);
+  bindToggle('setHaptics', 'haptics', haptics, () => { if (haptics) haptic(20); });
+  bindRange('setSens', 'controlSensitivity', controlSensitivity);
+  bindRange('setBtnOpacity', 'buttonOpacity', buttonOpacity);
+  bindSegmentedSettings();
+  bindRange('setBtnOpacity', 'buttonOpacity', buttonOpacity, 100);
+  bindScale('setHudScale', hudScale, 0.6, v => { hudScale = v; }, applyHudScale);
+  bindScale('setUiScale', uiScale, 0.5, v => { uiScale = v; }, applyUiScale);
+  const storedSkin = store.get('skystrike_skin') || 'standard';
+  const storedPalette = store.get('skystrike_palette') || 'amber';
+  applySkin(storedSkin);
+  applyPalette(storedPalette);
+  buildSkinGallery(storedSkin);
+  const spal = g('setPalette');
+  if (spal) { spal.value = storedPalette; spal.addEventListener('change', () => { applyPalette(spal.value); audio.ui(); }); }
+  const sem = g('setEnableMotion'); if (sem) sem.addEventListener('click', () => { mobileControl = 'motion'; enableMotionFlow(); audio.ui(); });
+  const srec = g('setRecenter'); if (srec) srec.addEventListener('click', () => { recenterMotion(); audio.ui(); });
+  installMotionStatus();
+  syncControlSettingsUI();
+  document.querySelectorAll('.langbtn').forEach(b => b.addEventListener('click', () => { if (LANG === b.dataset.lang) return; LANG = b.dataset.lang; saveSettings(); applyLang(); audio.ui(); }));
+}
 function bindScale(id, value, min, set, apply) {
   const select = g(id);
   if (select) {
@@ -102,8 +172,7 @@ function syncControlSettingsUI() {
   }
   const sh = g('setHaptics'); if (sh) sh.checked = haptics;
   const sbo = g('setBtnOpacity'); if (sbo) sbo.value = Math.round(buttonOpacity * 100);
-  const smf = g('setMouseFlight');
-  if (smf) { smf.checked = mouseFlight; if (!smf._bound) { smf._bound = true; smf.addEventListener('change', () => { mouseFlight = smf.checked; audio.ui(); saveSettings(); }); } }
+  g('setMouseFlight').checked = mouseFlight;
 }
 function enableMotionFlow() {
   const note = g('motionNote'), txt = g('motionNoteTxt');
@@ -167,4 +236,56 @@ function saveSettings() {
     lang: LANG, controlSensitivity, hudScale, uiScale, controlScheme,
     mobileControl, motionAggression, haptics, buttonOpacity, buttonLayout, gfxQuality, unitSystem
   }));
+}
+
+const SKIN_IDS = ['standard', 'futuristic', 'analog', 'manual', 'flat', 'blueprint'];
+function buildSkinGallery(current) {
+  const gal = g('skinGallery');
+  if (!gal) return;
+  if (!gal._built) {
+    gal._built = true;
+    SKIN_IDS.forEach(id => {
+      const card = document.createElement('button');
+      card.type = 'button'; card.className = 'skin-card'; card.dataset.skin = id; card.dataset.id = id;
+      card.setAttribute('role', 'radio');
+      card.innerHTML =
+        '<span class="sc-name"></span>' +
+        '<span class="sc-prev" aria-hidden="true">' +
+          '<span class="pv pv-spd"><i class="pv-dial"></i><i class="pv-needle"></i><b class="pv-val">340</b></span>' +
+          '<span class="pv pv-alt"><i class="pv-dial"></i><i class="pv-needle"></i><b class="pv-val">12.4k</b></span>' +
+          '<span class="pv pv-thr"><i class="pv-bar"></i><i class="pv-dial"></i><i class="pv-needle"></i></span>' +
+        '</span>' +
+        '<span class="sc-desc"></span>';
+      card.addEventListener('click', () => selectSkinCard(id));
+      gal.appendChild(card);
+    });
+    gal.addEventListener('keydown', (e) => {
+      const cur = SKIN_IDS.indexOf(activeSkin);
+      let ni = -1;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') ni = (cur + 1) % SKIN_IDS.length;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') ni = (cur - 1 + SKIN_IDS.length) % SKIN_IDS.length;
+      if (ni < 0) return;
+      e.preventDefault();
+      selectSkinCard(SKIN_IDS[ni]);
+      const c = gal.children[ni]; if (c) c.focus();
+    });
+  }
+  refreshSkinGallery(current || activeSkin);
+}
+function selectSkinCard(id) {
+  applySkin(id);
+  refreshSkinGallery(id);
+  audio.ui();
+}
+function refreshSkinGallery(current) {
+  const gal = g('skinGallery');
+  if (!gal) return;
+  Array.prototype.forEach.call(gal.children, (card) => {
+    const id = card.dataset.id, on = id === current;
+    card.classList.toggle('sel', on);
+    card.setAttribute('aria-checked', on ? 'true' : 'false');
+    card.tabIndex = on ? 0 : -1;
+    const nm = card.querySelector('.sc-name'); if (nm) nm.textContent = t('skin.' + id);
+    const ds = card.querySelector('.sc-desc'); if (ds) ds.textContent = t('skin.' + id + '.d');
+  });
 }

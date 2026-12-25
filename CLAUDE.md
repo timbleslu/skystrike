@@ -36,6 +36,7 @@ Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` 
 | File | Owns |
 |---|---|
 | `core.js` | Pure cores: math, weather, boss phases, wave composition (`composeWave` — rng draw order is a contract), AWACS, aim-assist, steering, targeting, enemy tactical state, campaign progression/rewards, raids/convoys/escort outcomes, terrain height, instruments, units |
+| `prefs.js` | Settings registry, defaults, validation, ordered apply hooks and saved data repair |
 | `globals.js` | Shared runtime state (`player`, `enemies`, `missiles`, `run` via `freshRun()`, campaign flags) + multi-file scratch (`t1…tA`, `q1/q2`) + palettes/skins |
 | `i18n.js` + `lang/messages.js` | `t(key)`/`tf(key,vars)`/`jetText`/`techText`/`metaText`; one row per key (EN, ZH, KO) |
 | `engine.js` | Renderer, biomes, ground scatter, post (bloom, grade, sun lens flare; `renderFrame()` — never `renderer.render`), env map, particle pool |
@@ -58,7 +59,7 @@ Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` 
 | `nav.js` | Full-screen router `SCREENS`/`showScreen`, Esc = BACK (`MENU_BACK`) |
 | `ui-flow.js` | Shared range/run debrief, run lifecycle (`startGame`/`gameOver`/`endRun`), `clearArenaEntities` and hangar return |
 | `ui-campaign.js` | Campaign screens (theater → dossier → sortie map → briefing → debriefs), `launchLevel`, `beginCampaignEnd` |
-| `ui-hangar.js` · `ui-tech.js` · `ui-settings.js` | Hangar, jet preview, perks, settings UI · tech tree + armory · settings persistence, data-i18n labels and data-manual sections in index.html, `applyLang` |
+| `ui-hangar.js` · `ui-tech.js` · `ui-settings.js` | Hangar, jet preview, perks · tech tree + armory · settings UI and persistence, data-i18n labels and data-manual sections in index.html, `applyLang` |
 | `controls.js` | Input seam `flightInput` (touch stick / mouse / motion), touch buttons, haptics |
 | `storage.js` | The ONLY `localStorage` access (`store.get/set`) |
 

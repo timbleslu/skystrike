@@ -44,6 +44,20 @@ function nodeState(node) {
   if (!reqSatisfied(node, owns, TECH_BY_ID, groundWar)) return 'locked';
   return player.tp >= nodeCost(node) ? 'avail' : 'cantafford';
 }
+function bindTechControls() {
+  g('wpCancel').addEventListener('click', () => { closeWingPicker(); audio.ui(); });
+  const td = g('techDeploy'); if (td) td.addEventListener('click', deployFromTech);
+  const trr = g('techReroll'); if (trr) trr.addEventListener('click', rerollDraft);
+  const tg = g('techgrid');
+  if (tg) {
+    let panning = false, sx = 0, sy = 0, sl = 0, stp = 0;
+    tg.addEventListener('pointerdown', e => { panning = true; techPanMoved = false; sx = e.clientX; sy = e.clientY; sl = tg.scrollLeft; stp = tg.scrollTop; });
+    tg.addEventListener('pointermove', e => { if (!panning) return; const dx = e.clientX - sx, dy = e.clientY - sy; if (Math.abs(dx) + Math.abs(dy) > 5) techPanMoved = true; tg.scrollLeft = sl - dx; tg.scrollTop = stp - dy; });
+    const endPan = () => { panning = false; };
+    tg.addEventListener('pointerup', endPan); tg.addEventListener('pointerleave', endPan); tg.addEventListener('pointercancel', endPan);
+  }
+}
+
 function openTechScreen() {
   if (!player) return;
   techTab = 'tech';
