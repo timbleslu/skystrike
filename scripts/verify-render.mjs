@@ -19,11 +19,11 @@ async function checkQuality(quality) {
     gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     const colors = new Set();
     for (let i = 0; i < pixels.length; i += 4 * 37) colors.add((pixels[i] >> 4) << 8 | (pixels[i + 1] >> 4) << 4 | pixels[i + 2] >> 4);
-    return { tier: gfxTier, state, colors: colors.size, glError: gl.getError() };
+    return { tier: gfxTier, state: game.state, colors: colors.size, glError: gl.getError() };
   });
   const hangar = await look();
   await page.evaluate(() => {
-    startGame(selectedJet);
+    startGame(settings.selectedJet);
     for (let i = 0; i < 90; i++) { player.invuln = 9; stepFlight(1 / 60); }
     fireMissile();
     explode(player.group.position.clone().add(new THREE.Vector3(25, 8, -70)), true);

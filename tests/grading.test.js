@@ -1,7 +1,5 @@
-'use strict';
-global.store = { get: () => null, set: () => {} };
-const assert = require('assert');
-const { gradeRun } = require('../js/meta.js');
+import assert from 'node:assert';
+import { gradeRun } from '../js/meta.js';
 
 function perfectRun(waves) {
   waves = waves || 10;

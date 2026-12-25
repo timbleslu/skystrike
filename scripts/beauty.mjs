@@ -40,7 +40,7 @@ for (const [name, yaw] of frames) {
     hangarPreview.yaw = yaw;
   }, { yaw, thr });
   await page.waitForTimeout(150);
-  await page.screenshot({ path: `${prefix}-jet-${name}.png` });
+  await page.screenshot({ path: `.scratch/shots/${prefix}-jet-${name}.png` });
 }
 
 await page.evaluate(() => {
@@ -54,7 +54,7 @@ await page.evaluate(() => {
   camera.position.set(-3, 7, -20); camera.lookAt(0, 5.5, 0);
 });
 await page.waitForTimeout(150);
-await page.screenshot({ path: `${prefix}-ordnance.png` });
+await page.screenshot({ path: `.scratch/shots/${prefix}-ordnance.png` });
 
 await close();
-console.log('done:', prefix);
+console.log(`saved .scratch/shots/${prefix}-*.png`);

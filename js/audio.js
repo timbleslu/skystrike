@@ -1,3 +1,9 @@
+/* SKYSTRIKE — audio.js: the sound engine: cannon, engine, warnings, menu cues, and the samples in assets/audio. */
+import { clamp } from './core.js';
+import { settings } from './prefs.js';
+import { game, weather } from './state.js';
+import { camera } from './engine.js';
+
 // Per-jet engine timbre table: baseAdd shifts the idle pitch, ratio scales the 2nd oscillator,
 // lpAdd opens/closes the filter for brighter vs throatier tones.
 const JET_ENG_PARAMS = {
@@ -14,12 +20,12 @@ const JET_ENG_PARAMS = {
   'F-47':   { baseAdd:-12, ratio: 1.38, lpAdd: -60 },
   'J-50':   { baseAdd:  3, ratio: 1.54, lpAdd:  10 },
 };
-const EFFECT_FILES = ['cannon', 'cannon-alt', 'launch', 'blast', 'flares', 'burner', 'roll', 'shield', 'impact', 'vent', 'ready', 'discharge', 'phase', 'plasma', 'servo'];
+export const EFFECT_FILES = ['cannon', 'cannon-alt', 'launch', 'blast', 'flares', 'burner', 'roll', 'shield', 'impact', 'vent', 'ready', 'discharge', 'phase', 'plasma', 'servo'];
 const PITCH_VARIATION = [0, -0.04, 0.025, -0.015, 0.04, 0.01];
 
 // Borrowed specials use their own ID and sound the same in either slot.
 // Each texture gets a unique cockpit signal that also works before its sample loads.
-const SPECIAL_SOUNDS = {
+export const SPECIAL_SOUNDS = {
   'F-22':  { clip: 'plasma', rate: 0.87, from: 90, to: 680, duration: 0.49 },       // overdrive
   'SU-57': { clip: 'roll', rate: 1.45, gain: 0.35, from: 440, to: 55, duration: 0.21 },         // cobra
   'J-20':  { clip: 'discharge', rate: 0.92, gain: 0.23, from: 1660, to: 65, duration: 0.38 },  // EMP
@@ -33,7 +39,7 @@ const SPECIAL_SOUNDS = {
   'J-50':  { clip: 'plasma', rate: 1.29, from: 350, to: 1680, duration: 0.21, pulses: 2 },
 };
 
-class AudioEngine {
+export class AudioEngine {
   constructor() {
     this.on = false;
     this.voices = {};
@@ -44,7 +50,7 @@ class AudioEngine {
     if (!C) return;
     this.ctx = new C();
     this.master = this.ctx.createGain();
-    this.master.gain.value = muted ? 0 : volume;
+    this.master.gain.value = settings.muted ? 0 : settings.volume;
     this.master.connect(this.ctx.destination);
     const b = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
     const d = b.getChannelData(0);
@@ -129,7 +135,7 @@ class AudioEngine {
     this.engGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
   }
   setEngineJet(jetId, thr, sf) {
-    if (!this.on || paused || state !== 'playing') return;
+    if (!this.on || game.paused || game.state !== 'playing') return;
     this.engineActive = true;
     const p = JET_ENG_PARAMS[jetId] || JET_ENG_PARAMS['FT-1'];
     const t = this.ctx.currentTime;
@@ -302,7 +308,7 @@ class AudioEngine {
   }
   tickAmbience() {
     if (!this.on) return;
-    const flying = state === 'playing' && !paused;
+    const flying = game.state === 'playing' && !game.paused;
     if (!flying) this.stopEngine();
     this.setRain(flying && weather.type === 'storm');
   }
@@ -332,4 +338,4 @@ class AudioEngine {
     cs.stop(cStart + 0.5);
   }
 }
-const audio = new AudioEngine();
+export const audio = new AudioEngine();

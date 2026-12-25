@@ -1,25 +1,19 @@
-'use strict';
-// ---- Node seams: stateful storage + dev toggle the browser supplies via globals.js ----
-let _kv = {};
-global.store = { get(k) { return k in _kv ? _kv[k] : null; }, set(k, v) { _kv[k] = String(v); } };
-global.devUnlockAll = false;
-
-const assert = require('assert');
-global.vetRank = require('../js/core.js').vetRank;
-const {
+import assert from 'node:assert';
+import { saved } from './lib/browser-storage.js';
+import {
   spAward, perkCost, applyMetaPerks, stampVeterancy, sanitizeCallsign, emblemUnlocked,
   freshMeta, validMeta, loadMeta, saveMeta,
   perkLevel, perkMaxed, perkUnlocked, buyPerk,
   jetUnlocked, jetCost, buyJet, skinOwned, skinCost, buySkin,
   achEarned, grantAch, checkAchievements,
-  META_KEY, META_VERSION,
-} = require('../js/meta.js');
-const { bossRushNext, bossRushDone, betterTime, vetRank, VET_THRESHOLDS } = require('../js/core.js');
+  META_KEY, META_VERSION
+} from '../js/meta.js';
+import { bossRushNext, bossRushDone, betterTime, vetRank, VET_THRESHOLDS } from '../js/core.js';
 
 const BOSS_RUSH_TOTAL = 5;
 
-function setMeta(obj) { _kv[META_KEY] = JSON.stringify(obj); loadMeta(); }
-function getMeta() { saveMeta(); return JSON.parse(_kv[META_KEY]); }
+function setMeta(obj) { saved[META_KEY] = JSON.stringify(obj); loadMeta(); }
+function getMeta() { saveMeta(); return JSON.parse(saved[META_KEY]); }
 
 const zeroRun = { kills: 0, ground: 0, boss: 0, escortKills: 0, waveReached: 0, rivalLevel: 0 };
 assert.strictEqual(spAward(zeroRun, { score: 0 }), 0, 'do-nothing run pays 0 SP');
@@ -145,7 +139,7 @@ assert.ok(!validMeta(null), 'null rejected');
 assert.ok(!validMeta({}), 'empty object rejected');
 assert.ok(!validMeta({ sp: -5, jets: {}, skins: {}, perks: {}, ach: {} }), 'negative sp rejected');
 assert.ok(!validMeta({ sp: 0, jets: {}, skins: {}, perks: {} }), 'missing ach rejected');
-_kv = {}; _kv[META_KEY] = '{ not json';
+saved[META_KEY] = '{ not json';
 loadMeta();
 let mGarbage = getMeta();
 assert.ok(validMeta(mGarbage), 'garbage save -> fresh meta');
@@ -155,7 +149,7 @@ let mRt = getMeta();
 assert.strictEqual(mRt.sp, 777, 'SP persisted across load');
 assert.strictEqual(mRt.perks.hull, 3, 'perk level persisted');
 assert.strictEqual(mRt.jets['J-20'], true, 'unlocked jet persisted');
-_kv = {}; _kv[META_KEY] = JSON.stringify({ v: 1, sp: 0, jets: {}, skins: {}, perks: {}, ach: {}, stars: {} });
+saved[META_KEY] = JSON.stringify({ v: 1, sp: 0, jets: {}, skins: {}, perks: {}, ach: {}, stars: {} });
 loadMeta();
 assert.strictEqual(getMeta().jets['FT-1'], true, 'FT-1 (sole starter) re-seeded on load');
 assert.ok(!getMeta().jets['F-22'], 'F-22 stays locked on load (no longer a starter)');
@@ -203,7 +197,7 @@ let mFields = getMeta();
 assert.strictEqual(mFields.callsign, 'VIPER', 'callsign persists across save/load');
 assert.strictEqual(mFields.emblem, 'skull', 'emblem persists across save/load');
 assert.strictEqual(mFields.patches.skull, true, 'patch ownership persists across save/load');
-_kv = {}; _kv[META_KEY] = JSON.stringify({ v: 1, sp: 0, jets: {}, skins: {}, perks: {}, ach: {} });
+saved[META_KEY] = JSON.stringify({ v: 1, sp: 0, jets: {}, skins: {}, perks: {}, ach: {} });
 loadMeta();
 let mHeal = getMeta();
 assert.strictEqual(mHeal.callsign, '', 'legacy save healed: callsign defaults to empty');
@@ -219,8 +213,8 @@ let mBr = getMeta();
 assert.strictEqual(mBr.bossRushUnlocked, true, 'boss-rush unlock persists across load');
 assert.strictEqual(mBr.bossRushBest, 142, 'boss-rush best time persists across load');
 assert.strictEqual(mBr.sp, 90, 'SP intact alongside the new boss-rush fields');
-_kv = {}; _kv[META_KEY] = JSON.stringify({ v: 1, sp: 555, jets: { 'J-20': true }, skins: {}, perks: { hull: 4 }, ach: {} });
-assert.ok(validMeta(JSON.parse(_kv[META_KEY])), 'legacy save (no boss-rush fields) still validates — validMeta stayed lenient');
+saved[META_KEY] = JSON.stringify({ v: 1, sp: 555, jets: { 'J-20': true }, skins: {}, perks: { hull: 4 }, ach: {} });
+assert.ok(validMeta(JSON.parse(saved[META_KEY])), 'legacy save (no boss-rush fields) still validates — validMeta stayed lenient');
 loadMeta();
 let mLegacy = getMeta();
 assert.strictEqual(mLegacy.sp, 555, 'legacy save keeps its SP (no progression wipe)');
@@ -274,15 +268,15 @@ stampVeterancy(null, 5);
 assert.strictEqual(Object.keys(getMeta().veterancy).length, 2, 'a null jetId adds no entry');
 console.log('ok - stampVeterancy: per-jet accumulation, other jets untouched, zero/null runs are no-ops');
 
-_kv = {}; _kv[META_KEY] = JSON.stringify({ v: 1, sp: 321, jets: { 'J-20': true }, skins: {}, perks: { hull: 2 }, ach: {} });
-assert.ok(validMeta(JSON.parse(_kv[META_KEY])), 'legacy save (no veterancy field) still validates — validMeta stayed lenient');
+saved[META_KEY] = JSON.stringify({ v: 1, sp: 321, jets: { 'J-20': true }, skins: {}, perks: { hull: 2 }, ach: {} });
+assert.ok(validMeta(JSON.parse(saved[META_KEY])), 'legacy save (no veterancy field) still validates — validMeta stayed lenient');
 loadMeta();
 let mVetHeal = getMeta();
 assert.deepStrictEqual(mVetHeal.veterancy, {}, 'legacy save healed: veterancy defaults to an empty object');
 assert.strictEqual(mVetHeal.sp, 321, 'legacy save keeps its SP (no progression wipe)');
 assert.strictEqual(mVetHeal.perks.hull, 2, 'legacy save keeps its perk levels');
 assert.strictEqual(mVetHeal.jets['J-20'], true, 'legacy save keeps its unlocked jets');
-_kv = {}; _kv[META_KEY] = JSON.stringify({ v: 1, sp: 5, jets: {}, skins: {}, perks: {}, ach: {}, veterancy: 'oops' });
+saved[META_KEY] = JSON.stringify({ v: 1, sp: 5, jets: {}, skins: {}, perks: {}, ach: {}, veterancy: 'oops' });
 loadMeta();
 assert.deepStrictEqual(getMeta().veterancy, {}, 'a corrupt veterancy field heals to {}');
 console.log('ok - veterancy heal: legacy/corrupt saves gain veterancy:{} on load, progression preserved');

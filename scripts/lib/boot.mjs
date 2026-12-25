@@ -2,7 +2,7 @@
 
      const { page, boot, shoot, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
      await boot();                                              // a returning player's hangar, in English
-     await page.evaluate(() => { startGame(selectedJet); stepFrames(60); });
+     await page.evaluate(() => { startGame(settings.selectedJet); stepFrames(60); });
      ...assertions...
      await shoot('my-check.png');                               // only saved with GATE_SHOTS=1, to .scratch/gates/
      await close();                                             // reports page errors and fails the gate on any
@@ -17,7 +17,7 @@
    boot() navigates, so attach any page listeners of your own before calling it. */
 import { chromium } from 'playwright';
 import http from 'node:http';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gameHandler } from './serve.mjs';
@@ -31,6 +31,21 @@ function skipDrawing() {
       context.prototype[draw] = () => {};
     }
   }
+}
+
+/* The game keeps its functions and state inside modules. This gives page.evaluate every exported name, always at
+   its current value. Change state the way the game does (game.wave = 5, setPlayer(null)); assigning to a bare
+   name throws, because it would only change this copy. */
+async function exposeModules(files) {
+  const modules = await Promise.all(files.map(file => import('/js/' + file)));
+  for (const module of modules) for (const name of Object.keys(module)) {
+    Object.defineProperty(window, name, {
+      configurable: true,
+      get: () => module[name],
+      set() { throw new Error(`${name} belongs to its module and cannot be replaced from a gate`); },
+    });
+  }
+  window.THREE = await import('/vendor/three.module.min.js');
 }
 
 function returningPlayer() {
@@ -55,7 +70,8 @@ function stopLoop() {
 export async function launchGame(opts = {}) {
   const { viewport = { width: 1280, height: 720 }, initScript } = opts;
   const saveShots = process.env.GATE_SHOTS === '1';
-  const server = http.createServer(gameHandler(opts.directory || ROOT, opts.compress));
+  const directory = opts.directory || ROOT;
+  const server = http.createServer(gameHandler(directory, opts.compress));
   await new Promise(done => server.listen(0, '127.0.0.1', done));
   const port = server.address().port;
   const browser = await chromium.launch().catch(err => { server.close(); throw err; });
@@ -71,6 +87,7 @@ export async function launchGame(opts = {}) {
 
   const boot = async () => {
     await page.goto(`http://127.0.0.1:${port}/`);
+    await page.evaluate(exposeModules, readdirSync(path.join(directory, 'js'), { recursive: true }).filter(file => file.endsWith('.js')));
     await page.evaluate(() => document.fonts.ready.then(() => {}));
   };
   const shoot = async (name, target = page) => {

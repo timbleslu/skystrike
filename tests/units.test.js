@@ -1,7 +1,6 @@
-'use strict';
 // HUD display-unit conversion (pure). Sim speed = knots, altitude = feet. 'imperial' => mph + ft
-const assert = require('assert');
-const { speedDisplay, altDisplay } = require('../js/core.js');
+import assert from 'node:assert';
+import { speedDisplay, altDisplay } from '../js/core.js';
 
 assert.deepStrictEqual(speedDisplay(0, 'imperial'), { value: 0, unit: 'mph' }, '0 kt -> 0 mph');
 assert.strictEqual(speedDisplay(100, 'imperial').value, 115, '100 kt -> 115 mph');

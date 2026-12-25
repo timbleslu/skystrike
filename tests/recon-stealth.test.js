@@ -1,10 +1,9 @@
-'use strict';
 // Non-combat mission cores (feature 2026-06: RECON + STEALTH). The shared waypoint primitive +
-const assert = require('assert');
-const {
+import assert from 'node:assert';
+import {
   reconProgress, nextWaypoint, detectionDelta,
-  reconWon, stealthWon,
-} = require('../js/core.js');
+  reconWon, stealthWon
+} from '../js/core.js';
 
 const wps = (...pts) => pts.map(p => ({ x: p[0], y: p[1], z: p[2], hit: !!p[3] }));
 

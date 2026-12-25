@@ -1,8 +1,14 @@
-// Exercise the packaged loaders without downloading or decoding any models.
-// Keep asset names in the game, so new biomes and unit types get checked too.
+// Runs the packaged game's own loaders without downloading or decoding any model, and checks that every file they
+// ask for was packaged. Asset names stay in the game, so new biomes and unit types get checked too.
 import { readFileSync, statSync } from 'node:fs';
-import vm from 'node:vm';
-import * as THREE from 'three';
+import { TextureLoader } from '../www/vendor/three.module.min.js';
+import { GLTFLoader } from '../www/vendor/GLTFLoader.js';
+import { EFFECT_FILES } from '../www/js/audio.js';
+import { loadFlipbooks } from '../www/js/fx-flip.js';
+import { loadTerrainPhotos } from '../www/js/gfx-textures.js';
+import { loadJetModels } from '../www/js/models.js';
+import { MUSIC_FLIGHT, MUSIC_MENU } from '../www/js/music.js';
+import { loadProps, loadUnitModels } from '../www/js/props.js';
 
 const html = readFileSync('www/index.html', 'utf8');
 const ids = new Set();
@@ -12,30 +18,14 @@ for (const [, id] of html.matchAll(/\sid="([^"]+)"/g)) {
 }
 
 const requests = new Set();
-class CaptureLoader {
-  register() {}
-  setDecoderPath() {}
-  setDRACOLoader() {}
-  load(url) {
-    requests.add(url);
-    return { userData: {} };
-  }
-}
-const game = vm.createContext({
-  gfxTier: 'high',
-  THREE: { ...THREE, TextureLoader: CaptureLoader, GLTFLoader: CaptureLoader, DRACOLoader: CaptureLoader }
-});
-for (const file of ['gfx-textures', 'fx-flip', 'props', 'models', 'audio', 'music']) {
-  const filename = 'www/js/' + file + '.js';
-  vm.runInContext(readFileSync(filename, 'utf8'), game, { filename });
-}
-for (const load of ['loadTerrainPhotos', 'loadFlipbooks', 'loadProps', 'loadUnitModels', 'loadJetModels']) {
+TextureLoader.prototype.load = GLTFLoader.prototype.load = url => { requests.add(url); return { userData: {} }; };
+for (const load of [loadTerrainPhotos, loadFlipbooks, loadProps, loadUnitModels, loadJetModels]) {
   const before = requests.size;
-  game[load]();
-  if (requests.size === before) throw Error(load + ' made no asset requests');
+  load();
+  if (requests.size === before) throw Error(load.name + ' made no asset requests');
 }
-for (const name of vm.runInContext('EFFECT_FILES', game)) requests.add('assets/audio/' + name + '.wav');
-for (const name of vm.runInContext('[...MUSIC_MENU, ...MUSIC_FLIGHT]', game)) requests.add('assets/music/' + name + '.mp3');
+for (const name of EFFECT_FILES) requests.add('assets/audio/' + name + '.wav');
+for (const name of [...MUSIC_MENU, ...MUSIC_FLIGHT]) requests.add('assets/music/' + name + '.mp3');
 for (const url of requests) {
   if (url.endsWith('.glb')) {
     const bytes = readFileSync('www/' + url);

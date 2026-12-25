@@ -1,6 +1,5 @@
-'use strict';
-const assert = require('assert');
-const { TUTORIAL_STEPS, TUTORIAL_DONE, tutorialNext } = require('../js/core.js');
+import assert from 'node:assert';
+import { TUTORIAL_STEPS, TUTORIAL_DONE, tutorialNext } from '../js/core.js';
 
 assert.strictEqual(tutorialNext(0, 'pitched'), 1, 'pitch advances step 0 -> 1');
 assert.strictEqual(tutorialNext(1, 'throttled'), 2, 'throttle advances step 1 -> 2');

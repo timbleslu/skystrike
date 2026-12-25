@@ -1,14 +1,18 @@
 /* SKYSTRIKE — hud.js: canvas HUD renderer. Reads global game state, writes the 2D canvas context. No DOM. */
-// Colour roles as rgb triplets — the canvas twin of the CSS semantic tokens. ONE red (danger) for lock,
-// locked, missile and enemy markers; boss keeps its magenta as a deliberate identity exception.
-const HUD = {
-  primary: '255,185,56',  primaryBright: '255,211,107',
-  danger: '255,59,59',    warn: '255,122,31',
-  ok: '77,255,160',       reward: '255,225,77',
-  velvec: '90,255,180',   ink: '207,230,214',  dim: '111,145,128',
-  rival: '255,90,42',     boss: '255,80,220',   waypoint: '255,138,28'
-};
-function rgba(rgb, a) { return 'rgba(' + rgb + ',' + a + ')'; }
+import { clamp, DEG, lerp, nextWaypoint, TWO_PI } from './core.js';
+import { enemies, game, loots, missiles, mission, player, run, sortie, weather, wingmen } from './state.js';
+import { fwdOf, fwdQ, rightOf, t1, t2, t3, t4, t5, upOf } from './vec.js';
+import { HUD, HUDFONT, prefersReducedMotion, rgba } from './theme.js';
+import { t, tf } from './i18n.js';
+import { audio } from './audio.js';
+import { camera, H, h2d, radarCanvas, radarCtx, terrainH, W } from './engine.js';
+import { STEALTH_CONE_HALF } from './entities.js';
+import { rival } from './rival.js';
+import { levelRunDelta, runKills, STAR_KILL_FRAC, starCondLive } from './meta.js';
+import { allies, fmtClock, objectiveText, playerAGL } from './missions.js';
+import { lowHull } from './combat.js';
+import { projectPoint, weatherLabel } from './ui-hud.js';
+import { drawRangeHud, drawRangeSight, rangeRun } from './range.js';
 
 // projectPoint outs (no per-call alloc). Each call site owns one while its result is live.
 const _spA = {}, _spB = {}, _spC = {}, _spRing = {}, _spEnemy = {}, _spMsl = {};
@@ -25,29 +29,29 @@ function hudFmtDist(d) { return d >= 1000 ? (d / 1000).toFixed(1) + t('hud.km') 
 function hudOnScreen(p) { return !p.behind && p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H; }
 function hpRgb(f) { return f > 0.5 ? HUD.ok : f > 0.25 ? HUD.reward : HUD.danger; }
 // UI-size: scale the marker drawn next around its screen anchor (caller restores)
-function hudScaleAt(ctx, x, y, k) { ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.translate(-x, -y); }
+export function hudScaleAt(ctx, x, y, k) { ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.translate(-x, -y); }
 function diamondPath(ctx, x, y, s) {
   ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath();
 }
 
 // Big centre flash on every objective transition (fired by missions.js).
-let objectiveCallout = { text: '', phase: 0, total: 1, t0: -1e9 };
 const OBJ_CALLOUT_DUR = 3.0, OBJ_CALLOUT_FADE = 0.6;
-function fireObjectiveCallout(text, phase, total) {
-  objectiveCallout = { text: text || '', phase: phase || 0, total: total || 1, t0: simTime };
+export function fireObjectiveCallout(text, phase, total) {
+  game.objectiveCallout = { text: text || '', phase: phase || 0, total: total || 1, t0: run.time };
 }
 function drawObjectiveCallout(ctx, cx, cy, k) {
-  if (!objectiveCallout.text) return;
-  const el = simTime - objectiveCallout.t0;
-  if (el < 0 || el > OBJ_CALLOUT_DUR) return;
+  const callout = game.objectiveCallout;
+  if (!callout) return;
+  const el = run.time - callout.t0;
+  if (el > OBJ_CALLOUT_DUR) return;
   const a = el > OBJ_CALLOUT_DUR - OBJ_CALLOUT_FADE ? Math.max(0, (OBJ_CALLOUT_DUR - el) / OBJ_CALLOUT_FADE) : 1;
   const yc = cy - 96 * k, bigFont = 'bold ' + (36 * k) + 'px ' + HUDFONT;
   let head = t('objective.new');
-  if (objectiveCallout.total > 1) head += '   ' + objectiveCallout.phase + '/' + objectiveCallout.total;
+  if (callout.total > 1) head += '   ' + callout.phase + '/' + callout.total;
   ctx.save();
   ctx.textAlign = 'center';
   ctx.font = bigFont;
-  const lineW = ctx.measureText(objectiveCallout.text).width;
+  const lineW = ctx.measureText(callout.text).width;
   ctx.font = 'bold ' + (18 * k) + 'px ' + HUDFONT;
   const headW = ctx.measureText(head).width;
   const bw = Math.max(lineW, headW) + 56 * k, bh = 74 * k;
@@ -59,9 +63,13 @@ function drawObjectiveCallout(ctx, cx, cy, k) {
   ctx.fillText(head, cx, yc + 16 * k);
   ctx.fillStyle = rgba(HUD.primaryBright, 0.98 * a);
   ctx.font = bigFont; ctx.textBaseline = 'top';
-  ctx.fillText(objectiveCallout.text, cx, yc + 24 * k);
+  ctx.fillText(callout.text, cx, yc + 24 * k);
   ctx.restore();
 }
+// Hit chevrons and floating damage numbers. drawHUD ages and draws them.
+export const hitMarkers = [], dmgNumbers = [];
+export function spawnHitMarker() { hitMarkers.push({ t: 0.25 }); }
+export function spawnDamageNumber(pos, val, crit) { dmgNumbers.push({ pos: pos.clone(), val, life: crit ? 1.1 : 0.9, crit: !!crit }); }
 function drawGunPipper(ctx, sol, k) {
   const e = sol.target, ip = sol.interceptPoint;
   const pp = player.group.position;
@@ -122,7 +130,7 @@ function starTop(k) { return radarRouteActive() ? 44 + 54 * radarScale(k) + 4 * 
 function starObjectivesCompact() { return H < 560; }
 function starObjectivesBottom(k) { return starTop(k) + (starObjectivesCompact() ? 1 : 3) * STAR_ROW * k + 5 * k; }
 function campaignStarItems() {
-  if (!campaignMode || !sortie) return null;
+  if (!game.campaignMode || !sortie) return null;
   const lr = levelRunDelta(run, sortie.base);
   const elapsed = sortie.elapsed;
   lr.expectedKills = lr.spawned;
@@ -141,7 +149,7 @@ function drawStarObjectives(ctx, cx, k) {
   if (!run) return;
   let items = campaignStarItems();
   if (!items) {
-    const killsMet = runKills(run) / (Math.max(1, wave) * 4) >= STAR_KILL_FRAC;
+    const killsMet = runKills(run) / (Math.max(1, game.wave) * 4) >= STAR_KILL_FRAC;
     items = [[killsMet ? 'met' : 'pending', t('stars.obj.kills')], [run.cleanWaves >= 1 ? 'met' : 'pending', t('stars.obj.noDamage')], [run.missions >= 1 ? 'met' : 'pending', t('stars.obj.rescue')]];
   }
   const good = it => it[0] === 'met' || it[0] === 'track';
@@ -187,7 +195,7 @@ function drawWeatherChip(ctx, k) {
 // each patrol's real scan wedge. Amber while sneaking, red once cover is blown.
 function drawStealthThreats(ctx) {
   if (!enemies.length) return;
-  const blown = stealthBlown;
+  const blown = game.stealthBlown;
   const col = blown ? '255,70,70' : '255,162,58';
   ctx.save(); ctx.lineWidth = 3;
   // safe-lane guide player→extraction (spawnStealthExtraction keeps that corridor clear of rings)
@@ -234,7 +242,7 @@ function drawStealthThreats(ctx) {
 
 // red proximity vignette as you near a ring (pulses hard once cover is blown)
 function drawStealthWarning(ctx, prox) {
-  const intensity = stealthBlown ? 0.6 : prox;
+  const intensity = game.stealthBlown ? 0.6 : prox;
   if (intensity <= 0.02) return;
   const pulse = 0.6 + 0.4 * Math.sin(performance.now() * 0.012);
   const a = clamp(intensity, 0, 1) * 0.45 * pulse;
@@ -243,7 +251,7 @@ function drawStealthWarning(ctx, prox) {
   ctx.save(); ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H); ctx.restore();
 }
 
-function drawHUD(hudView) {
+export function drawHUD(hudView) {
   const ctx = h2d, cx = W / 2, cy = H / 2, k = hudView.k;
   const reduce = prefersReducedMotion();   // gates the non-essential juice (kill flash, hit ring, lock-snap overshoot, HP pulse)
   ctx.clearRect(0, 0, W, H);
@@ -328,7 +336,7 @@ function drawHUD(hudView) {
 
   // gun-hit marker: chevrons stab inward (ease-out) then fade; fresh hits get one expanding confirm ring
   for (let i = hitMarkers.length - 1; i >= 0; i--) {
-    const hm = hitMarkers[i]; hm.t -= lastDt; const a = clamp(hm.t / 0.25, 0, 1);
+    const hm = hitMarkers[i]; hm.t -= game.lastDt; const a = clamp(hm.t / 0.25, 0, 1);
     const p = 1 - a, eo = 1 - (1 - p) * (1 - p);
     const s = (reduce ? (11 + a * 9) : (20 - 9 * eo)) * k, t7 = 7 * k;
     ctx.strokeStyle = rgba('255,255,255', a); ctx.lineWidth = 2.5;
@@ -345,7 +353,7 @@ function drawHUD(hudView) {
   ctx.lineWidth = 2;
 
   for (let i = dmgNumbers.length - 1; i >= 0; i--) {
-    const d = dmgNumbers[i]; d.life -= lastDt; d.pos.y += (d.crit ? 42 : 30) * lastDt;
+    const d = dmgNumbers[i]; d.life -= game.lastDt; d.pos.y += (d.crit ? 42 : 30) * game.lastDt;
     const p = projectPoint(d.pos, _spA);
     if (!p.behind) {
       const lifeMax = d.crit ? 1.1 : 0.9, a = clamp(d.life / lifeMax, 0, 1);
@@ -359,7 +367,7 @@ function drawHUD(hudView) {
   }
 
   if (player.hurtT > 0 && player.hurtDir) {   // damage-direction edge arc
-    player.hurtT -= lastDt;
+    player.hurtT -= game.lastDt;
     const cr = t1.set(1, 0, 0).applyQuaternion(camera.quaternion);
     const cu = t2.set(0, 1, 0).applyQuaternion(camera.quaternion);
     const cfw = t3.set(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -387,15 +395,15 @@ function drawHUD(hudView) {
   }
 
   // KILL CONFIRM edge bloom (killFlash set in combat.js). Reward, not survival → suppressed under reduced-motion.
-  if (!reduce && killFlash > 0) {
-    killFlash -= lastDt;
-    const a = clamp(killFlash / 0.28, 0, 1), eo = a * a;
+  if (!reduce && game.killFlash > 0) {
+    game.killFlash -= game.lastDt;
+    const a = clamp(game.killFlash / 0.28, 0, 1), eo = a * a;
     const edge = Math.max(cx, cy);
     const grad = ctx.createRadialGradient(cx, cy, edge * 0.4, cx, cy, edge);
     grad.addColorStop(0, 'rgba(255,255,255,0)');
     grad.addColorStop(1, rgba(HUD.ok, 0.22 * eo));
     ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
-    if (killFlash <= 0) killFlash = 0;
+    if (game.killFlash <= 0) game.killFlash = 0;
   }
 
   drawStreakChip(ctx, k);
@@ -438,7 +446,7 @@ function drawAlly(ctx, a, cx, cy, k) {
   const pos = a.group.position;
   const p = projectPoint(pos, _spEnemy);
   const dist = player.group.position.distanceTo(pos);
-  const hurt = simTime - a.lastHitT < 0.6;
+  const hurt = run.time - a.lastHitT < 0.6;
   const col = a.delivered ? HUD.dim : hurt ? HUD.warn : HUD.ok;
   if (hudOnScreen(p)) {
     const s = clamp(70000 / Math.max(dist, 1), 10, 34) * (a.kind === 'outpost' ? 1.6 : 1), x = p.x, y = p.y;
@@ -499,7 +507,7 @@ function drawAllyStatus(ctx, cx, k) {
 // Objective pointer (recon/stealth waypoint, escort destination): a gated box when on screen, an edge
 // arrowhead when off. Grows toward arrival (2.0×), shrinks with distance (0.6× at ~4500u).
 /** @param {Mission} m */
-function missionWaypoint(m) {
+export function missionWaypoint(m) {
   if (m.type === 'escort') return m.params.dest;
   if (m.params.waypoints) return nextWaypoint(m.params.waypoints);
 }
@@ -538,7 +546,7 @@ function drawMissionWaypoint(ctx, cx, cy, k, reduce, wp) {
 
 // Actual clearance and accumulated detection are separate. A descent clears only the former.
 function radarScale(k) { return Math.min(Math.max(k, 0.85), (W - 16) / 336, H < 560 ? 1 : 1.35); }
-function drawRadarLimit(ctx, cx, k) {
+export function drawRadarLimit(ctx, cx, k) {
   const p = mission.params, agl = p.agl ?? playerAGL();
   const margin = p.ceiling - Math.ceil(agl);
   const tint = margin < 0 ? HUD.danger : margin <= 50 ? HUD.reward : HUD.ok;
@@ -823,7 +831,7 @@ function drawEnemy(ctx, e, cx, cy, isNear, k) {
   }
 }
 
-function drawRadar() {
+export function drawRadar() {
   const ctx = radarCtx, w = radarCanvas.width, h = radarCanvas.height, cx = w / 2, cy = h / 2, R = w / 2 - 5;
   ctx.clearRect(0, 0, w, h);
 
@@ -868,7 +876,7 @@ function drawRadar() {
     if (ring) { ctx.strokeStyle = rgba(HUD.reward, 0.95); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X, Y, sz + 3, 0, TWO_PI); ctx.stroke(); }
   }
   // stealth detection rings, under the blips
-  const blown = stealthBlown;
+  const blown = game.stealthBlown;
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]; if (!e.alive || !e.stealthThreat || !e.detectR) continue;
     const dx = e.group.position.x - player.group.position.x, dz = e.group.position.z - player.group.position.z;

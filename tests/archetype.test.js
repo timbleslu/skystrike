@@ -1,9 +1,9 @@
-'use strict';
 // Fighter archetype cores (AI threat variety, 2026-06). PURE selection + gates imported from the
-const assert = require('assert');
-const {
-  pickArchetype, shouldJink, pincerSign,
-} = require('../js/core.js');
+import assert from 'node:assert';
+import {
+  pickArchetype, shouldJink, pincerSign
+} from '../js/core.js';
+
 const ARCHETYPES = ['duelist', 'baiter', 'decoy', 'pincer'];
 
 for (const v of [0, 0.0001, 0.25, 0.5, 0.75, 0.999999]) {

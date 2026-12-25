@@ -10,7 +10,7 @@ const skinId = process.argv[5] || '';
 
 const { page, boot, root, close } = await launchGame({ draw: true, viewport: { width: 1500, height: 1150 } });
 await boot();
-await page.waitForFunction(() => typeof jetGLTF !== 'undefined' && Object.keys(jetGLTF).length >= 13, { timeout: 20000 }).catch(() => {});
+await page.waitForFunction(() => Object.keys(jetGLTF).length >= 13, { timeout: 20000 }).catch(() => {});
 
 const dataUrl = await page.evaluate(({ view, shapesArg, skinId }) => {
   const ALL = ['F22', 'SU57', 'J20', 'F35', 'EFT', 'TEJAS', 'RAFALE', 'FA18', 'J36', 'F47', 'J50', 'STD', 'BOMBER'];
@@ -20,7 +20,7 @@ const dataUrl = await page.evaluate(({ view, shapesArg, skinId }) => {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true });
   renderer.setSize(W, H); renderer.outputColorSpace = THREE.SRGBColorSpace; renderer.toneMapping = THREE.ACESFilmicToneMapping;
   const sc = new THREE.Scene(); sc.background = new THREE.Color(0x1a2028);
-  if (typeof scene !== 'undefined' && scene.environment) sc.environment = scene.environment;
+  if (scene.environment) sc.environment = scene.environment;
   sc.add(new THREE.HemisphereLight(0xffffff, 0x40454a, 1.1));
   const dl = new THREE.DirectionalLight(0xffffff, 1.6); dl.position.set(30, 50, 20); sc.add(dl);
   const present = SHAPESL.filter(id => jetGLTF[id]);
@@ -28,15 +28,15 @@ const dataUrl = await page.evaluate(({ view, shapesArg, skinId }) => {
   const loaded = [];
   for (let k = 0; k < present.length; k++) {
     const id = present[k];
-    const jet = (typeof JETS !== 'undefined') && JETS.find(j => j.shape === id);
+    const jet = JETS.find(j => j.shape === id);
     let paint;
-    if (jet && skinId !== '' && typeof resolveSkin === 'function') {
-      const list = (typeof SKINS !== 'undefined') && SKINS[jet.id];
+    if (jet && skinId !== '') {
+      const list = SKINS[jet.id];
       if (/^[0-2]$/.test(skinId) && list && list[+skinId]) paint = resolveSkin(jet, list[+skinId].id);
       else paint = resolveSkin(jet, skinId);
-    } else paint = (jet && typeof jetPaint === 'function') ? jetPaint(jet) : { color: 0xdfe4ea, accent: 0xff7a2a };
+    } else paint = jet ? jetPaint(jet) : { color: 0xdfe4ea, accent: 0xff7a2a };
     const clone = buildJetOrGLTF(paint.color, paint.accent, SHAPES[id], true, { skin: paint });
-    if (clone.userData.engines && typeof animEngines === 'function') animEngines(clone, 0.95);
+    if (clone.userData.engines) animEngines(clone, 0.95);
     const gx = ((k % cols) - (cols - 1) / 2) * cell;
     const gr = (Math.floor(k / cols) - (rows - 1) / 2) * cell;
     if (view === 'rear') clone.position.set(gx, -gr, 0);

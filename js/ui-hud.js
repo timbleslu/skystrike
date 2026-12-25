@@ -1,14 +1,42 @@
+/* SKYSTRIKE — ui-hud.js: the HTML part of the flight display: bars, warnings, banners, radio lines, camera, and the values hud.js draws. */
+import * as THREE from '../vendor/three.module.min.js';
+import { store } from './storage.js';
+import {
+  altDisplay, AWACS_COOLDOWNS, AWACS_USES_MAX, CAMSHAKE_K, clamp, decayShake, fogDeckMul, HEAT, instrumentState, pad2, precipFor, rand, RANGE_PASSES,
+  rangeScore, speedDisplay
+} from './core.js';
+import { JETS } from './roster.js';
+import { settings } from './prefs.js';
+import { enemies, game, player, run, weather, wingmen } from './state.js';
+import { fwdOf, q1, t1, t2, t3, t4, ZERO } from './vec.js';
+import { prefersReducedMotion } from './theme.js';
+import { jetText, t, tf } from './i18n.js';
+import { audio } from './audio.js';
+import { musicSting } from './music.js';
+import { arenaBiome, camera, H, terrainH, timeOfDay, W } from './engine.js';
+import { meta } from './meta.js';
+import { missionSeq } from './missions.js';
+import { awacsLast, awacsUses, hasSpecial, interceptPoint, lowHull } from './combat.js';
+import { currentCampaignLevel } from './waves.js';
+import { condLabel } from './ui-campaign.js';
+import { down, isTouchEnabled, mouseRight } from './controls.js';
+import { rangeRun } from './range.js';
+import { firstAliveWingman } from './wingmen.js';
+
 const pp1 = new THREE.Vector3(), pp2 = new THREE.Vector3(), pp3 = new THREE.Vector3();
 const _hudIp = new THREE.Vector3();   // hudViewState's gun lead point (read by drawHUD later the same frame)
 const _hudGun = { target: null, interceptPoint: null }, _hudView = { k: 1, gun: null, kt: 0, altFt: 0, inst: null };   // reused per frame
-function updateCamera(dt) {
+const CAM_NAMES = ['CHASE', 'CLOSE', 'COCKPIT'];
+let camShake = 0;
+export function shakeCam(amount) { camShake = Math.max(camShake, amount); }   // the strongest shake wins; they never add up
+export function updateCamera(dt) {
   const p = player.group, fwd = fwdOf(p, t1);
   const trackCam = mouseRight && player.lockedTarget && player.lockedTarget.alive;
   const lookBack = down('KeyV') && !trackCam;
   const lbChanged = lookBack !== player._lbPrev;     // snap on transitions (don't sweep through the jet)
   player._lbPrev = lookBack;
 
-  if (camMode === 2) {
+  if (game.camMode === 2) {
     p.visible = false;
     const local = t2.set(0, 1.3, -3.8).applyQuaternion(p.quaternion).add(p.position);
     camera.position.copy(local);
@@ -22,7 +50,7 @@ function updateCamera(dt) {
     }
   } else {
     p.visible = true;
-    const off = camMode === 0 ? t2.set(0, 7.5, 27) : t2.set(0, 4.6, 15);
+    const off = game.camMode === 0 ? t2.set(0, 7.5, 27) : t2.set(0, 4.6, 15);
     if (lookBack) { off.z = -off.z * 0.82; off.y *= 0.8; }
     const desired = off.applyQuaternion(p.quaternion).add(p.position);
     const gh = terrainH(desired.x, desired.z) + 8; if (desired.y < gh) desired.y = gh;
@@ -52,10 +80,10 @@ function updateCamera(dt) {
   }
   camera.updateMatrixWorld();   // Camera.updateMatrixWorld also refreshes matrixWorldInverse
 }
-function cycleCamera() { camMode = (camMode + 1) % 3; audio.ui('tab'); showBanner(tf('banner.cam', { name: t('cam.' + CAM_NAMES[camMode]) })); }
+export function cycleCamera() { game.camMode = (game.camMode + 1) % 3; audio.ui('tab'); showBanner(tf('banner.cam', { name: t('cam.' + CAM_NAMES[game.camMode]) })); }
 
 // `out` (optional) is filled and returned instead of a fresh {x,y,behind} — hot per-frame loops pass one.
-function projectPoint(pos, out) {
+export function projectPoint(pos, out) {
   pp1.copy(pos).project(camera);
   pp2.copy(pos).sub(camera.position);
   pp3.set(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -64,7 +92,7 @@ function projectPoint(pos, out) {
   return o;
 }
 
-function pickGunTarget() {
+export function pickGunTarget() {
   const fwd = fwdOf(player.group, t3), pp = player.group.position;
   let best = null, bestScore = Infinity;
   for (let i = 0; i < enemies.length; i++) {
@@ -82,11 +110,9 @@ function pickGunTarget() {
 
 // Canvas-HUD size multiplier driven by the global hudScale setting (Settings → UI size).
 // World-projected x/y positions stay EXACT; only sizes (radii, fonts, line offsets) get ×k.
-function hudK() { return clamp(hudScale, 0.6, 1.6); }
-function spawnHitMarker() { hitMarkers.push({ t: 0.25 }); }
-function spawnDamageNumber(pos, val, crit) { dmgNumbers.push({ pos: pos.clone(), val, life: crit ? 1.1 : 0.9, crit: !!crit }); }
+function hudK() { return clamp(settings.hudScale, 0.6, 1.6); }
 // Cancels any prior count-up on the same element (stored on el._cuRaf) so re-opens don't stack tweens.
-function countUp(el, target, ms, fmt) {
+export function countUp(el, target, ms, fmt) {
   if (!el) return;
   if (el._cuRaf) cancelAnimationFrame(el._cuRaf);
   const t0 = performance.now();
@@ -99,7 +125,7 @@ function countUp(el, target, ms, fmt) {
   el._cuRaf = requestAnimationFrame(step);
 }
 
-function weatherLabel() {
+export function weatherLabel() {
   const night = timeOfDay === 2, wt = weather.type;
   if (wt === 'clear' && !night) return '';
   const pk = precipFor(wt, arenaBiome);
@@ -120,9 +146,9 @@ function weatherLabel() {
      gun        — gun-lead solution { target, interceptPoint } or null (null ⇒ draw no pipper)
      kt / altFt — displayed airspeed (kt) + altitude (ft): the shared flight numbers
      inst       — instrumentState(kt, altFt, throttle): gauge fracs + pre-clamped needle angles (core.js) */
-function hudViewState() {
+export function hudViewState() {
   let gun = null;
-  if (gunLead && !player.noCannon) {
+  if (settings.gunLead && !player.noCannon) {
     const e = pickGunTarget();
     if (e) {
       const S = 1400 * (player.bulletSpeedMul || 1);
@@ -139,11 +165,11 @@ function hudViewState() {
   return v;
 }
 
-let el = {};
+export let el = {};
 /** @returns {PageElement | null} */
-function g(id) { return /** @type {PageElement} */ (document.getElementById(id)); }
-function isShown(id) { const e = g(id); return !!e && e.classList.contains('show'); }
-function cacheEl() {
+export function g(id) { return /** @type {PageElement} */ (document.getElementById(id)); }
+export function isShown(id) { const e = g(id); return !!e && e.classList.contains('show'); }
+export function cacheEl() {
   el = {
     hudRoot: g('hud'), hp: g('hpfill'), thr: g('thrfill'), shd: g('shfill'), spd: g('spd'), alt: g('alt'),
     score: g('score'), wave: g('wave'), combo: g('combo'), tp: g('tp'),
@@ -162,95 +188,21 @@ function cacheEl() {
 function tog(e, on) { e.classList.toggle('show', !!on); }
 // Change-guarded DOM writes for the per-frame HUD: most values repeat frame to frame, and an unguarded
 // textContent/style write still invalidates style/layout. The last written value is cached on the node.
-function putText(e, v) { v = '' + v; if (e._t !== v) { e._t = v; e.textContent = v; } }
-function putStyle(e, p, v) { const k = '_s_' + p; if (e[k] !== v) { e[k] = v; e.style[p] = v; } }
+export function putText(e, v) { v = '' + v; if (e._t !== v) { e._t = v; e.textContent = v; } }
+export function putStyle(e, p, v) { const k = '_s_' + p; if (e[k] !== v) { e[k] = v; e.style[p] = v; } }
 function putVar(e, p, v) { const k = '_v' + p; if (e[k] !== v) { e[k] = v; e.style.setProperty(p, v); } }
-
-function tutStepKey(step) {
-  const base = TUTORIAL_STEPS[step];
-  if (!base) return 'tut.done';
-  return isTouchEnabled ? ('tut.' + base + 'Touch') : ('tut.' + base);
-}
-function tutArrowTarget(step) {
-  if (TUTORIAL_STEPS[step] === 'throttle') return el.thr && el.thr.parentElement;
-  if (TUTORIAL_STEPS[step] === 'missile') return el.missiles;
-  return null;
-}
-function placeTutArrow(target) {
-  const a = el.tutArrow;
-  if (!a) return;
-  if (!target) { a.classList.remove('show'); return; }
-  const r = target.getBoundingClientRect();
-  if (!r.width && !r.height) { a.classList.remove('show'); return; }
-  const cx = r.left + r.width / 2;
-  const above = r.top > 46;
-  a.classList.toggle('up', !above);
-  a.style.left = cx + 'px';
-  a.style.top = (above ? r.top - 26 : r.bottom + 6) + 'px';
-  a.classList.add('show');
-}
-function renderTutorial() {
-  if (!el.tut) return;
-  if (!tutorial.active || tutorial.done || tutorial.step >= TUTORIAL_DONE) { el.tut.classList.remove('show'); return; }
-  el.tut.classList.add('show');
-  if (el.tutText) el.tutText.textContent = t(tutStepKey(tutorial.step));
-  if (el.tutStep) el.tutStep.textContent = (tutorial.step + 1) + '/' + TUTORIAL_DONE;
-  placeTutArrow(tutArrowTarget(tutorial.step));
-}
-// begin the tutorial for a new player's first run. Idempotent; baselines the run-stat counters
-// so we detect the NEXT gun/missile action rather than ammo spent before this point.
-function startTutorial() {
-  tutorial.active = true; tutorial.done = false; tutorial.step = 0;
-  tutorial.prevShots = run.shots || 0;
-  tutorial.prevMissiles = run.missiles || 0;
-  if (el.tutSkip) {
-    el.tutSkip.textContent = t('tut.skip');
-    if (!el.tutSkip._wired) {
-      el.tutSkip._wired = true;
-      el.tutSkip.addEventListener('click', skipTutorial);
-    }
-  }
-  renderTutorial();
-}
-// tear down: latch done, hide overlay. Persistence is shared with onboarding (skystrike_onboarded
-// is already set once a new player clears the controls brief) — no extra storage key.
-function endTutorial() {
-  tutorial.active = false; tutorial.done = true;
-  if (el.tut) el.tut.classList.remove('show');
-}
-function finishTutorial() {
-  endTutorial();
-  showBanner(t('tut.done'));
-  setTimeout(() => { if (state === 'playing' && tutorial.done) returnToHangar(); }, 4000);
-}
-// Skip = abandon the tutorial and return to the hangar immediately (do NOT keep flying the tutorial waves).
-// Latches tutorial.done so the start gate (ui-flow.js) won't relaunch it on the next mission.
-function skipTutorial() {
-  endTutorial();
-  audio.ui('back');
-  returnToHangar();
-}
-function advanceTutorial(event) {
-  if (!tutorial.active || tutorial.done) return;
-  const next = tutorialNext(tutorial.step, event);
-  if (next === tutorial.step) return;
-  tutorial.step = next;
-  if (next >= TUTORIAL_DONE) { finishTutorial(); return; }
-  audio.ui('select');
-  renderTutorial();
-}
 
 let bannerT = 0;
 // restart a CSS animation: drop the class, force a reflow, re-add it
-function replayClass(e, cls) { e.classList.remove(cls); void e.offsetWidth; e.classList.add(cls); }
-function showBanner(txt) { el.banner.textContent = txt; replayClass(el.banner, 'show'); bannerT = 2.0; }
+export function replayClass(e, cls) { e.classList.remove(cls); void e.offsetWidth; e.classList.add(cls); }
+export function showBanner(txt) { el.banner.textContent = txt; replayClass(el.banner, 'show'); bannerT = 2.0; }
 let _loadingHideT = null;
-function showLoading() {
+export function showLoading() {
   const ls = g('loadingScreen'); if (!ls) return;
   if (_loadingHideT) { clearTimeout(_loadingHideT); _loadingHideT = null; }
   ls.classList.remove('fading'); ls.classList.add('show');
 }
-function hideLoading() {
+export function hideLoading() {
   const ls = g('loadingScreen'); if (!ls) return;
   if (_loadingHideT) clearTimeout(_loadingHideT);
   _loadingHideT = setTimeout(() => {
@@ -258,8 +210,8 @@ function hideLoading() {
     _loadingHideT = setTimeout(() => { ls.classList.remove('show', 'fading'); _loadingHideT = null; }, 420);
   }, 450);
 }
-let missionCardT = 0;
-function showMissionCard(verb, blurbKey) {
+export let missionCardT = 0;
+export function showMissionCard(verb, blurbKey) {
   const card = g('missionCard');
   if (!card || !verb) return;
   const nameStr = t('mission.name.' + verb), descStr = t('mission.desc.' + verb);
@@ -283,7 +235,7 @@ function showMissionCard(verb, blurbKey) {
     missionCardT = 5;
   }
 }
-function dismissMissionCard() {
+export function dismissMissionCard() {
   const card = g('missionCard');
   if (card) { card.classList.remove('show'); card.classList.remove('interactive'); }
   missionCardT = 0;
@@ -328,14 +280,14 @@ function updateWingmanSidebar() {
 }
 function updateAwacsHud() {
   const box = g('awacsHud'); if (!box) return;
-  const show = state === 'playing' && !paused && !rangeRun;
+  const show = game.state === 'playing' && !game.paused && !rangeRun;
   putStyle(box, 'display', show ? 'flex' : 'none');
   if (!show) return;
   for (const [key, id] of AWACS_CHIPS) {
     const rem = Math.max(0, (AWACS_USES_MAX[key] || 0) - (awacsUses[key] || 0));
     const c = g('awacsUses' + id); if (c) putText(c, '×' + rem);
     const cd = AWACS_COOLDOWNS[key] || 0, last = awacsLast[key] || 0;
-    const left = last > 0 ? Math.max(0, cd - (simTime - last)) : 0;
+    const left = last > 0 ? Math.max(0, cd - (run.time - last)) : 0;
     const k = g('awacsCost' + id); if (k) putText(k, left > 0 ? Math.ceil(left) + 's' : cd + 's');
   }
 }
@@ -344,13 +296,13 @@ function specialChipText(jet, st) {
   if (!hasSpecial(jet)) return t('hud.noSpecial');
   return jetText(jet, 'ability') + ' \u25B8 ' + (st.cd <= 0 ? t('hud.ready') : Math.ceil(st.cd) + t('hud.sec'));
 }
-function updateDom(dt, hudView) {
+export function updateDom(dt, hudView) {
   putStyle(el.hp, 'width', clamp(player.hp / player.maxHp * 100, 0, 100).toFixed(1) + '%');
   putStyle(el.shd, 'width', clamp(player.shield / player.maxShield * 100, 0, 100).toFixed(1) + '%');
   putStyle(el.thr, 'width', clamp(player.throttle * 100, 0, 100).toFixed(1) + '%');
   putStyle(el.abIndicator, 'display', player.afterburning ? 'inline-block' : 'none');
   const kt = hudView.kt, altFt = hudView.altFt;
-  const sd = speedDisplay(kt, unitSystem), ad = altDisplay(altFt, unitSystem);
+  const sd = speedDisplay(kt, settings.unitSystem), ad = altDisplay(altFt, settings.unitSystem);
   putText(el.spd, sd.value);
   putText(el.alt, ad.value);
   // INSTRUMENT SEAM: publish normalized flight state so per-skin CSS gauges (analog needles,
@@ -371,8 +323,8 @@ function updateDom(dt, hudView) {
   putText(el.score, score.toLocaleString());
   if (el.tp) { putText(el.tp, rangeRun ? run.kills : Math.floor(player.tp).toLocaleString()); putStyle(el.tp, 'color', !rangeRun && player.tp >= 120 ? '#ffe14d' : ''); }
   if (rangeRun) { putText(el.wave, rangeRun.pass + '/' + RANGE_PASSES); putText(el.lblWave, t('range.pass')); }
-  else if (campaignMode && missionSeq) { putText(el.wave, (missionSeq.idx + 1) + '/' + missionSeq.phases.length); putText(el.lblWave, t('hud.phase')); }
-  else { putText(el.wave, wave); putText(el.lblWave, t('hud.wave')); }
+  else if (game.campaignMode && missionSeq) { putText(el.wave, (missionSeq.idx + 1) + '/' + missionSeq.phases.length); putText(el.lblWave, t('hud.phase')); }
+  else { putText(el.wave, game.wave); putText(el.lblWave, t('hud.wave')); }
   const comboTxt = player.combo > 1 ? 'x' + player.combo : '';
   if (comboTxt !== el.combo.textContent) {
     el.combo.textContent = comboTxt;
@@ -447,9 +399,9 @@ function updateDom(dt, hudView) {
   if (player.slow > 0) vig = Math.max(vig, 0.55);
   putStyle(el.vignette, 'opacity', vig.toFixed(2));
   putStyle(el.dmg, 'opacity', clamp(player.damageFlash / 0.5, 0, 1).toFixed(2));
-  if (empFlash > 0) { empFlash -= dt; putStyle(el.flash, 'opacity', (empFlash * 0.5).toFixed(2)); } else putStyle(el.flash, 'opacity', '0');
+  if (game.empFlash > 0) { game.empFlash -= dt; putStyle(el.flash, 'opacity', (game.empFlash * 0.5).toFixed(2)); } else putStyle(el.flash, 'opacity', '0');
   updateAwacsHud();
-  if (el.pilotTag) putStyle(el.pilotTag, 'display', (state === 'playing' && !paused && meta) ? 'flex' : 'none');
+  if (el.pilotTag) putStyle(el.pilotTag, 'display', (game.state === 'playing' && !game.paused && meta) ? 'flex' : 'none');
 }
 
 const COMMS_TONE = { ovl: 'info', wing: 'ok', ally: 'ok', hq: 'primary', enemy: 'danger', boss: 'boss' };
@@ -467,13 +419,13 @@ function radio(who, text, opts) {
   if (commsQ.length >= 5) commsQ.shift();
   commsQ.push({ who, text: String(text), low });
 }
-function radioKey(who, key, vars) {
+export function radioKey(who, key, vars) {
   const cs = (meta && meta.callsign) || t('comms.defaultCs');
   const s = tf(key, Object.assign({ cs }, vars));
   if (!s || s === key) return;                               // missing string → stay silent rather than print a key
   radio(who, s, { low: key.indexOf('comms.gen.') === 0 });
 }
-function clearComms() {
+export function clearComms() {
   commsQ.length = 0; commsCur = null; commsGap = 0;
   const c = g('comms'); if (c) c.classList.remove('show');
 }
@@ -498,9 +450,9 @@ function tickComms(dt) {
 
 let missionIntroT = 0, missionIntroAfter = null;
 // run fn once the title card clears (now if none is up) — keeps the first objective callout off the card
-function afterMissionIntro(fn) { if (missionIntroT > 0) missionIntroAfter = fn; else fn(); }
+export function afterMissionIntro(fn) { if (missionIntroT > 0) missionIntroAfter = fn; else fn(); }
 /** @param {Operation} op @param {Level} lvl */
-function showMissionIntro(op, idx, lvl) {
+export function showMissionIntro(op, idx, lvl) {
   const box = g('missionIntro'); if (!box || !op || !lvl) return;
   putText(g('miOp'), t(op.nameKey));
   putText(g('miNum'), tf('campaign.sectorN', { n: pad2(idx + 1) }) + '  ·  ' + t('campaign.type.' + lvl.type));
@@ -509,9 +461,9 @@ function showMissionIntro(op, idx, lvl) {
   replayClass(box, 'show');
   missionIntroT = 3.8; missionIntroAfter = null;
 }
-function hideMissionIntro() { const box = g('missionIntro'); if (box) box.classList.remove('show'); missionIntroT = 0; missionIntroAfter = null; }
+export function hideMissionIntro() { const box = g('missionIntro'); if (box) box.classList.remove('show'); missionIntroT = 0; missionIntroAfter = null; }
 
-function showOutroStamp(win, reasonKey) {
+export function showOutroStamp(win, reasonKey) {
   const box = g('outroStamp'); if (!box) return;
   box.classList.toggle('win', !!win); box.classList.toggle('fail', !win);
   putText(g('outroTitle'), t(win ? 'campaign.accomplished' : 'campaign.failed'));
@@ -520,4 +472,4 @@ function showOutroStamp(win, reasonKey) {
   audio.stamp(!!win);
   musicSting(win);
 }
-function hideOutroStamp() { const box = g('outroStamp'); if (box) box.classList.remove('show'); }
+export function hideOutroStamp() { const box = g('outroStamp'); if (box) box.classList.remove('show'); }

@@ -1,17 +1,63 @@
-const terrainH = terrainHeight;
+/* SKYSTRIKE — engine.js: the renderer: scene, camera, light, weather, glow, ground scatter, and the particle and effect pools. */
+import * as THREE from '../vendor/three.module.min.js';
+import {
+  biomeFor, clamp, fogDeckMul, fogDensityFor, GROUNDOBJ_WATER_MARGIN, gustStrength, lerp, lightningScrambleChance, planGroundObjects, precipFor, rand,
+  randInt, resolveQuality, resolveWeather, SEA_TIER, TERRAIN_TIER, terrainDetailH, terrainHeight, TWO_PI, WEATHER_BLEND_SECS, weatherLockRangeAt
+} from './core.js';
+import { settings } from './prefs.js';
+import { bullets, enemies, game, missiles, player, run, weather } from './state.js';
+import { t1, UPV } from './vec.js';
+import { prefersReducedMotion } from './theme.js';
+import { t } from './i18n.js';
+import { audio } from './audio.js';
+import { applyAtmosphere, buildSky, deriveTodColors, installAtmosphereFog, skyMat, TODS } from './atmosphere.js';
+import { bakeTerrainSun, buildTerrain, paintTerrain, retuneTerrain, terrainMesh, terrainTierBuilt } from './terrain.js';
+import { buildSeaMat } from './sea.js';
+import { cloudVolSupported, renderCloudVol, sizeCloudVol } from './clouds-vol.js';
+import { loadFlipbooks } from './fx-flip.js';
+import { BIOME_BLDS, BIOME_TREES, loadProps, loadUnitModels, PROP_WORLD_SCALE, propBuckets, PROPS, UNIT_MODELS } from './props.js';
+import { loadJetModels } from './models.js';
+import { OPERATIONS } from './opmap.js';
+import { g, shakeCam, showBanner } from './ui-hud.js';
+import { initTouchControls, isTouchEnabled } from './controls.js';
 
-function initThree() {
+export const terrainH = terrainHeight;
+
+const FOG_BASE = 0.000058;    // FogExp2 density in clear weather; weather.fogMul scales it
+/** @type {import('three').Scene & { fog: import('three').FogExp2, background: import('three').Color }} */
+export const scene = Object.assign(new THREE.Scene(), { background: new THREE.Color(0x070d18), fog: new THREE.FogExp2(0x0a1424, FOG_BASE) });
+export const camera = new THREE.PerspectiveCamera(72, 1, 1, 40000);
+/** @type {import('three').WebGLRenderer} */
+export let renderer;
+/** @type {import('three').Clock} */
+export let clock;
+export let sun, ambientLight, hemiLight, rimLight, starsMat;
+export let platform = null;          // what the jet stands on in the hangar
+export let timeOfDay = 0;            // the light now; settings.timeOfDay is the player's choice
+export let W = 0, H = 0;             // canvas size in CSS pixels
+/** @type {CanvasRenderingContext2D} */
+export let h2d;
+/** @type {CanvasRenderingContext2D} */
+export let radarCtx;
+export let radarCanvas;
+export const particles = [], clouds = [];
+
+// What the device draws: 'low', 'medium' or 'high'. Controls shadows, effects and distance culling.
+export let gfxTier = 'high';
+export function refreshGfxTier() {
+  const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+  gfxTier = resolveQuality(settings.gfxQuality, devicePixelRatio || 1, touch);
+}
+
+export function initThree() {
+  W = innerWidth; H = innerHeight;
   installAtmosphereFog();   // before any material compiles
   deriveTodColors();
   loadFlipbooks();
   loadUnitModels();
   THREE.ColorManagement.enabled = true;
 
-  scene = /** @type {any} */ (new THREE.Scene());
-  scene.background = new THREE.Color(0x070d18);
-  scene.fog = new THREE.FogExp2(0x0a1424, FOG_BASE);
-
-  camera = new THREE.PerspectiveCamera(72, W / H, 1, 40000);
+  camera.aspect = W / H; camera.updateProjectionMatrix();
   camera.position.set(0, 6, 42); camera.lookAt(0, 2, 0);
 
   renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true });
@@ -33,7 +79,8 @@ function initThree() {
   sun.shadow.camera.right = sun.shadow.camera.top = 650;
   sun.shadow.camera.near = 50; sun.shadow.camera.far = 6000;
   sun.shadow.bias = -0.0001; sun.shadow.normalBias = 2.5;
-  runSettingApply('gfx');
+  refreshGfxTier();
+  applyGfxQuality();
   scene.add(sun.target);
   const rim = new THREE.DirectionalLight(0x77a8ff, 0.55);
   rim.position.set(-0.5, 0.35, -0.9).multiplyScalar(2000); scene.add(rim); rimLight = rim;
@@ -41,7 +88,7 @@ function initThree() {
   clock = new THREE.Clock();
   buildSky(); buildTerrain(); buildClouds(); buildAssets(); buildScenery();
   syncEffects = buildEffectRenderer();
-  applyTimeOfDay(timeOfDay);
+  applyTimeOfDay(settings.timeOfDay);
 
   makePlatform();
   buildGroundObjects();
@@ -64,7 +111,7 @@ function onResize() {
 
 let postFX = null;
 const BLOOM = { threshold: 0.92, knee: 0.45, strength: 0.62, levels: 5 };
-function makePostPass(frag, uniforms) {
+export function makePostPass(frag, uniforms) {
   return new THREE.ShaderMaterial({
     uniforms, depthTest: false, depthWrite: false,
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -135,7 +182,7 @@ function buildPostFX() {
   postFX = P;
   sizePostFX();
 }
-const _pfxSize = new THREE.Vector2();
+export const _pfxSize = new THREE.Vector2();
 function sizePostFX() {
   renderer.getDrawingBufferSize(_pfxSize);
   const w = Math.max(1, _pfxSize.x), h = Math.max(1, _pfxSize.y);
@@ -147,14 +194,14 @@ function sizePostFX() {
     postFX.tmps[i].setSize(Math.max(1, Math.round(w / d)), Math.max(1, Math.round(h / d)));
   }
 }
-function postPass(mat, target) {
+export function postPass(mat, target) {
   postFX.quad.material = mat;
   renderer.setRenderTarget(target);
   renderer.render(postFX.scene, postFX.cam);
 }
 // Bloom renders into half-float targets: WebGL2 AND a float-renderable colour buffer, else render direct.
 let _bloomOk = null;
-function bloomSupported() {
+export function bloomSupported() {
   if (_bloomOk === null) _bloomOk = renderer.capabilities.isWebGL2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
   return _bloomOk;
 }
@@ -191,7 +238,7 @@ function puffBatch(texture, additive, capacity, order) {
 function makePuff() {
   return { position: new THREE.Vector3(), scale: new THREE.Vector3(), material: { color: new THREE.Color(), rotation: 0 }, userData: {} };
 }
-function buildEffectRenderer() {
+export function buildEffectRenderer() {
   const sky = puffBatch(cumulusTex(), false, 34 * 11, 2);
   const glow = puffBatch(glowTex(), true, 541);
   const smoke = puffBatch(cloudPuffTex(), false, 621);
@@ -276,7 +323,7 @@ function getPuff(key, color, opacity, rotation = 0) {
   return p;
 }
 
-function renderFrame() {
+export function renderFrame() {
   syncEffects();
   if (gfxTier !== 'high' || !bloomSupported()) { renderer.render(scene, camera); return; }
   if (!postFX) buildPostFX();
@@ -297,12 +344,32 @@ function renderFrame() {
   postPass(P.composite, null);
 }
 
+const GFX_CULL_FAR = 9000, GFX_CULL_JET = 6500;   // low-tier draw distances, well past radar reach
+// Draw-distance cull of distant enemy meshes. VISUAL-ONLY: toggles e.group.visible, NEVER
+// despawns (markers/locks/AI keep running on hidden foes). High tier forces everything visible (so toggling
+// quality high mid-run instantly restores draw). Inactive (non-boss, non-rival) jets hide sooner as a cheap
+// far-LOD; bosses/rivals stay drawn (they anchor the fight and are rarely beyond cull range).
+export function cullDistantEnemies() {
+  if (!player || !player.group) return;
+  const high = gfxTier !== 'low';
+  const px = player.group.position;
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i];
+    if (!e.alive || !e.group) continue;
+    if (high) { if (!e.group.visible) e.group.visible = true; continue; }
+    if (e.type === 'boss' || e.rival) { if (!e.group.visible) e.group.visible = true; continue; }
+    const inactiveJet = e.type !== 'ground';
+    const r = inactiveJet ? GFX_CULL_JET : GFX_CULL_FAR;
+    const vis = e.group.position.distanceToSquared(px) <= r * r;
+    if (e.group.visible !== vis) e.group.visible = vis;
+  }
+}
 const GFX_SHADOW = {
   low:    { map: 1024, far: 3000 },
   medium: { map: 2048, far: 4500 },
   high:   { map: 2048, far: 6000 },
 };
-function applyGfxQuality() {
+export function applyGfxQuality() {
   if (!sun) return;
   loadJetModels();
   const s = GFX_SHADOW[gfxTier] || GFX_SHADOW.high;
@@ -321,12 +388,11 @@ function applyEnvTier() {
   applyWeather(weather.type);
 }
 
-let terrainMesh;
-const TERRAIN_SIZE = 26000;
-let arenaBiome = 'temperate';
+export const TERRAIN_SIZE = 26000;
+export let arenaBiome = 'temperate';
 function arenaBiomeId() {
-  if (campaignMode && campaignOpId) {
-    const op = OPERATIONS.find(o => o.id === campaignOpId);
+  if (game.campaignMode && game.campaignOpId) {
+    const op = OPERATIONS.find(o => o.id === game.campaignOpId);
     if (op && op.biome) return op.biome;
   }
   return 'temperate';
@@ -373,7 +439,7 @@ function puffCanvas(lit) {
   x.putImageData(img, 0, 0);
   return new THREE.CanvasTexture(c);
 }
-function cloudPuffTex() { return CLOUDTEX || (CLOUDTEX = puffCanvas(false)); }
+export function cloudPuffTex() { return CLOUDTEX || (CLOUDTEX = puffCanvas(false)); }
 function cumulusTex() { return CUMULUSTEX || (CUMULUSTEX = puffCanvas(true)); }
 
 function buildClouds() {
@@ -411,7 +477,7 @@ function retintClouds(T) {
   }
 }
 let _cloudVolOn = null;
-function updateClouds(dt) {
+export function updateClouds(dt) {
   const vol = !!(renderer && cloudVolSupported());
   _cloudVolOn = vol;
   for (let i = 0; i < clouds.length; i++) {
@@ -420,13 +486,13 @@ function updateClouds(dt) {
     if (g.position.x > 13000) g.position.x = -13000;
   }
 }
-function inCloud(pos) {
+export function inCloud(pos) {
   for (let i = 0; i < clouds.length; i++) if (pos.distanceToSquared(clouds[i].position) < clouds[i].userData.radius * clouds[i].userData.radius) return true;
   return false;
 }
 
-let seaMesh, seaMat, seaTierBuilt = null;
-const SEA_SIZE = 70000, SEA_LEVEL_Y = -10;
+export let seaMesh, seaMat, seaTierBuilt = null;
+export const SEA_SIZE = 70000, SEA_LEVEL_Y = -10;
 function seaCfg() { return SEA_TIER[gfxTier] || SEA_TIER.low; }
 function seaGeoFor(cfg) { const g = new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE, cfg.seg, cfg.seg); g.rotateX(-Math.PI / 2); return g; }
 function buildScenery() {
@@ -456,7 +522,7 @@ function retuneSea() {
   seaTierBuilt = gfxTier;
   applyTimeOfDay(timeOfDay);
 }
-function applyTimeOfDay(tod) {
+export function applyTimeOfDay(tod) {
   timeOfDay = clamp(tod, 0, 2);
   const T = TODS[timeOfDay];
   if (skyMat) {
@@ -476,16 +542,12 @@ function applyTimeOfDay(tod) {
   }
   if (scene) { if (scene.fog) scene.fog.color.setHex(T.fog); scene.background.setHex(T.fog); }
   if (sun) { sun.color.setHex(T.sun); sun.intensity = T.sunI; sun.position.set(0.5, T.sunY, 0.35).setLength(2000); }
-  if (sunDisc) { sunDisc.material.color.setHex(T.disc); sunDisc.position.copy(sun.position).setLength(18000); }
   if (ambientLight) ambientLight.intensity = T.amb;
   if (hemiLight) hemiLight.intensity = T.hemi;
   if (rimLight) rimLight.intensity = T.rim;
   if (starsMat) starsMat.opacity = T.stars;
   retintClouds(T);
   if (terrainMesh) bakeTerrainSun(terrainMesh.geometry);   // the sun moved: re-cast the long ridge shadows
-  const f = 1 - T.stars * 0.8;
-  if (haloA) { haloA.position.copy(sun.position).setLength(17000); haloA.material.opacity = 0.6 * f; }
-  if (haloB) { haloB.position.copy(sun.position).setLength(17000); haloB.material.opacity = 0.32 * f; }
   applyWeather(weather.type);
   buildEnvMap();
 }
@@ -495,7 +557,7 @@ function applyTimeOfDay(tod) {
    switch at once. Per frame, updateWeather adds the fog DECK (fog thins as you climb out of it, and lock
    range recovers with it), storm GUSTS (sideways drift + buffet, strongest low), and lightning that can
    scramble missile seekers near you. drawWeatherOverlay draws biome-aware precipitation (rain/snow/sand). */
-const _wx = { t: 1, d0: 0, d1: 0, c0: null, c1: null, s0: 1, s1: 1, density: 0, gust: null, gustT: 0, buffetT: 0,
+export const _wx = { t: 1, d0: 0, d1: 0, c0: null, c1: null, s0: 1, s1: 1, density: 0, gust: null, gustT: 0, buffetT: 0,
   ov0: 0, ov1: 0, dk0: 0, dk1: 0, l0: 1, l1: 1, ov: 0, deck: 0, light: 1, flash: 0 };
 function _weatherTargets(type) {
   const T = TODS[timeOfDay];
@@ -513,7 +575,7 @@ function _weatherTargets(type) {
   }
   return { density: fogDensityFor(gfxTier, type), color: fc, scatter: (1.15 - T.stars * 0.8) * (type === 'storm' ? 0.5 : 1), ov, deck, light };
 }
-function applyWeather(type, smooth) {
+export function applyWeather(type, smooth) {
   const m = resolveWeather(type, timeOfDay);
   weather.type = m.type;
   weather.radarMul = m.radarMul;
@@ -565,10 +627,6 @@ function _applyWeatherLight() {
   if (sun) sun.intensity = T.sunI * _wx.light + fl * 2.5;
   if (ambientLight) ambientLight.intensity = T.amb * (0.8 + 0.2 * _wx.light) + fl * 1.2;
   if (hemiLight) hemiLight.intensity = T.hemi * (0.85 + 0.15 * _wx.light);
-  if (sunDisc) { sunDisc.material.opacity = 1 - ov; sunDisc.visible = ov < 0.98; }
-  const f = 1 - T.stars * 0.8;
-  if (haloA) haloA.material.opacity = 0.6 * f * (1 - ov);
-  if (haloB) haloB.material.opacity = 0.32 * f * (1 - ov);
   if (seaMat && seaMat.uniforms.rough) { seaMat.uniforms.rough.value = Math.max(_wx.deck, _wx.ov * 0.5); seaMat.uniforms.caps.value = _wx.deck; }
   if (seaMat && fogC) {
     seaMat.uniforms.horCol.value.setHex(T.hor).lerp(fogC, ov);
@@ -638,7 +696,7 @@ function _buildRain(n) {
 }
 // precipitation as screen-space streaks. Rain falls with a slant; snow and sand fly at the camera from the
 // centre outward (radial), faster with airspeed — sells forward motion through the weather.
-function drawWeatherOverlay(ctx, dt) {
+export function drawWeatherOverlay(ctx, dt) {
   if (!ctx) return;
   const kind = precipFor(weather.type, arenaBiome);
   if (!kind || prefersReducedMotion()) return;
@@ -686,13 +744,13 @@ function drawWeatherOverlay(ctx, dt) {
 
 let _lightT = 5;
 const _gustV = { x: 0, z: 0, tx: 0, tz: 0 };
-function updateWeather(dt) {
+export function updateWeather(dt) {
   if (_wx.t < 1) { _wx.t = Math.min(1, _wx.t + dt / WEATHER_BLEND_SECS); _applyWeatherBlend(_wx.t); }
   if (_wx.flash > 0) { _wx.flash = Math.max(0, _wx.flash - dt * 4); _applyWeatherLight(); }
   updateCloudDeck(dt);
   // enemy tracers are fog:false, so dim them by hand under fog/storm — incoming fire is harder to spot
   if (ASSET.ebulletMat) ASSET.ebulletMat.opacity = weather.type === 'fog' ? 0.5 : weather.type === 'storm' ? 0.65 : 0.98;
-  const flying = state === 'playing' && player && player.group;
+  const flying = game.state === 'playing' && player && player.group;
   const alt = flying ? player.group.position.y : 0;
   // fog deck: density + lock range follow your altitude (the blend sets the base density)
   if (scene && scene.fog && weather.type === 'fog') scene.fog.density = _wx.density * fogDeckMul('fog', alt);
@@ -713,7 +771,7 @@ function updateWeather(dt) {
     _lightT -= dt;
     if (_lightT <= 0) {
       const intensity = 0.18 + Math.random() * 0.62;
-      empFlash = Math.max(empFlash, intensity * 0.5 * weatherIntensity());
+      game.empFlash = Math.max(game.empFlash, intensity * 0.5 * weatherIntensity());
       _wx.flash = intensity * weatherIntensity();   // the clouds and the land light up, not just the screen
       onLightningFlash(intensity);
       _lightT = 4 + Math.random() * 11;
@@ -736,7 +794,7 @@ function lightningScramble(chance) {
   if (n) showBanner(t('banner.lightningScramble'));
 }
 
-let groundObjGroup = null;
+export let groundObjGroup = null;
 const GOBJ_TPL = {};
 function groundObjTemplates() {
   if (GOBJ_TPL.rockGeo) return GOBJ_TPL;
@@ -764,7 +822,7 @@ function groundObjTemplates() {
 }
 // The VISIBLE ground height: gameplay terrainH + the tier's visual-only detail layer. Use it to seat props
 // (scatter, ground units) on the mesh the player actually sees; collision keeps using terrainH.
-function surfaceH(x, z) {
+export function surfaceH(x, z) {
   const cfg = TERRAIN_TIER[terrainTierBuilt || gfxTier];
   return terrainH(x, z) + (cfg ? terrainDetailH(x, z, cfg) : 0);
 }
@@ -788,7 +846,7 @@ function makeInstanced(geo, mat, list, cast, each) {
   im.castShadow = !!cast; im.receiveShadow = true;
   return im;
 }
-const _gj = (o, k) => { const v = Math.sin(o.x * 12.9898 + o.z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
+export const _gj = (o, k) => { const v = Math.sin(o.x * 12.9898 + o.z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
 function buildRoadGeo(roads) {
   const pos = [], idx = []; const HALF = 11, STEP = 30, LEN = 900;
   for (const r of roads) {
@@ -812,12 +870,12 @@ function buildRoadGeo(roads) {
   return g;
 }
 // (Re)build the per-arena ground objects for the current tier + biome. Idempotent — clears any existing
-function buildGroundObjects() {
+export function buildGroundObjects() {
   syncArenaBiome();
   clearGroundObjects();
   if (!scene || gfxTier === 'low') return;
   const B = biomeFor(arenaBiome);
-  const seed = weatherSeed || 1;
+  const seed = run.seed || 1;
   const plan = planGroundObjects(seed, gfxTier, terrainH, B);
   if (!plan.length) return;
   const tpl = groundObjTemplates();
@@ -866,7 +924,7 @@ function buildGroundObjects() {
   }
   scene.add(groundObjGroup);
 }
-function clearGroundObjects() {
+export function clearGroundObjects() {
   if (!groundObjGroup) return;
   if (scene) scene.remove(groundObjGroup);
   groundObjGroup.traverse(o => { if (o.isInstancedMesh && o.dispose) o.dispose(); });
@@ -874,16 +932,13 @@ function clearGroundObjects() {
   groundObjGroup = null;
 }
 
-function updateSunRig() {
+export function updateSunRig() {
   if (!sun) return;
   const T = TODS[timeOfDay];
   t1.set(0.5, T.sunY, 0.35).normalize();
   const focus = (player && player.group) ? player.group.position : camera.position;
   sun.position.copy(focus).addScaledVector(t1, 2600);
   sun.target.position.copy(focus);
-  if (sunDisc) sunDisc.position.copy(camera.position).addScaledVector(t1, 18000);
-  if (haloA) haloA.position.copy(camera.position).addScaledVector(t1, 17000);
-  if (haloB) haloB.position.copy(camera.position).addScaledVector(t1, 17000);
 }
 
 let envRT = null;
@@ -904,9 +959,9 @@ function makePlayerShadow() {
     new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
   playerShadow.rotation.x = -Math.PI / 2; playerShadow.visible = false; scene.add(playerShadow);
 }
-function updatePlayerShadow() {
+export function updatePlayerShadow() {
   if (!playerShadow) makePlayerShadow();
-  if (!player || !player.group || state !== 'playing') { playerShadow.visible = false; return; }
+  if (!player || !player.group || game.state !== 'playing') { playerShadow.visible = false; return; }
   const p = player.group.position;
   const gh = Math.max(terrainH(p.x, p.z), SEA_LEVEL_Y);
   const agl = p.y - gh;
@@ -919,7 +974,7 @@ function updatePlayerShadow() {
 
 let _platformCache = null;   // F10: the hangar platform is a fixed prop — build its geo/mats once and reuse the group across
                              // returnToHangar, so the reset path (startGame removes it with no dispose) can never leak it.
-function makePlatform() {
+export function makePlatform() {
   if (!_platformCache) {
     _platformCache = new THREE.Group();
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(20, 23, 2.4, 36),
@@ -931,8 +986,12 @@ function makePlatform() {
   platform = _platformCache;
   scene.add(platform);
 }
+export function removePlatform() {
+  if (platform) scene.remove(platform);
+  platform = null;
+}
 
-const ASSET = {};
+export const ASSET = {};
 
 function mergeGeos(geos) {
   const parts = geos.map(g => { const ng = g.index ? g.toNonIndexed() : g; if (ng !== g) g.dispose(); return ng; });
@@ -958,7 +1017,7 @@ function missileFinGeo(rootR, span, chord, sweep, zF) {
   return g;
 }
 
-function buildAssets() {
+export function buildAssets() {
   {
     const L = 26, Wd = 3.4, pos = [], uvs = [], idx = [];
     for (let ax = 0; ax < 2; ax++) {
@@ -1022,7 +1081,7 @@ function buildAssets() {
   ASSET.crateBeamGeo = new THREE.CylinderGeometry(3, 3, 900, 6, 1, true);
 }
 
-function buildMissileMesh(enemy) {
+export function buildMissileMesh(enemy) {
   const g = new THREE.Group();
   const aam = UNIT_MODELS.aam;
   if (aam) { const m = new THREE.Mesh(aam.geo, enemy ? aam.enemyMat : aam.mat); m.scale.setScalar(6.2); g.add(m); }   // ~23 m, same as the lathe missile
@@ -1037,7 +1096,7 @@ function buildMissileMesh(enemy) {
 }
 
 let GLOWTEX = null;
-function glowTex() {
+export function glowTex() {
   if (GLOWTEX) return GLOWTEX;
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const x = c.getContext('2d');
@@ -1070,7 +1129,7 @@ function tracerTex() {
   TRACERTEX = new THREE.CanvasTexture(c); return TRACERTEX;
 }
 let FIRETEX = null;
-function fireTex() {
+export function fireTex() {
   if (FIRETEX) return FIRETEX;
   const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
   const x = c.getContext('2d'), img = x.createImageData(S, S);
@@ -1091,7 +1150,7 @@ function fireTex() {
   return FIRETEX;
 }
 
-function makeMarker(type) {
+export function makeMarker(type) {
   const color = type === 'boss' ? 0xff39c8 : type === 'ground' ? 0xffa033 : 0xff4040;
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, blending: THREE.AdditiveBlending, depthTest: true, depthWrite: false, transparent: true, opacity: 0.85 }));
   sp.scale.setScalar(60); return sp;
@@ -1099,8 +1158,8 @@ function makeMarker(type) {
 /* Particle recycling. Each particle keeps its OWN material (updateParticles fades opacity / spins rotation
    per instance), so materials can't be shared; instead an expired sprite/spark goes back to a free list keyed
    by texture/blend/fog and is re-armed on the next spawn. Lists are bounded by the live-particle cap (~620). */
-const PARTICLE_POOL = {};
-function particleSprite(tex, additive, fog, color, op, rot) {
+export const PARTICLE_POOL = {};
+export function particleSprite(tex, additive, fog, color, op, rot) {
   const key = tex.id + (additive ? ':add' : ':nrm') + (fog ? ':fog' : '');
   const free = PARTICLE_POOL[key];
   let s = free && free.pop();
@@ -1111,26 +1170,26 @@ function particleSprite(tex, additive, fog, color, op, rot) {
   s.material.color.setHex(color); s.material.opacity = op; s.material.rotation = rot || 0;
   return s;
 }
-function particleSpark(color) {
+export function particleSpark(color) {
   const free = PARTICLE_POOL.spark;
   let s = free && free.pop();
   if (!s) { s = new THREE.Mesh(ASSET.sparkGeo, new THREE.MeshBasicMaterial({ transparent: true, fog: false })); s.userData.pool = 'spark'; }
   s.material.color.setHex(color); s.material.opacity = 1;
   return s;
 }
-function releaseParticle(mesh) {
+export function releaseParticle(mesh) {
   if (mesh.isObject3D) scene.remove(mesh);
   const k = mesh.userData.pool;
   if (k) (PARTICLE_POOL[k] || (PARTICLE_POOL[k] = [])).push(mesh);
 }
-function spawnTrail(pos, color, op, sz) {
+export function spawnTrail(pos, color, op, sz) {
   if (particles.length > 540) return;
   const k = sz || 1;
   const m = getPuff('exhaust', color, op || 0.4);
   m.position.copy(pos); m.scale.setScalar(rand(6, 10) * k);
   particles.push({ mesh: m, vel: null, life: 0.85 * k, max: 0.85 * k, type: 'trail', grow: 9 * k });
 }
-function spawnShockwave(pos, k, op) {
+export function spawnShockwave(pos, k, op) {
   const ring = PARTICLE_POOL.shock?.pop() || new THREE.Mesh(ASSET.ringGeo, new THREE.MeshBasicMaterial({
     color: 0xffd9a0, transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
   }));
@@ -1140,13 +1199,13 @@ function spawnShockwave(pos, k, op) {
   ring.position.copy(pos); ring.lookAt(camera.position); scene.add(ring);
   particles.push({ mesh: ring, vel: null, life: 0.6, max: 0.6, type: 'ring', ringK: k, ringOp: op });
 }
-function spawnMissileTrail(pos, color) {
+export function spawnMissileTrail(pos, color) {
   if (particles.length > 620) return;
   const puff = getPuff('vapor', color || 0xdfe2e6, 0.26, rand(0, TWO_PI));
   puff.position.copy(pos); puff.scale.setScalar(rand(4, 7));
   particles.push({ mesh: puff, vel: new THREE.Vector3(rand(-2, 2), rand(-1, 2), rand(-2, 2)), life: rand(0.7, 1.1), max: 1.1, type: 'smoke', grow: 16, rot: rand(-1.2, 1.2) });
 }
-function buildCrate() {
+export function buildCrate() {
   const grp = new THREE.Group();
   const box = new THREE.Mesh(ASSET.crateBoxGeo, new THREE.MeshStandardMaterial({ color: 0x0a3a33, emissive: 0x17e8a0, emissiveIntensity: 0.95, metalness: 0.35, roughness: 0.5 }));
   grp.add(box);
@@ -1166,7 +1225,7 @@ function buildCrate() {
    materials tagged userData.shared (cached jet geometry, pooled missile assets)
    plus textures (.map, shared/cached e.g. the drone glow sprite) — disposing any
    of these would corrupt other live objects. */
-function disposeGroup(group) {
+export function disposeGroup(group) {
   if (!group) return;
   group.traverse(o => {
     if (o.isMesh || o.isSprite) {
@@ -1180,24 +1239,24 @@ function disposeGroup(group) {
 /* Full enemy despawn: drop the body group from the scene, free its per-instance
    GPU resources (disposeGroup spares userData.shared), and remove the radar
    marker WITHOUT disposing it (marker geo/mat is shared/cached). */
-function despawnEnemy(e) {
+export function despawnEnemy(e) {
   if (!e) return;
   if (e.group) { scene.remove(e.group); disposeGroup(e.group); }
   if (e.marker) scene.remove(e.marker);   // marker geometry/material may be shared — never dispose it
 }
 
-function despawnObject(obj) {
+export function despawnObject(obj) {
   if (!obj) return;
   scene.remove(obj); disposeGroup(obj);
 }
 
 /* Remove a mesh from the scene WITHOUT disposing it — for objects whose GPU
    resources outlive the scene membership (pooled bullets, shared-asset flares). */
-function detachFromScene(obj) {
+export function detachFromScene(obj) {
   if (obj) scene.remove(obj);
 }
 
-function holoTint(group) {
+export function holoTint(group) {
   if (!group) return;
   group.traverse(o => {
     if (o.isMesh && o.material) {

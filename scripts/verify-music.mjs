@@ -9,32 +9,33 @@ const playing = name => page.waitForFunction(name => { stepFrames(); return soun
 await boot();
 await page.evaluate(() => stepFrames(3));
 const beforeTap = downloads.length;
-await page.evaluate(() => { musicVolume = 0; });
+await page.evaluate(() => { settings.musicVolume = 0; });
 await page.mouse.click(5, 5);
 await page.waitForFunction(() => audio.ctx.state === 'running');
 await page.evaluate(() => stepFrames(3));
 const whileOff = downloads.length;
-await page.evaluate(() => { musicVolume = 0.6; });
+await page.evaluate(() => { settings.musicVolume = 0.6; });
 await playing('hangar');
 
 // A real flight, without enemies until the check adds one
-await page.evaluate(() => { startGame(selectedJet); waveTimer = 999; });
+await page.evaluate(() => { startGame(settings.selectedJet); game.waveTimer = 999; });
 await playing('patrol');
 await page.waitForFunction(() => { stepFrames(); return MUSIC_FLIGHT.every(name => soundtrack.buffers[name]); });
 const flight = await page.evaluate(() => {
   const near = createEnemy('fighter', player.group.position.clone().add(new THREE.Vector3(0, 0, -2000)));
   const hear = () => trackForFlight(), heard = {};
   heard.fight = hear();
-  const { type } = mission || {};
-  mission = { type: 'stealth', params: {} }; lastContact = -Infinity;
+  const before = mission;
+  setMission({ type: 'stealth', params: {} });
+  run.time += 60;   // long enough to forget the fight
   heard.sneaking = hear();
-  stealthBlown = true; heard.discovered = hear();
-  stealthBlown = false; mission = type ? mission : null;
+  game.stealthBlown = true; heard.discovered = hear();
+  game.stealthBlown = false; setMission(before);
   near.finalCap = true; heard.boss = hear(); near.finalCap = false;
   near.rival = true; heard.rival = hear(); near.rival = false;
   despawnEnemy(near); enemies.length = 0;
-  simTime += 5; heard.justAfter = hear();
-  simTime += 5; heard.calm = hear();
+  run.time += 5; heard.justAfter = hear();
+  run.time += 5; heard.calm = hear();
   return heard;
 });
 

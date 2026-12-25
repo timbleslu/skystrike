@@ -12,9 +12,9 @@ const rows = await page.evaluate(cycles => {
   const clones = new Set(), material = THREE.Material.prototype, { clone, dispose } = material;
   material.clone = function () { const copy = clone.call(this); clones.add(copy.uuid); return copy; };
   material.dispose = function () { clones.delete(this.uuid); return dispose.call(this); };
-  opMode = false;
+  settings.opMode = false;
   return Array.from({ length: cycles }, () => {
-    startGame(selectedJet);
+    startGame(settings.selectedJet);
     stepFrames(45);
     stepFrames(2);
     returnToHangar();

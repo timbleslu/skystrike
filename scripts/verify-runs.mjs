@@ -8,22 +8,22 @@ try {
   const result = await page.evaluate(() => {
     const records = {};
     const saved = () => JSON.parse(store.get('skystrike_meta'));
-    const panel = () => [state, document.activeElement.id, g('go_acc').textContent,
+    const panel = () => [game.state, document.activeElement.id, g('go_acc').textContent,
       g('redeploy').style.display, g('goHangar').classList.contains('go-solo')];
-    opMode = false;
+    settings.opMode = false;
     meta.sp = 123;
     meta.bossRushUnlocked = true;
     saveMeta();
     store.set('skystrike_best', '501');
     loadBest();
-    startGame(selectedJet);
+    startGame(settings.selectedJet);
     run.shots = 3;
     run.hits = 2;
     player.score = 450;
     gameOver();
     records.endless = [...panel(), store.get('skystrike_best'), saved().sp >= 123];
     g('redeploy').click();
-    records.retry = [state, player.score, run.shots, wave, rangeRun];
+    records.retry = [game.state, player.score, run.shots, game.wave, rangeRun];
     returnToHangar();
 
     startDaily();
@@ -33,7 +33,7 @@ try {
     records.daily = [...panel(), dailyToday().best, store.get('skystrike_best')];
     returnToHangar();
     startDaily();
-    records.locked = state;
+    records.locked = game.state;
     startWeekly();
     player.score = 718;
     gameOver();
@@ -43,9 +43,9 @@ try {
     startBossRush();
     records.rush = [run.mode, player._weeklyMods == null, player.jet.id === STARTER_JETS[0]];
     // A minute in the pause menu must not count: not for the run time, a cooldown or a kill streak.
-    simTime = 18;
+    run.time = 18;
     awacsAction('jam');
-    player.streak = streakStep(player.streak, 'kill', simTime);
+    player.streak = streakStep(player.streak, 'kill', run.time);
     const now = performance.now.bind(performance), wait = () => { updateDom(0, hudViewState()); return g('awacsCostJam').textContent; };
     stepFrames(130);
     const cooldown = wait();
@@ -53,14 +53,14 @@ try {
     stepFrames(60);
     performance.now = () => now() + 60000;
     closeManual();
-    records.pause = [cooldown, wait(), streakStep(player.streak, 'kill', simTime).count];
+    records.pause = [cooldown, wait(), streakStep(player.streak, 'kill', run.time).count];
     stepFrames(60);
     performance.now = now;
     bossRushComplete();
-    records.victory = [state, player.score, saved().bossRushBest, document.activeElement.id];
+    records.victory = [game.state, player.score, saved().bossRushBest, document.activeElement.id];
     returnToHangar();
 
-    opMode = true;
+    settings.opMode = true;
     const op = OPERATIONS[0].id;
     launchLevel(op, 0);
     const before = store.get('skystrike_meta');
@@ -69,17 +69,17 @@ try {
     player.score += 777;
     run.kills++;
     gameOver();
-    records.down = [state, campaignEnd.reason, campaignEnd.frozen, player.group.visible];
+    records.down = [game.state, game.campaignEnd.reason, game.campaignEnd.frozen, player.group.visible];
     tickCampaignEnd(3);
-    records.failure = [state, player.score, run.kills, before === store.get('skystrike_meta')];
+    records.failure = [game.state, player.score, run.kills, before === store.get('skystrike_meta')];
     launchLevel(op, 0, checkpoint);
-    records.resume = [state, sortie.elapsed, sortie.startPhase, sortie.noSupport, sortie.squadronNext, run.kills];
+    records.resume = [game.state, sortie.elapsed, sortie.startPhase, sortie.noSupport, sortie.squadronNext, run.kills];
     campaignLevelComplete();
-    records.clear = [state, campaignLevelState(op, 0), saved().sp === JSON.parse(before).sp];
+    records.clear = [game.state, campaignLevelState(op, 0), saved().sp === JSON.parse(before).sp];
     returnToHangar();
 
     // A final level earns two stars. Earlier kills cannot satisfy its six-kill goal.
-    opMode = true;
+    settings.opMode = true;
     launchLevel(op, 0);
     run.kills = 8;
     campaignLevelComplete();
@@ -102,7 +102,7 @@ try {
     g('redeploy').click();
     player.score = 99999;
     gameOver();
-    records.rangeDeath = [state, JSON.stringify(prior) === JSON.stringify(progress())];
+    records.rangeDeath = [game.state, JSON.stringify(prior) === JSON.stringify(progress())];
     return records;
   });
   assert.deepEqual(result, {

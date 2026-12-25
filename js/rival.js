@@ -1,15 +1,17 @@
-/* SKYSTRIKE — rival.js: persistent nemesis rival ace. Require-safe: store/roster globals are read only inside fns. */
+/* SKYSTRIKE — rival.js: the nemesis that returns from run to run, stronger each time. */
+import { store } from './storage.js';
+import { aceShapePool, jetNameForShape } from './roster.js';
 
 const RIVAL_NAMES = ['VULTURE', 'HAVOC', 'WIDOWMAKER', 'CERBERUS', 'MANTIS', 'JACKAL', 'BARON', 'WRAITH', 'KESTREL', 'OMEN'];
 const RIVAL_KEY = 'skystrike_rival';
-let rival = null;
+export let rival = null;
 
-function rivalDue(wave, lastRivalWave, enabled) {
+export function rivalDue(wave, lastRivalWave, enabled) {
   return !!enabled && wave >= 5 && wave % 4 !== 0 && (wave - (lastRivalWave || 0)) >= 3;
 }
-function rivalHpFor(wave, level) { return Math.round((170 + wave * 9) * Math.pow(1.3, level - 1)); }
-function rivalPayout(level) { return 150 + 100 * level; }
-function pickTrait(profile, owned) {
+export function rivalHpFor(wave, level) { return Math.round((170 + wave * 9) * Math.pow(1.3, level - 1)); }
+export function rivalPayout(level) { return 150 + 100 * level; }
+export function pickTrait(profile, owned) {
   const p = profile || {};
   const missiles = p.missiles || 0, gunKills = p.gunKills || 0;
   const cand = [];
@@ -20,7 +22,7 @@ function pickTrait(profile, owned) {
   for (let i = 0; i < cand.length; i++) if (owned.indexOf(cand[i]) === -1) return cand[i];
   return null;
 }
-function validRival(r) {
+export function validRival(r) {
   return !!(r && typeof r.name === 'string' && typeof r.shape === 'string' &&
     typeof r.jetName === 'string' && typeof r.level === 'number' && r.level >= 1 && r.level <= 5 &&
     Array.isArray(r.traits) && Array.isArray(r.board) && r.profile && typeof r.profile === 'object');
@@ -36,21 +38,21 @@ function genRival(board) {
   };
 }
 // Not loadHealed: an invalid blob regenerates a random nemesis but keeps the kill board.
-function loadRival() {
+export function loadRival() {
   try {
     const r = JSON.parse(store.get(RIVAL_KEY) || 'null');
     rival = validRival(r) ? r : genRival(r && Array.isArray(r.board) ? r.board : []);
   } catch (e) { rival = genRival([]); }
 }
 function saveRival() { store.set(RIVAL_KEY, JSON.stringify(rival)); }
-function rivalEscaped(profile) {
+export function rivalEscaped(profile) {
   rival.level = Math.min(5, rival.level + 1);
   rival.encounters++;
   rival.profile = profile;
   if (rival.traits.length < 3) { const t = pickTrait(profile, rival.traits); if (t) rival.traits.push(t); }
   saveRival();
 }
-function rivalDefeated(atWave) {
+export function rivalDefeated(atWave) {
   rival.board.push({ name: rival.name, jetName: rival.jetName, level: rival.level, wave: atWave });
   if (rival.board.length > 10) rival.board.shift();
   const pay = rivalPayout(rival.level);
@@ -58,7 +60,7 @@ function rivalDefeated(atWave) {
   saveRival();
   return pay;
 }
-function rivalSpecialFor(shape) {
+export function rivalSpecialFor(shape) {
   if (shape === 'J20' || shape === 'J35') return 'VOLLEY';
   if (shape === 'F47') return 'FLARESTORM';
   if (shape === 'J50' || shape === 'SU57' || shape === 'SU75') return 'GHOST';
@@ -74,8 +76,4 @@ const HOSTILE_ACES = {
   DEFEND:    { callsign: 'VIPER',   hpMul: 1.12, turnRate: 1.48, speed: 1.06 },
   ELITE:     { callsign: 'SPECTER', hpMul: 1.18, turnRate: 1.60, speed: 1.12 },
 };
-function hostileAceFor(sectorType) { return HOSTILE_ACES[sectorType] || null; }
-
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { rivalDue, rivalHpFor, rivalPayout, pickTrait, validRival, rivalSpecialFor, hostileAceFor };
-}
+export function hostileAceFor(sectorType) { return HOSTILE_ACES[sectorType] || null; }

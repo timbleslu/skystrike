@@ -1,7 +1,6 @@
-'use strict';
 // "being-locked-by-enemy" threat reticle core (feature §4b). enemyIsAimingPlayer is the pure rule
-const assert = require('assert');
-const { enemyIsAimingPlayer } = require('../js/core.js');
+import assert from 'node:assert';
+import { enemyIsAimingPlayer } from '../js/core.js';
 
 const base = { ang: 0.1, dist: 1200, gunCone: 0.24, gunRange: 1750, engaged: true, canSee: true };
 assert.strictEqual(enemyIsAimingPlayer(base), true, 'aligned + in-range + engaged + canSee -> aiming');

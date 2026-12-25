@@ -1,19 +1,35 @@
+/* SKYSTRIKE — wingmen.js: wingmen and drones: orders, flying and weapons. */
+import * as THREE from '../vendor/three.module.min.js';
+import { clamp, damp, lerp, rand, WINGMAN_ORDERS, wingmanOrder } from './core.js';
+import { jetNameForShape, JETS } from './roster.js';
+import { enemies, game, missiles, player, wingmen } from './state.js';
+import { dirToQuat, fwdOf, fwdQ, q1, q2, rightOf, t1, t2, t3, t4, t5, tA, tLead, UPV, ZAX, ZERO } from './vec.js';
+import { t, tf } from './i18n.js';
+import { audio } from './audio.js';
+import { despawnObject, inCloud, scene, spawnShockwave, spawnTrail, terrainH } from './engine.js';
+import { SHAPES } from './airframes.js';
+import { animEngines, buildJet } from './models.js';
+import {
+  blastEnemies, damageEnemy, explode, friendlyFlares, interceptPoint, missileBarrage, nearestEnemyInFront, spawnBullet, spawnDecoys, spawnMissile
+} from './combat.js';
+import { showBanner } from './ui-hud.js';
+
 const WING_NAMES = ['VIPER', 'GHOST', 'RAZOR', 'TALON', 'JESTER', 'COBRA', 'MAVERICK'];
 const WING_TEAL = 0x2dffb0;
 function wingShape(temp, explicit) { return explicit || (temp ? 'CCAJET' : 'STD'); }
-function permWingmen() {
+export function permWingmen() {
   let count = 0;
   for (const w of wingmen) if (!w.temp) count++;
   return count;
 }
-function buffFlight(extra) {
+export function buffFlight(extra) {
   for (const w of wingmen) {
     w.maxHp += extra;
     if (w.alive) w.hp = w.maxHp;
     else w.rtb = Math.min(w.rtb, 1.5);
   }
 }
-function firstAliveWingman() { for (let i = 0; i < wingmen.length; i++) if (wingmen[i].alive) return wingmen[i]; return null; }
+export function firstAliveWingman() { for (let i = 0; i < wingmen.length; i++) if (wingmen[i].alive) return wingmen[i]; return null; }
 function buildWingman(cca, shape) {
   const body = cca ? 0x2a4c7a : 0x1f7d68, accent = cca ? 0x49b6ff : WING_TEAL, emis = cca ? 0x0a2347 : 0x05322a;
   const g = buildJet(body, accent, SHAPES[shape] || SHAPES.ENEMY);
@@ -29,7 +45,7 @@ function wingmanState(mesh, spd, o) {
     target: null, retargetCd: 0, rtb: 0, hitFlash: 0, trailT: 0, sprintT: 0, priorityCd: 0, flareCd: 0, forced: null, defend: 0,
   }, o);
 }
-function spawnCCA(spawnPos) {
+export function spawnCCA(spawnPos) {
   if (!player) return null;
   const ccaShape = 'CCAJET';
   const mesh = buildJet(0x0d9cd4, 0x00ffee, SHAPES[ccaShape]);
@@ -53,7 +69,7 @@ function wingmanSlot(side, out) {
   const r = rightOf(player.group, t3), f = fwdOf(player.group, tA);
   return out.copy(player.group.position).addScaledVector(r, 95 * side).addScaledVector(f, -70).addScaledVector(UPV, 16);
 }
-function spawnWingman(temp, explicit) {
+export function spawnWingman(temp, explicit) {
   if (!player) return;
   const side = wingmen.length % 2 === 0 ? 1 : -1;
   const wShape = wingShape(temp, explicit);
@@ -70,7 +86,7 @@ function spawnWingman(temp, explicit) {
   if (!temp) { showBanner(tf('banner.onStation', { name: wingmen[wingmen.length - 1].name })); audio.radio(); }
 }
 /** @param {Wingman} w */
-function damageWingman(w, amt) {
+export function damageWingman(w, amt) {
   if (!w.alive) return;
   w.hp -= amt; w.hitFlash = 0.1;
   if (w.hp <= 0) {
@@ -106,7 +122,7 @@ function nearestEnemyForWingman(w, cover = false) {
   }
   return threat || best;
 }
-function wingCommand(kind) {
+export function wingCommand(kind) {
   if (!firstAliveWingman()) { audio.ui('deny'); showBanner(t('banner.wingNone')); return; }
   if (kind === 'focus') {
     const tgt = wingPlayerLock() || nearestEnemyInFront(0.4);
@@ -210,7 +226,7 @@ function updateCCA(w, dt) {
   }
 }
 
-function updateWingmen(dt) {
+export function updateWingmen(dt) {
   wingOrderTick();
   for (let i = wingmen.length - 1; i >= 0; i--) {
     const w = wingmen[i];
@@ -225,7 +241,7 @@ function updateWingmen(dt) {
       if (w.cca) updateCCA(w, dt); else updateWingman(w, dt);
       continue;
     }
-    if (!w.alive) { w.rtb -= dt; if (w.rtb <= 0 && state === 'playing' && player) reviveWingman(w); continue; }
+    if (!w.alive) { w.rtb -= dt; if (w.rtb <= 0 && game.state === 'playing' && player) reviveWingman(w); continue; }
     updateWingman(w, dt);
   }
 }
@@ -293,7 +309,7 @@ function wingmanFireGun(w) {
     dir = t2.copy(lead || w.target.group.position).sub(w.group.position).normalize();
   } else dir = t2.copy(fwd);
   dir.x += rand(-0.012, 0.012); dir.y += rand(-0.012, 0.012); dir.normalize();
-  const b = spawnBullet(false, 5.5 * wingDmgMul, 1.6, w.group.position, fwd, 14, dir, 1500);
+  const b = spawnBullet(false, 5.5 * player.wingDmgMul, 1.6, w.group.position, fwd, 14, dir, 1500);
   b.ai = true; b.byCCA = !!w.cca;
   b.vel.addScaledVector(w.vel, 0.4);
   if (Math.random() < 0.5) audio.blip(900, 0.035, 'square', 0.04, 560);
@@ -301,12 +317,12 @@ function wingmanFireGun(w) {
 /** @param {Wingman} w */
 function wingmanFireMissile(w) {
   const dir = fwdQ(w.logicQuat, t1);
-  const m = spawnMissile(w.group.position, dir, (w.target && w.target.alive) ? w.target : null, false, 0.9 * wingDmgMul);
+  const m = spawnMissile(w.group.position, dir, (w.target && w.target.alive) ? w.target : null, false, 0.9 * player.wingDmgMul);
   if (m) { m.ai = true; m.byCCA = !!w.cca; m.trailColor = 0xdfe2e6; }
   audio.blip(320, 0.4, 'sawtooth', 0.06, 80);
 }
 /** @param {Wingman} w */
-function wingmanDeployFlares(w) {
+export function wingmanDeployFlares(w) {
   if (w.flares <= 0) return;
   w.flares--; w.flareCd = 1.2;
   friendlyFlares(w.group.position, fwdQ(w.logicQuat, t1).negate(), UPV, 3, 3.2);
@@ -314,7 +330,7 @@ function wingmanDeployFlares(w) {
 }
 const WING_BURST = { 'F-35': 3, EFT: 4, 'J-36': 6, 'J-50': 3, 'F-22': 3 };
 /** @param {Wingman} w */
-function wingmanSpecial(w) {
+export function wingmanSpecial(w) {
   if (!w.target || !w.target.alive) return;
   const pos = w.group.position;
   const jet = JETS.find(j => j.shape === w.shape);
@@ -330,7 +346,7 @@ function wingmanSpecial(w) {
       if (m.enemy && pos.distanceToSquared(m.mesh.position) < 420 * 420) { m.decoyed = true; if (Math.random() < 0.7) m.life = 0.05; }
     }
   } else if (id === 'J-20') {
-    empFlash = Math.max(empFlash || 0, 0.55);
+    game.empFlash = Math.max(game.empFlash || 0, 0.55);
     for (let i = 0; i < missiles.length; i++) {
       const m = missiles[i];
       if (m.enemy && !m.decoyed && pos.distanceToSquared(m.mesh.position) < 650 * 650) {
@@ -350,13 +366,13 @@ function wingmanSpecial(w) {
     const pt = pos.clone().addScaledVector(fwdQ(w.logicQuat, t1), 200);
     spawnCCA(pt);
   }
-  if (count) missileBarrage(w, count, 0.4, -0.08, 0.15, 0.9 * wingDmgMul);
+  if (count) missileBarrage(w, count, 0.4, -0.08, 0.15, 0.9 * player.wingDmgMul);
   if (jet?.ability) audio.special(id, pos);
   else audio.missile(false, pos);
   w.specialCd = rand(30, 45);
 }
 
-function clearWingmen() {
+export function clearWingmen() {
   for (let i = 0; i < wingmen.length; i++) despawnObject(wingmen[i].group);
   wingmen.length = 0;
 }
@@ -376,8 +392,8 @@ function wingOrderTick() {
   if (!wt.alive) issueWingOrder('targetLost');
   else if (wingPlayerLock() !== wt) issueWingOrder('lockLost');
 }
-function issueWingOrder(cmd) {
-  if (!player || state !== 'playing') return;
+export function issueWingOrder(cmd) {
+  if (!player || game.state !== 'playing') return;
   const cur = player.wingOrder || 'FREE';
   const res = wingmanOrder(cur, cmd);
   player.wingOrder = res.order;

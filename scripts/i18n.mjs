@@ -6,15 +6,12 @@
      node scripts/i18n.mjs check                              missing/extra keys, {placeholder} mismatches, unused keys
    New keys are appended at the end of the shared table. Nested groups (jet/tech/meta) are edited by hand. */
 import fs from 'fs';
-import path from 'path';
-import { createRequire } from 'module';
-const require = createRequire(import.meta.url);
-const { loadI18N } = require('../tests/lib/i18n.js');
+import { fileURLToPath } from 'url';
+import { I18N as tables } from '../js/lang/messages.js';
+import { page, source } from '../tests/lib/source.js';
 
-const ROOT = path.join(path.dirname(new URL(import.meta.url).pathname), '..');
 const LANGS = ['EN', 'ZH', 'KO'];
-const file = path.join(ROOT, 'js/lang/messages.js');
-const tables = loadI18N();
+const file = fileURLToPath(new URL('../js/lang/messages.js', import.meta.url));
 
 function saveMessages() {
   const source = fs.readFileSync(file, 'utf8');
@@ -79,8 +76,7 @@ if (cmd === 'get') {
     if (extra.length) { bad++; console.log(L + ' extra (' + extra.length + '): ' + extra.join(' ')); }
     if (ph.length) { bad++; console.log(L + ' placeholder mismatch: ' + ph.join(' ')); }
   }
-  const src = fs.readdirSync(path.join(ROOT, 'js')).filter(f => f.endsWith('.js'))
-    .map(f => fs.readFileSync(path.join(ROOT, 'js', f), 'utf8')).join('\n') + fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+  const src = Object.values(source).join('\n') + page;
   const lits = new Set([...src.matchAll(/['"`]([A-Za-z0-9_.\-]+)['"`]/g)].map(m => m[1]));
   const pre = [...src.matchAll(/['"`]([A-Za-z0-9_.\-]+)['"`]\s*\+/g), ...src.matchAll(/`([A-Za-z0-9_.\-]+)\$\{/g)].map(m => m[1]).filter(p => p.length > 2 && /[.\-_]/.test(p));
   const suf = [...lits].filter(x => x.startsWith('.') && x.length > 2);

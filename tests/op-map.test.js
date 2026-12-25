@@ -1,7 +1,8 @@
-'use strict';
-const assert = require('assert');
-const { OPERATIONS, levelPlan, levelBlurbKey, sectorMission } = require('../js/opmap.js');
-const { LEVEL_WAVE_CAP } = require('../js/core.js');
+import assert from 'node:assert';
+import { OPERATIONS, levelPlan, levelBlurbKey, sectorMission } from '../js/opmap.js';
+import { LEVEL_WAVE_CAP } from '../js/core.js';
+import { levelConds } from '../js/meta.js';
+import { I18N } from '../js/lang/messages.js';
 
 assert.strictEqual(sectorMission('FURBALL'), 'sweep', 'FURBALL → sweep');
 assert.strictEqual(sectorMission('INTERCEPT'), 'intercept', 'INTERCEPT → intercept');
@@ -70,7 +71,6 @@ const bPlan = levelPlan(bossLvl);
 assert.strictEqual(bPlan.boss, true, 'rook plan flags boss:true (type FINAL)');
 assert.strictEqual(bPlan.mission, 'boss', 'rook plan mission = boss');
 
-const { levelConds } = require('../js/meta.js');
 const VALID_STAR_TYPES = ['kills', 'clean', 'objective', 'noDamage', 'accuracy', 'flawless', 'gunOnly', 'noFlares', 'fastClear', 'killsN', 'alliesIntact', 'stayLow', 'silent', 'noBarrage'];
 const KNOWN_BOSS_PATTERNS = ['standoff', 'headOn', 'dive', 'mirror'];
 const KNOWN_BOSS_FLAGS = ['chaff', 'mirror'];
@@ -111,7 +111,6 @@ OPERATIONS.forEach(function (op) {
   });
 });
 
-const I18N = require('./lib/i18n.js').loadI18N();
 const langKeys = { EN: new Set(Object.keys(I18N.EN)), ZH: new Set(Object.keys(I18N.ZH)), KO: new Set(Object.keys(I18N.KO)) };
 assert.ok(langKeys.EN.size > 100 && langKeys.ZH.size > 100 && langKeys.KO.size > 100, 'i18n scrape found all three language dicts');
 

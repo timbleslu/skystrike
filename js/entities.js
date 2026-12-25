@@ -1,4 +1,29 @@
-function createPlayer(idx) {
+/* SKYSTRIKE — entities.js: creates the player and the enemies, and flies the enemies. */
+import * as THREE from '../vendor/three.module.min.js';
+import {
+  clamp, clearLockIf, damp, enemyIsAimingPlayer, enemyTacticalState, EVADE, evadeDecision, formationBreak, FORMATIONS, gunRunCadence, lerp, pickArchetype,
+  pincerSign, raidMode, rand, randInt, shouldJink, TWO_PI
+} from './core.js';
+import { JETS, jetStats } from './roster.js';
+import { DIFFS, settings } from './prefs.js';
+import { decoys, enemies, flares, game, missiles, player, run, setPlayer, wingmen } from './state.js';
+import { dirToQuat, fwdOf, fwdQ, q1, q2, t1, t2, t3, t4, t5, tA, tLead, UPV, ZAX } from './vec.js';
+import { t, tf } from './i18n.js';
+import { audio } from './audio.js';
+import { ASSET, despawnEnemy, glowTex, inCloud, makeMarker, particles, particleSprite, scene, SEA_LEVEL_Y, spawnTrail, surfaceH, terrainH } from './engine.js';
+import { flipReady } from './fx-flip.js';
+import { FIGHTER_SHAPES, SHAPES } from './airframes.js';
+import { animEngines, buildAAA, buildBoss, buildDrone, buildGround, buildJetOrGLTF, buildRadar, buildTruck } from './models.js';
+import { rivalEscaped, rivalSpecialFor } from './rival.js';
+import { jetPaint } from './meta.js';
+import { blowStealthCover, damageAlly, dropBombs, pickRaidTarget } from './missions.js';
+import { bossApplyPhase, damageEnemy, damagePlayer, explode, interceptPoint, spawnBullet, spawnFlip, spawnMissile, spawnSmoke, SPECIAL_CD } from './combat.js';
+import { updateBossSpecials } from './waves.js';
+import { showBanner } from './ui-hud.js';
+import { moveRangeTarget } from './range.js';
+import { firstAliveWingman } from './wingmen.js';
+
+export function createPlayer(idx) {
   const j = JETS[idx], st = jetStats(j);
   const paint = jetPaint(j);   // OWNED skin only — an unowned hangar preview must never reach gameplay
   const mesh = buildJetOrGLTF(paint.color, paint.accent, SHAPES[j.shape], true, { skin: paint }); scene.add(mesh);
@@ -6,9 +31,9 @@ function createPlayer(idx) {
   const muzzle = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffd76a, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
   muzzle.position.set(0, 0, -14); muzzle.scale.setScalar(14); muzzle.visible = false; mesh.add(muzzle);
   mesh.userData.muzzle = muzzle;
-  const maxHp = Math.round(st.maxHp * DIFFS[difficulty].hp);
+  const maxHp = Math.round(st.maxHp * DIFFS[settings.difficulty].hp);
   const maxShield = Math.round(36 + j.armor * 3);
-  player = {
+  setPlayer({
     jet: j, stats: st, group: mesh,
     vel: new THREE.Vector3(0, 0, -1), speed: st.minSpeed * 1.5, throttle: 0.6,
     pitchRate: 0, yawRate: 0, rollRate: 0,
@@ -48,13 +73,14 @@ function createPlayer(idx) {
     flakFlares: 0,                                    // flare burnout damage
     execBlast: 0,                                     // execution detonation damage
     cheatDeath: false, _cheatUsed: false,             // survive one lethal blow per run
+    wingDmgMul: 1,                                    // the flight's damage
     tp: 0, tech: ['core'], techRepeat: {}, rpMul: 1,
     special: { id: j.ability ? j.id : null, cd: 0, max: SPECIAL_CD[j.id] || 15 },   // slot 1: native special (null on FT-1)
     special2: { id: null, cd: 0, max: 15 },            // slot 2: startGame fills from the saved equip
 
     damageFlash: 0, shake: 0, hurtDir: null, hurtT: 0,
     incoming: false, _gpwsT: 0, _missT: 0, _lockT: 0, _trailT: 0, _look: null, _lbPrev: false, _wakeT: 0,
-  };
+  });
   applyJetPassives(player, j);
   mesh.position.set(0, terrainH(0, 3200) + 950, 3200);
   mesh.quaternion.identity();
@@ -88,7 +114,7 @@ function applyJetPassives(p, j) {
       p.gunDmgMul = 1.1; p.lockSpeedMul = 0.85; p.splashRadius = 300; p.splashDmg = 18; p.turnMul = 0.9; p.hpMul = 1.22; break;
     case 'F-47': // WING QUARTERBACK
       p.gunDmgMul = 1.1; p.missileDmgMul = 1.1; p.lockSpeedMul = 0.7; p.mslEvade = 0.2;
-      wingDmgMul = Math.max(wingDmgMul, 1.25); break;
+      p.wingDmgMul = 1.25; break;
     case 'J-50': // PHANTOM AGILITY
       p.mslEvade = 0.38; p.lockSpeedMul = 0.8; p.turnMul = 1.15; p.critChance = 0.1; p.hpMul = 0.9; break;
   }
@@ -96,28 +122,28 @@ function applyJetPassives(p, j) {
 }
 
 const CALLPFX = ['BANDIT','BOGEY','TANGO','VENOM','GHOST','REAPER','TALON','VIPER','RAVEN','SPECTRE'];
-function genCallsign(pfx) { return (pfx || CALLPFX[randInt(0, CALLPFX.length - 1)]) + '-' + randInt(1, 99).toString().padStart(2, '0'); }
+export function genCallsign(pfx) { return (pfx || CALLPFX[randInt(0, CALLPFX.length - 1)]) + '-' + randInt(1, 99).toString().padStart(2, '0'); }
 
-function createEnemy(type, pos, opts) {
+export function createEnemy(type, pos, opts) {
   opts = opts || {};
   let mesh, hp, shapeKey;
-  if (type === 'boss') { mesh = buildBoss(); hp = 1000 + wave * 70; }
+  if (type === 'boss') { mesh = buildBoss(); hp = 1000 + game.wave * 70; }
   else if (type === 'ground') {
     const gk = opts.gkind || 'sam';
     mesh = gk === 'aaa' ? buildAAA() : gk === 'radar' ? buildRadar() : gk === 'truck' ? buildTruck() : buildGround();
     hp = gk === 'radar' ? 110 : gk === 'truck' ? 45 : gk === 'aaa' ? 90 : 75;
   }
-  else if (type === 'drone') { mesh = buildDrone(); hp = 16 + wave * 2.2; }   // steep growth keeps late swarms from being one-tapped
+  else if (type === 'drone') { mesh = buildDrone(); hp = 16 + game.wave * 2.2; }   // steep growth keeps late swarms from being one-tapped
   else if (type === 'bomber') {
     mesh = buildJetOrGLTF(0x8a9468, 0xffb060, SHAPES.BOMBER, true, { enemy: true });
     if (!mesh.userData.gltf) mesh.scale.setScalar(1.7);   // glTF is pre-scaled
-    hp = 240 + wave * 8;
+    hp = 240 + game.wave * 8;
   }
   else {
     const pool = opts.shapePool || FIGHTER_SHAPES;
     shapeKey = pool[randInt(0, pool.length - 1)];
     mesh = buildJetOrGLTF(0xff5a5a, 0xff2a2a, SHAPES[shapeKey] || SHAPES.ENEMY, !!opts.useGLTF, { enemy: true });   // only aces/rivals set useGLTF
-    hp = 46 + wave * 4;
+    hp = 46 + game.wave * 4;
   }
   scene.add(mesh); mesh.position.copy(pos);
   if (type === 'ground') mesh.position.y = Math.max(pos.y, surfaceH(pos.x, pos.z));   // never below the visible surface
@@ -138,7 +164,7 @@ function createEnemy(type, pos, opts) {
     gunRun: 0, gunRunCd: rand(2.5, 5.5),
     orbitSign: Math.random() < 0.5 ? -1 : 1,
     // duelist / baiter (jukes off locks) / decoy (proactive flares) / pincer (pairs up to flank)
-    archetype: type === 'fighter' ? pickArchetype(Math.random, wave, { elite: !!opts.elite }) : 'duelist',
+    archetype: type === 'fighter' ? pickArchetype(Math.random, game.wave, { elite: !!opts.elite }) : 'duelist',
     jinkCd: 0, pincerPartner: null,
     state: 'engage', alive: true, isInCloud: false, hitFlash: 0,
     marker: type === 'drone' ? null : makeMarker(type),
@@ -162,7 +188,7 @@ function updateMarker(e) {
   const md = e.group.position.distanceTo(player.group.position);
   let ms = clamp(md * 0.055, 26, 300); if (e.type === 'boss') ms *= 1.7;
   const locked = player.lockedTarget === e;
-  if (locked) ms *= 1 + 0.22 * Math.sin(simTime * 12);
+  if (locked) ms *= 1 + 0.22 * Math.sin(run.time * 12);
   e.marker.scale.setScalar(ms);
   e.marker.material.opacity = e.isInCloud ? 0.22 : (locked ? 1.0 : 0.8);
 }
@@ -196,7 +222,7 @@ function tickHitFlash(e, dt, pop) { if (e.hitFlash > 0) { e.hitFlash -= dt; e.gr
 function activeEnemyMissiles() { let n = 0; for (let i = 0; i < missiles.length; i++) if (missiles[i].enemy) n++; return n; }
 // One scan serves tactical steering, elite countermeasures and evasion.
 /** @param {Enemy} e */
-function nearestMissileSq(e) {
+export function nearestMissileSq(e) {
   let nearest = Infinity;
   for (const m of missiles) {
     if (!m.enemy && m.target === e) nearest = Math.min(nearest, m.mesh.position.distanceToSquared(e.group.position));
@@ -207,7 +233,7 @@ function nearestMissileSq(e) {
 /* enemy death/despawn: the pure clearLockIf decides the player's new lock (lockTarget = candidate,
    lockedTarget = promoted lock) */
 /** @param {Enemy} e */
-function clearLocks(e) {
+export function clearLocks(e) {
   const next = clearLockIf({ target: player.lockedTarget, candidate: player.lockTarget, progress: player.lockProgress }, e);
   player.lockedTarget = next.target;
   player.lockTarget = next.candidate;
@@ -254,7 +280,7 @@ function updateRivalFlee(e, dt) {
 
 /* status effects for every enemy type (ticked before the per-type AI so a burn can finish a foe) */
 /** @param {Enemy} e */
-function tickEnemyStatus(e, dt) {
+export function tickEnemyStatus(e, dt) {
   if (e.stun > 0) {
     e.stun -= dt;
     e.stunSparkT = (e.stunSparkT || 0) - dt;
@@ -271,6 +297,12 @@ function tickEnemyStatus(e, dt) {
   }
 }
 const _patrolQ = new THREE.Quaternion();
+export const STEALTH_CONE_HALF = 0.62;          // rad (~36°), half the angle of a patrol's scan cone
+const STEALTH_SUSPICION_RISE = 0.9;      // per second with the player in the cone
+const STEALTH_SUSPICION_DECAY = 0.4;     // per second out of sight
+const STEALTH_SUSPICION_THRESHOLD = 1.0;
+const STEALTH_INVESTIGATE_TIMEOUT = 4.0; // seconds
+const STEALTH_INVESTIGATE_SPEED_MUL = 1.5;
 /* STEALTH patrol (ADR-0006): sweeps a forward vision cone on its orbit and never fires. Cone LOS
    (e.coneLOS, 0..1) feeds the detection meter and raises e.suspicion; past the threshold it hunts
    e.lastSeen — re-acquiring LOS there blows cover (go loud), a timeout returns it to route.
@@ -301,7 +333,7 @@ function updateRaider(e, dt) {
   const tp = tg.group.position, ep = e.group.position;
   const dx = tp.x - ep.x, dz = tp.z - ep.z, dT = Math.hypot(dx, dz);
   const dP = ep.distanceTo(player.group.position);
-  const hitAgo = e.lastHitT == null ? 99 : simTime - e.lastHitT;
+  const hitAgo = e.lastHitT == null ? 99 : run.time - e.lastHitT;
   const pf = fwdOf(player.group, t4);   // player's nose on this raider? (~22° cone)
   const threatened = dP > 1 && ((ep.x - player.group.position.x) * pf.x + (ep.y - player.group.position.y) * pf.y + (ep.z - player.group.position.z) * pf.z) / dP > 0.93;
   const r = raidMode(e.raidMode || 'inbound', { dTarget: dT, dPlayer: dP, hitAgo: hitAgo, threatened: threatened, extendT: e.raidExtendT, dt: dt });
@@ -335,7 +367,7 @@ function updateRaider(e, dt) {
       if (e.raidFireCd <= 0) {
         e.raidFireCd = 0.2;
         spawnBullet(true, 4, 1.1, ep, nf, 12, toT, 1150);
-        damageAlly(tg, (RAID_DMG[tg.kind] || 2) * DIFFS[difficulty].dmg);
+        damageAlly(tg, (RAID_DMG[tg.kind] || 2) * DIFFS[settings.difficulty].dmg);
         if (Math.random() < 0.35) spawnSmoke(t1.set(tp.x + rand(-14, 14), tp.y + 4, tp.z + rand(-14, 14)), 0x3a3a3a, 0.8);
         audio.enemyGun(e.group.position);
       }
@@ -395,12 +427,12 @@ const _jinkIn = { lockedByPlayer: false, jinkCd: 0 };
 const _aimIn = { ang: 0, dist: 0, gunCone: 0, gunRange: 0, engaged: true, canSee: false };
 const _evadeState = { lastEvade: undefined, flares: 0 }, _evadeThreat = { lockProgress: 0, missileDist: Infinity };
 /** @param {Enemy} e */
-function updateEnemy(e, dt) {
+export function updateEnemy(e, dt) {
   if (e.track) return moveRangeTarget(e, dt);
   if (e.type === 'ground') { updateGround(e, dt); return; }
   if (e.type === 'drone') { updateDrone(e, dt); return; }
   if (e.type === 'bomber') { updateBomber(e, dt); return; }
-  if (e.patrol && !stealthBlown) { updateStealthPatrol(e, dt); return; }
+  if (e.patrol && !game.stealthBlown) { updateStealthPatrol(e, dt); return; }
   if (e.raid && updateRaider(e, dt)) return;
   if (applyFormationSteer(e, dt)) return;
   const toP = t1.copy(player.group.position).sub(e.group.position);
@@ -513,7 +545,7 @@ function updateEnemy(e, dt) {
   e.aimingPlayer = false;
   if (e.state === 'engage' && visible && !scrambled) {
     const ang = nf.angleTo(toP);
-    const df = DIFFS[difficulty].fire, dms = DIFFS[difficulty].missile;
+    const df = DIFFS[settings.difficulty].fire, dms = DIFFS[settings.difficulty].missile;
     const enr = e.phase >= 3 ? 0.42 : e.phase >= 2 ? 0.55 : 1;   // boss phases tighten fire cadence
     e.fireCd -= dt;
     const gunCone = e.gunRun > 0 ? 0.34 : 0.24;
@@ -615,12 +647,12 @@ function updateBomber(e, dt) {
   tickHitFlash(e, dt, 0.08);
   const d = e.group.position.distanceTo(player.group.position);
   const canShoot = !player.stealth && player.empBurst <= 0 && !(e.stun > 0);
-  if (d < 1500 && canShoot && e.bulletAmmo > 0) { e.fireCd -= dt; if (e.fireCd <= 0) { enemyFireGun(e); e.fireCd = rand(0.5, 1.0) * DIFFS[difficulty].fire; } }
+  if (d < 1500 && canShoot && e.bulletAmmo > 0) { e.fireCd -= dt; if (e.fireCd <= 0) { enemyFireGun(e); e.fireCd = rand(0.5, 1.0) * DIFFS[settings.difficulty].fire; } }
   e.missileCd -= dt;
   if (d < 2600 && canShoot && player.jammer <= 0 && e.missileAmmo > 0 && e.missileCd <= 0 && activeEnemyMissiles() < 6) {
     const dir = t1.copy(player.group.position).sub(e.group.position).normalize();
     spawnMissile(e.group.position, dir, null, true, 1); e.missileAmmo--; audio.missile(false, e.group.position);
-    e.missileCd = rand(4, 7) * DIFFS[difficulty].missile;
+    e.missileCd = rand(4, 7) * DIFFS[settings.difficulty].missile;
   }
   if (nearestMissileSq(e) < 640000) { e.flareCd -= dt; if (e.flareCd <= 0 && e.flareAmmo > 0) { enemyFlares(e); e.flareCd = 2.2; } }
   if (e.group.position.distanceToSquared(e.spawnPos) > 144000000) {
@@ -701,7 +733,7 @@ function updateDrone(e, dt) {
   let desired = t2;
   if (canSee) {
     desired.copy(toP);
-    const wob = Math.sin(simTime * 4 + (e.wob || 0)) * 0.14;   // light weave so a swarm fans out
+    const wob = Math.sin(run.time * 4 + (e.wob || 0)) * 0.14;   // light weave so a swarm fans out
     t5.copy(toP).cross(UPV).multiplyScalar(wob); desired.add(t5).normalize();
   } else {
     desired.copy(fwdQ(e.logicQuat, t3)); desired.y += 0.02;
@@ -719,7 +751,7 @@ function updateDrone(e, dt) {
   e.trailT -= dt;
   if (e.trailT <= 0 && !e.isInCloud) { spawnTrail(e.group.position, 0xff5a3a, 0.5); e.trailT = 0.04; }
   if (u.shell) u.shell.rotation.y += dt * 5;
-  const pulse = Math.sin(simTime * 20 + (e.wob || 0));   // core + glow throb in phase
+  const pulse = Math.sin(run.time * 20 + (e.wob || 0));   // core + glow throb in phase
   if (u.core) u.core.material.emissiveIntensity = 1.2 + 0.6 * pulse;
   if (u.glow) u.glow.material.opacity = 0.6 + 0.35 * pulse;
   tickHitFlash(e, dt, 0.2);
@@ -770,12 +802,12 @@ function spawnEnemyFlares(e, n, spread) {
 /* reaction to being locked or shot at (fighters + boss): the pure evadeDecision picks a break-turn —
    via _jinkT, so no turnRate write fights the boss-phase ramp — or a flare from the finite e.flares pool */
 /** @param {Enemy} e */
-function applyEvade(e, dt, missileSq = nearestMissileSq(e)) {
+export function applyEvade(e, dt, missileSq = nearestMissileSq(e)) {
   if (e._evadeBreakT > 0) e._evadeBreakT -= dt;
   const lockProgress = (player.lockedTarget === e) ? 1 : (player.lockTarget === e ? (player.lockProgress || 0) : 0);
   _evadeState.lastEvade = e._evadeLast; _evadeState.flares = e.flares;
   _evadeThreat.lockProgress = lockProgress; _evadeThreat.missileDist = Math.sqrt(missileSq);
-  const res = evadeDecision(_evadeState, _evadeThreat, simTime);
+  const res = evadeDecision(_evadeState, _evadeThreat, run.time);
   e._evadeLast = res.state.lastEvade;
   e.flares = res.state.flares;
   if (res.action === 'break') {

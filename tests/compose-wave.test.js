@@ -1,8 +1,7 @@
-'use strict';
 // composeWave (core.js) — the pure "what is this wave" decision. Campaign path is a deterministic
-const assert = require('assert');
-const { composeWave } = require('../js/core.js');
-const { levelPlan } = require('../js/opmap.js');
+import assert from 'node:assert';
+import { composeWave } from '../js/core.js';
+import { levelPlan } from '../js/opmap.js';
 
 function rngQueue(vals) {
   let i = 0;

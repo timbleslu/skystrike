@@ -1,15 +1,11 @@
-'use strict';
 // F8 WEEKLY CHALLENGE — pure ISO-week seed + modifier pick (core.js) and the weekly-best meta seam.
-const assert = require('assert');
+import assert from 'node:assert';
+import { saved } from './lib/browser-storage.js';
+import { weeklySeedFor, weekIdFor, WEEKLY_MODIFIERS, weeklyModifiers } from '../js/core.js';
+import { loadMeta, saveMeta, freshMeta, weeklyBest, recordWeeklyBest, META_KEY, META_VERSION } from '../js/meta.js';
 
-let _kv = {};
-global.store = { get(k) { return k in _kv ? _kv[k] : null; }, set(k, v) { _kv[k] = String(v); } };
-
-const { weeklySeedFor, weekIdFor, WEEKLY_MODIFIERS, weeklyModifiers } = require('../js/core.js');
-const { loadMeta, saveMeta, freshMeta, weeklyBest, recordWeeklyBest, META_KEY, META_VERSION } = require('../js/meta.js');
-
-function setMeta(obj) { _kv[META_KEY] = JSON.stringify(obj); loadMeta(); }
-function getMeta() { saveMeta(); return JSON.parse(_kv[META_KEY]); }
+function setMeta(obj) { saved[META_KEY] = JSON.stringify(obj); loadMeta(); }
+function getMeta() { saveMeta(); return JSON.parse(saved[META_KEY]); }
 
 const week29 = ['2026-07-13', '2026-07-14', '2026-07-15', '2026-07-16', '2026-07-17', '2026-07-18', '2026-07-19'];
 const seed29 = weeklySeedFor(week29[0]);
@@ -58,14 +54,14 @@ for (let n = 0; n < 400; n++) { const p = weeklyModifiers(n >>> 0); pairs.add(p.
 assert.ok(pairs.size >= 3, 'the picked pair varies across seeds');
 assert.strictEqual(reached.size, tableIds.length, 'every modifier in the table is reachable by some seed');
 
-const RealDate = global.Date;
+const RealDate = globalThis.Date;
 function withFrozenClock(ms, fn) {
   class FrozenDate extends RealDate {
     constructor() { return arguments.length === 0 ? super(ms) : super(...arguments); }
     static now() { return ms; }
   }
-  global.Date = FrozenDate;
-  try { return fn(); } finally { global.Date = RealDate; }
+  globalThis.Date = FrozenDate;
+  try { return fn(); } finally { globalThis.Date = RealDate; }
 }
 const probeDay = '2026-07-15';
 const seedFrozenA = withFrozenClock(0, () => weeklySeedFor(probeDay));
@@ -76,7 +72,7 @@ assert.strictEqual(seedFrozenA, seedFrozenB, 'weeklySeedFor ignores the wall clo
 assert.strictEqual(idFrozenA, idFrozenB, 'weekIdFor ignores the wall clock');
 assert.strictEqual(seedFrozenA, seed29, 'clock-frozen seed equals the deterministic 2026-W29 seed');
 assert.strictEqual(idFrozenA, '2026-W29', 'clock-frozen id equals the deterministic 2026-W29 id');
-assert.strictEqual(global.Date, RealDate, 'the real Date is restored after the frozen-clock probes');
+assert.strictEqual(globalThis.Date, RealDate, 'the real Date is restored after the frozen-clock probes');
 
 const m = freshMeta();
 assert.deepStrictEqual(m.weekly, {}, 'freshMeta seeds weekly = {}');

@@ -1,6 +1,5 @@
-'use strict';
-const assert = require('assert');
-const { rollDetect, rollCooldownGate } = require('../js/core.js');
+import assert from 'node:assert';
+import { rollDetect, rollCooldownGate } from '../js/core.js';
 
 const BARREL_ROLL_THRESHOLD = 0.35;
 

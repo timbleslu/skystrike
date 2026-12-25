@@ -1,7 +1,6 @@
-'use strict';
 // A round hits or misses the same way at any frame rate, and one-hit effects spare every kind of boss.
-const assert = require('assert');
-const { isBoss, sweepHit, resolveDamage } = require('../js/core.js');
+import assert from 'node:assert';
+import { isBoss, sweepHit, resolveDamage } from '../js/core.js';
 
 const SPEED = 1670, target = { x: 0, y: 0, z: -900 }, radius = 22;
 // Flies one round straight past the target at `side` units from its centre, `fps` steps a second.

@@ -3,7 +3,6 @@
    Campaign redesign 2026-12: ONE war in four acts (Halden Accord vs the Varn Directorate), each mission
    built around one signature set piece. `alt: true` rows are branch alternatives sharing a slot with the
    row before them; `checkpoint: true` beats are where a retry resumes. */
-let opSector = null;    // currently-flying sector type or null
 
 // Explicit prefixes keep translations tied to the mission even when a branch moves.
 function briefingKeys(prefix) {
@@ -14,7 +13,7 @@ function briefingKeys(prefix) {
 }
 
 /** @type {Operation[]} */
-const OPERATIONS = [
+export const OPERATIONS = [
   {
     id: 'sarai', biome: 'tropical', nameKey: 'op.sarai.name', theaterKey: 'op.sarai.theater', loreKey: 'op.sarai.lore',
     levels: [
@@ -195,7 +194,7 @@ const OPERATIONS = [
 
 // Pure; returns a new object, the level row is never mutated. `mission` is the first phase's verb.
 /** @param {Level} lvl */
-function levelPlan(lvl) {
+export function levelPlan(lvl) {
   const s = lvl.spawn || {};
   const plan = {
     fighters: s.fighters, aces: s.aces, bombers: s.bombers,
@@ -210,7 +209,7 @@ function levelPlan(lvl) {
 }
 // Mission-card blurb key: explicit lvl.missionBlurbKey, else nameKey with '.name' → '.blurb'.
 /** @param {Level} lvl */
-function levelBlurbKey(lvl) {
+export function levelBlurbKey(lvl) {
   if (!lvl) return null;
   if (lvl.missionBlurbKey) return lvl.missionBlurbKey;
   return lvl.nameKey ? lvl.nameKey.replace(/\.name$/, '.blurb') : null;
@@ -220,8 +219,4 @@ const SECTOR_MISSION = {
   SWEEP: 'sweep', FINAL: 'boss', BOSS: 'boss', FURBALL: 'sweep', INTERCEPT: 'intercept', STRIKE: 'strike', ESCORT: 'escort', DEFEND: 'defend',
   RECON: 'recon', STEALTH: 'stealth', PENETRATE: 'penetrate', ELITE: 'none', DEPOT: 'none',
 };
-function sectorMission(type, fallback = 'boss') { return SECTOR_MISSION[type] || fallback; }
-
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { OPERATIONS, levelPlan, levelBlurbKey, sectorMission };
-}
+export function sectorMission(type, fallback = 'boss') { return SECTOR_MISSION[type] || fallback; }

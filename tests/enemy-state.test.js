@@ -1,7 +1,6 @@
-'use strict';
 // Enemy tactical state — the evade/extend/engage decision + gun-run cadence updateEnemy runs each
-const assert = require('assert');
-const { enemyTacticalState, gunRunCadence } = require('../js/core.js');
+import assert from 'node:assert';
+import { enemyTacticalState, gunRunCadence } from '../js/core.js';
 
 const PREF = 1250, NEAR = 760;
 const BPREF = 1700, BNEAR = 1150;

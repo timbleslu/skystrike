@@ -1,10 +1,14 @@
+/* SKYSTRIKE — upgrades.js: the technology tree and the armory: what each item needs, costs and does. */
+import { clamp } from './core.js';
+import { buffFlight, permWingmen, spawnWingman } from './wingmen.js';
+
 /* TECH TREE lattice: `req` = id or array (ANY owned unlocks — OR-gate); `reqAll` = ids that must ALL be owned
    (AND-gate); `x`/`y` = grid layout; `ok(p)` optionally gates to airframes; `repeat` = the points-sink.
    CORE is owned free every run. */
-const MAX_WINGMEN = 6;
-let pendingWingShape = 'STD';          // airframe the next tech-tree wingman will fly
-function reinforceFlight(extra) {
-  if (permWingmen() < MAX_WINGMEN) spawnWingman(false, pendingWingShape);
+export const MAX_WINGMEN = 6;
+/* Adds a wingman in the airframe the player picked, then repairs and up-armours the flight. */
+function reinforceFlight(shape, extra) {
+  if (permWingmen() < MAX_WINGMEN) spawnWingman(false, shape);
   buffFlight(extra);
 }
 /** @param {Player} p */
@@ -13,14 +17,14 @@ function boostWeapons(p, factor) {
   p.missileDmgMul *= factor;
 }
 /** @param {Player} p */
-function refillAmmo(p) {
+export function refillAmmo(p) {
   p.bullets = p.maxBullets;
   p.missiles = p.maxMissiles;
   p.flares = p.maxFlares;
 }
 
-const FAM_C = { core:'#ffb938', wpn:'#ffb347', gun:'#ff9a3c', msl:'#ff7a4d', mun:'#ff5024', def:'#5dffa0', arm:'#46ff8c', prop:'#5ad1ff', ew:'#ff61cf', cmd:'#ffe14d', sc:'#ffd24d', tac:'#b76bff', wing:'#8ad0ff', sup:'#ffab61', strike:'#ff4444' };
-const TECH_TREE = [
+export const FAM_C = { core:'#ffb938', wpn:'#ffb347', gun:'#ff9a3c', msl:'#ff7a4d', mun:'#ff5024', def:'#5dffa0', arm:'#46ff8c', prop:'#5ad1ff', ew:'#ff61cf', cmd:'#ffe14d', sc:'#ffd24d', tac:'#b76bff', wing:'#8ad0ff', sup:'#ffab61', strike:'#ff4444' };
+export const TECH_TREE = [
   { id:'core', x:3, y:0, req:null, fam:'core', cost:0, sym:'\u2756', name:'CORE SYSTEMS', desc:'Boot the upgrade bus. (Owned from the start of every run.)', apply:()=>{} },
   { id:'wpn', x:1, y:1, req:'core', fam:'wpn', cost:160, sym:'\u2724', name:'WEAPONS BUS', desc:'+12% cannon AND +12% missile damage. Opens the Gunnery, Munitions and Missile branches.', apply:p=>{ boostWeapons(p, 1.12); } },
   { id:'def', x:5, y:1, req:'core', fam:'def', cost:110, sym:'\u25C8', name:'AIRFRAME BUS', desc:'+25 max HP and +12 max shield, topped up now. Opens Armour, Propulsion and EW.', apply:p=>{ p.maxHp += 25; p.hp = p.maxHp; p.maxShield += 12; p.shield = p.maxShield; } },
@@ -159,12 +163,12 @@ const TECH_TREE = [
   { id:'t4', x:9, y:5, req:'t3',  fam:'tac', tab:'armory', cost:880, sym:'\u272A', name:'APEX PREDATOR',     desc:'CAPSTONE \u2014 +25% score, execute threshold rises to 18%, and once per run you SURVIVE a lethal blow at 40% HP.', apply:p=>{ p.scoreMul *= 1.25; p.cheatDeath = true; p.execThresh = Math.max(p.execThresh, 0.18); } },
 
   // FLIGHT / ESCORTS
-  { id:'w1', x:10, y:2, req:'cmd', fam:'wing', tab:'armory', cost:300, sym:'\u25B2', name:'WING COMMANDER',  desc:'Deploy a 2nd AI escort, then repair & up-armour the flight.', ok:()=>permWingmen() < 2, apply:()=>reinforceFlight(60) },
-  { id:'w2', x:10, y:3, req:'w1',  fam:'wing', tab:'armory', cost:520, sym:'\u25B2', name:'SQUADRON',        desc:'Deploy a 3rd AI escort and heavily up-armour the flight.', ok:()=>permWingmen() < 3, apply:()=>reinforceFlight(80) },
-  { id:'w3', x:10, y:4, req:'w2',  fam:'wing', tab:'armory', cost:820, sym:'\u2742', name:'FLEET COMMANDER', desc:'CAPSTONE \u2014 +25% score, escorts hit 60% harder, flight fully repaired.', apply:p=>{ p.scoreMul *= 1.25; wingDmgMul *= 1.6; buffFlight(40); } },
+  { id:'w1', x:10, y:2, req:'cmd', fam:'wing', tab:'armory', cost:300, sym:'\u25B2', name:'WING COMMANDER',  desc:'Deploy a 2nd AI escort, then repair & up-armour the flight.', ok:()=>permWingmen() < 2, apply:(p, shape)=>reinforceFlight(shape, 60) },
+  { id:'w2', x:10, y:3, req:'w1',  fam:'wing', tab:'armory', cost:520, sym:'\u25B2', name:'SQUADRON',        desc:'Deploy a 3rd AI escort and heavily up-armour the flight.', ok:()=>permWingmen() < 3, apply:(p, shape)=>reinforceFlight(shape, 80) },
+  { id:'w3', x:10, y:4, req:'w2',  fam:'wing', tab:'armory', cost:820, sym:'\u2742', name:'FLEET COMMANDER', desc:'CAPSTONE \u2014 +25% score, escorts hit 60% harder, flight fully repaired.', apply:p=>{ p.scoreMul *= 1.25; p.wingDmgMul *= 1.6; buffFlight(40); } },
   { id:'reserve', x:10, y:5, req:'w3', fam:'wing', tab:'armory', cost:400, costStep:240, repeat:true, sym:'\u22EF', name:'RESERVE SQUADRON',
     desc:'REPEATABLE \u2014 scramble another escort (up to ' + MAX_WINGMEN + ' in the air) and up-armour the whole flight. Cost rises each time. A bottomless place to pour spare RP.',
-    apply:()=>reinforceFlight(55) },
+    apply:(p, shape)=>reinforceFlight(shape, 55) },
   { id:'gd', x:11, y:4, req:'w3', fam:'wing', tab:'armory', cost:760, sym:'⛨', name:'GUARDIAN ESCORTS', desc:'Your escorts run their OWN point-defense laser — swatting enemy missiles that stray near the flight.', apply:p=>{ p.escortPD = true; } },
 
   // ARMORY items (grid in the Armory tab)
@@ -173,7 +177,7 @@ const TECH_TREE = [
     apply:p=>{ p.maxBullets += 600; p.bullets = p.maxBullets; p.maxMissiles += 20; p.missiles = p.maxMissiles; } },
   { id:'fa2', x:0, y:0, tab:'armory', req:null, fam:'sup', cost:400, sym:'⎈', name:'COMMAND AUTHORITY',
     desc:'Theater authorization clears maximum-yield ordnance — +15% all weapon damage, escorts hit 25% harder.',
-    apply:p=>{ boostWeapons(p, 1.15); wingDmgMul *= 1.25; } },
+    apply:p=>{ boostWeapons(p, 1.15); p.wingDmgMul *= 1.25; } },
   { id:'fa3', x:0, y:0, tab:'armory', req:null, fam:'sup', cost:450, sym:'⚡', name:'TARGETING COMPUTER',
     desc:'Combat AI pre-computes firing solutions — +25% crit chance, critical hits deal at least ×2.2 damage.',
     apply:p=>{ p.critChance = Math.min(0.6, p.critChance + 0.25); p.critMul = Math.max(p.critMul, 2.2); } },
@@ -192,8 +196,5 @@ const TECH_TREE = [
     desc:'Hardened underside — −35% damage from ground-launched missiles.',
     apply:p=>{ p.bellyArmor = 0.65; } },
 ];
-const TECH_BY_ID = Object.fromEntries(TECH_TREE.map(node => [node.id, node]));
-
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { MAX_WINGMEN, TECH_TREE, TECH_BY_ID };
-}
+export const TECH_BY_ID = Object.fromEntries(TECH_TREE.map(node => [node.id, node]));
+export const TECH_TAB_NODES = TECH_TREE.filter(n => !n.tab || n.tab === 'tech');   // the rest belong to the armory

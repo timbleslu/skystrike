@@ -1,6 +1,7 @@
-'use strict';
-const assert = require('assert');
-const { WEATHER, NIGHT_RADAR_MUL, resolveWeather, rollWeather } = require('../js/core.js');
+import assert from 'node:assert';
+import {
+  FOG_DECK, fogDeckMul, gustStrength, lightningScrambleChance, NIGHT_RADAR_MUL, precipFor, resolveWeather, rollWeather, WEATHER, weatherLockRangeAt
+} from '../js/core.js';
 
 assert.deepStrictEqual(WEATHER.clear, { radarMul: 1.0, lockRangeMul: 1.0, lockSpeedMul: 1.0, fogMul: 1.0 }, 'clear is fully neutral');
 assert.ok(WEATHER.fog.fogMul > WEATHER.storm.fogMul, 'fog density > storm density');
@@ -36,23 +37,21 @@ console.log('ok - weather + TOD gameplay (modifiers, night factor, rolls)');
 
 // ---- weather 2.0 (2026-12): precipitation by biome, the fog deck, gusts, lightning scramble
 {
-  const { precipFor, fogDeckMul, weatherLockRangeAt, gustStrength, lightningScrambleChance, FOG_DECK, WEATHER } = require('../js/core.js');
-  const A = require('assert');
-  A.strictEqual(precipFor('storm', 'tropical'), 'rain', 'tropical storm rains');
-  A.strictEqual(precipFor('storm', 'desert'), 'sand', 'desert storm is a sandstorm');
-  A.strictEqual(precipFor('storm', 'arctic'), 'snow', 'arctic storm is a blizzard');
-  A.strictEqual(precipFor('fog', 'arctic'), 'snow', 'arctic fog carries light snow');
-  A.strictEqual(precipFor('clear', 'arctic'), null, 'clear has no precipitation');
-  A.strictEqual(fogDeckMul('fog', 500), 1, 'inside the deck: full fog');
-  A.strictEqual(fogDeckMul('fog', FOG_DECK.top + 1000), FOG_DECK.floor, 'above the deck: thin');
-  A.ok(fogDeckMul('fog', 2500) < 1 && fogDeckMul('fog', 2500) > FOG_DECK.floor, 'thins through the deck');
-  A.strictEqual(fogDeckMul('storm', 9000), 1, 'storms have no deck');
-  A.strictEqual(weatherLockRangeAt('fog', WEATHER.fog.lockRangeMul, 300), WEATHER.fog.lockRangeMul, 'in the deck the lock penalty holds');
-  A.ok(Math.abs(weatherLockRangeAt('fog', WEATHER.fog.lockRangeMul, 8000) - 1) < 1e-9, 'above the deck locks recover fully');
-  A.strictEqual(weatherLockRangeAt('storm', 0.6, 8000), 0.6, 'storm lock penalty ignores altitude');
-  A.strictEqual(gustStrength('clear', 100), 0, 'no gusts in clear air');
-  A.ok(gustStrength('storm', 100) > gustStrength('storm', 3000), 'storm gusts are worse near the ground');
-  A.strictEqual(lightningScrambleChance(0.3), 0, 'weak flash: no scramble');
-  A.ok(lightningScrambleChance(0.8) > 0 && lightningScrambleChance(5) <= 0.6, 'strong flash: capped scramble chance');
+  assert.strictEqual(precipFor('storm', 'tropical'), 'rain', 'tropical storm rains');
+  assert.strictEqual(precipFor('storm', 'desert'), 'sand', 'desert storm is a sandstorm');
+  assert.strictEqual(precipFor('storm', 'arctic'), 'snow', 'arctic storm is a blizzard');
+  assert.strictEqual(precipFor('fog', 'arctic'), 'snow', 'arctic fog carries light snow');
+  assert.strictEqual(precipFor('clear', 'arctic'), null, 'clear has no precipitation');
+  assert.strictEqual(fogDeckMul('fog', 500), 1, 'inside the deck: full fog');
+  assert.strictEqual(fogDeckMul('fog', FOG_DECK.top + 1000), FOG_DECK.floor, 'above the deck: thin');
+  assert.ok(fogDeckMul('fog', 2500) < 1 && fogDeckMul('fog', 2500) > FOG_DECK.floor, 'thins through the deck');
+  assert.strictEqual(fogDeckMul('storm', 9000), 1, 'storms have no deck');
+  assert.strictEqual(weatherLockRangeAt('fog', WEATHER.fog.lockRangeMul, 300), WEATHER.fog.lockRangeMul, 'in the deck the lock penalty holds');
+  assert.ok(Math.abs(weatherLockRangeAt('fog', WEATHER.fog.lockRangeMul, 8000) - 1) < 1e-9, 'above the deck locks recover fully');
+  assert.strictEqual(weatherLockRangeAt('storm', 0.6, 8000), 0.6, 'storm lock penalty ignores altitude');
+  assert.strictEqual(gustStrength('clear', 100), 0, 'no gusts in clear air');
+  assert.ok(gustStrength('storm', 100) > gustStrength('storm', 3000), 'storm gusts are worse near the ground');
+  assert.strictEqual(lightningScrambleChance(0.3), 0, 'weak flash: no scramble');
+  assert.ok(lightningScrambleChance(0.8) > 0 && lightningScrambleChance(5) <= 0.6, 'strong flash: capped scramble chance');
   console.log('ok - weather 2.0: biome precipitation, fog deck, gusts, lightning scramble');
 }

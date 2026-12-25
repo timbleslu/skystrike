@@ -1,6 +1,5 @@
-'use strict';
-const assert = require('assert');
-const { instrumentState } = require('../js/core.js');
+import assert from 'node:assert';
+import { instrumentState } from '../js/core.js';
 
 {
   const z = instrumentState(0, 0, 0);

@@ -6,7 +6,7 @@ import { launchGame, report } from './lib/boot.mjs';
 const { page, boot, shoot, close } = await launchGame();
 await boot();
 const r = await page.evaluate(() => {
-  startGame(selectedJet);
+  startGame(settings.selectedJet);
   pendingSpawns.length = 0;
   const step = () => { player.hp = 1e9; player.invuln = 9; player.group.position.y = 2500; stepFlight(1 / 60); };
   const holdUntil = done => { let steps = 0; while (!done() && steps < 3600) { step(); steps++; } return steps / 60; };

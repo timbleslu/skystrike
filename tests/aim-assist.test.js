@@ -1,6 +1,5 @@
-'use strict';
-const assert = require('assert');
-const { AIM_ASSIST, AIM_ASSIST_LEVELS, AIM_MAGNET_K, aimAssistCfg, aimAssistStep } = require('../js/core.js');
+import assert from 'node:assert';
+import { AIM_ASSIST, AIM_ASSIST_LEVELS, AIM_MAGNET_K, aimAssistCfg, aimAssistStep } from '../js/core.js';
 
 const dt = 1 / 60;
 const DEG = Math.PI / 180;

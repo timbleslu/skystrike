@@ -1,17 +1,19 @@
 {
   "name": "skystrike",
   "private": true,
+  "type": "module",
   "version": "0.1.0",
   "description": "SKYSTRIKE // ACE PROTOCOL — arcade jet combat (Three.js)",
   "scripts": {
-    "test": "node scripts/typecheck.mjs && node scripts/run-tests.mjs",
-    "typecheck": "node scripts/typecheck.mjs",
+    "start": "node scripts/serve.mjs",
+    "test": "tsc -p . && node scripts/run-tests.mjs",
+    "typecheck": "tsc -p .",
     "verify": "node scripts/run-gates.mjs",
     "verify:campaign": "node scripts/verify-campaign.mjs",
     "check": "npm test && npm run verify",
     "i18n": "node scripts/i18n.mjs",
     "build:www": "sh scripts/build-www.sh",
-    "serve:https": "node scripts/serve-https.mjs"
+    "serve:https": "node scripts/serve.mjs --https"
   },
   "devDependencies": {
     "@types/three": "^0.159.0",

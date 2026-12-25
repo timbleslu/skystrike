@@ -16,16 +16,20 @@ const inHangar = await gear();
 const scrolled = await page.evaluate(() => { const h = g('hangar'); h.scrollTop = 99999; return h.scrollTop; });
 const afterScroll = await gear();
 await shoot('menus-hangar-scrolled.png');
-await page.evaluate(() => { g('hangar').scrollTop = 0; opMode = true; openOperationsSelect(); });
+await page.evaluate(() => { g('hangar').scrollTop = 0; settings.opMode = true; openOperationsSelect(); });
 const inMenu = await gear();
 await shoot('menus-operations.png');
-await page.evaluate(() => { returnToHangar(); opMode = false; startGame(selectedJet); });
+await page.evaluate(() => { returnToHangar(); settings.opMode = false; startGame(settings.selectedJet); });
 const inFlight = await gear();
+await page.click('#btnPause');
+const paused = await page.evaluate(() => game.paused && isShown('manual'));
+await page.evaluate(() => closeManual());
 checks.push(
   ['the gear sits top-right in the hangar', pinned(inHangar)],
   [`it stays put when the hangar scrolls (${scrolled} px)`, scrolled > 0 && Math.abs(afterScroll.top - inHangar.top) < 2],
   ['it shows on the operations menu', pinned(inMenu)],
   ['it hides in flight', !inFlight.shown],
+  ['the PAUSE button in flight pauses and opens the settings', paused],
 );
 
 await page.setViewportSize({ width: 1280, height: 860 });
@@ -34,10 +38,10 @@ const size = await page.evaluate(() => {
   openManual(); showManualTab('settings'); showSettingsSubtab('display');
   const out = { hud: [g('setHudScale').options.length, g('lblHudScale').textContent], ui: [g('setUiScale').options.length, g('lblUiScale').textContent] };
   closeManual();
-  opMode = true;
+  settings.opMode = true;
   openBriefing(OPERATIONS[0].id, 0);
   const measure = scale => {
-    uiScale = scale;
+    settings.uiScale = scale;
     applyUiScale();
     const box = document.querySelector('#briefing .brief-box, #briefing .cmp-box, #briefing > div').getBoundingClientRect();
     const dense = document.querySelector('#briefing .ui-dense, #briefing .ui-dense-fill').getBoundingClientRect();

@@ -2,13 +2,15 @@
    Each pooled sprite owns a clone of the atlas texture (clones share the GPU image) so it can
    show its own frame. Until an atlas has loaded, flipReady() is false and callers keep their
    procedural fallback. Browser-only. */
-const FLIPBOOKS = {
+import * as THREE from '../vendor/three.module.min.js';
+import { PARTICLE_POOL } from './engine.js';
+export const FLIPBOOKS = {
   explosion: { file: 'assets/fx/explosion_8x8.webp', cols: 8, rows: 8, frames: 64, premul: true },
   smoke:     { file: 'assets/fx/smoke_8x8.webp', cols: 8, rows: 8, frames: 64 },
   flak:      { file: 'assets/fx/flak_4x4.webp', cols: 4, rows: 4, frames: 16 },
   splash:    { file: 'assets/fx/splash_4x4.webp', cols: 4, rows: 4, frames: 16, bottom: true },
 };
-function loadFlipbooks() {
+export function loadFlipbooks() {
   const L = new THREE.TextureLoader();
   Object.keys(FLIPBOOKS).forEach(k => {
     const F = FLIPBOOKS[k];
@@ -18,8 +20,8 @@ function loadFlipbooks() {
     F.tex.userData.shared = true;
   });
 }
-function flipReady(name) { return !!FLIPBOOKS[name].ready; }
-function flipSprite(name, op, rot) {
+export function flipReady(name) { return !!FLIPBOOKS[name].ready; }
+export function flipSprite(name, op, rot) {
   const F = FLIPBOOKS[name], key = 'flip:' + name, free = PARTICLE_POOL[key];
   let s = free && free.pop();
   if (!s) {
@@ -34,7 +36,7 @@ function flipSprite(name, op, rot) {
   setFlipFrame(s, name, 0);
   return s;
 }
-function setFlipFrame(s, name, f) {
+export function setFlipFrame(s, name, f) {
   const F = FLIPBOOKS[name], c = f % F.cols, r = (f / F.cols) | 0;
   s.material.map.offset.set(c / F.cols, 1 - (r + 1) / F.rows);   // frames run left→right, top→bottom
 }

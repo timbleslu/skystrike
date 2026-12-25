@@ -10,11 +10,15 @@
    - the march stops at the scene depth (half resolution, jittered), and the result is hazed with the
      same height fog as everything else before it is merged under the bloom.
    Storm (weather deck) raises coverage into a full overcast ceiling instead of the flat deck sheet. */
+import * as THREE from '../vendor/three.module.min.js';
+import { clamp } from './core.js';
+import { _pfxSize, _wx, bloomSupported, camera, clock, clouds, gfxTier, makePostPass, postPass, renderer, scene, timeOfDay } from './engine.js';
+import { _fogSun, skyMat, TODS, todSunDir } from './atmosphere.js';
 
 const CLOUD_VOL = { res: 0.5, steps: 44, lightSteps: 5, slabLo: 600, slabHi: 3600, domain: 26000 };
 let cloudVol = null;   // { rt, mat, cov, noise, drift0 }
 
-function cloudVolSupported() { return gfxTier === 'high' && typeof bloomSupported === 'function' && bloomSupported() && renderer.capabilities.isWebGL2; }
+export function cloudVolSupported() { return gfxTier === 'high' && bloomSupported() && renderer.capabilities.isWebGL2; }
 
 // 64³ tileable Perlin-Worley: low frequencies billow, inverted Worley carves the cauliflower edges
 function cloudNoiseTex() {
@@ -68,7 +72,7 @@ function cloudCoverageTex() {
   for (const g of clouds) {
     for (const sp of g.children) {
       v.copy(sp.position).add(g.position);
-      const rx = sp.scale.x * 0.42, rz = sp.scale.x * 0.42;   // puff footprint (sprites are wider than tall)
+      const rx = sp.scale.x * 0.42;   // puff footprint (sprites are wider than tall)
       const b = v.y - sp.scale.y * 0.32, t = v.y + sp.scale.y * 0.5;
       const cx = (v.x / D + 0.5) * S, cz = (v.z / D + 0.5) * S, r = rx / D * S;
       for (let j = Math.floor(cz - r - 1); j <= Math.ceil(cz + r + 1); j++) for (let i = Math.floor(cx - r - 1); i <= Math.ceil(cx + r + 1); i++) {
@@ -215,22 +219,15 @@ function buildCloudVol(P) {
   sizeCloudVol();
   return cloudVol;
 }
-function sizeCloudVol() {
+export function sizeCloudVol() {
   if (!cloudVol) return;
   renderer.getDrawingBufferSize(_pfxSize);
   const w = Math.max(1, Math.round(_pfxSize.x * CLOUD_VOL.res)), h = Math.max(1, Math.round(_pfxSize.y * CLOUD_VOL.res));
   cloudVol.rt.setSize(w, h); cloudVol.tmp.setSize(w, h);
   cloudVol.out.setSize(_pfxSize.x, _pfxSize.y);
 }
-// the cluster layout changed (new run / arena): re-splat the coverage map
-function refreshCloudVol() {
-  if (!cloudVol) return;
-  cloudVol.cov.dispose();
-  cloudVol.cov = cloudCoverageTex(); cloudVol.mat.uniforms.tCov.value = cloudVol.cov;
-  cloudVol.drift0 = clouds.length ? clouds[0].position.x : 0;
-}
 // renders the cloud pass from P.rt (+ its depth) and returns the texture to feed bloom/composite
-function renderCloudVol(P) {
+export function renderCloudVol(P) {
   if (!cloudVol) buildCloudVol(P);
   const C = cloudVol, U = C.mat.uniforms, T = TODS[timeOfDay];
   U.tDepth.value = P.rt.depthTexture;

@@ -9,7 +9,7 @@ import { launchGame, report } from './lib/boot.mjs';
 const [only, onlyMode] = process.argv.slice(2);
 const { page, boot, close } = await launchGame({ viewport: { width: 640, height: 400 } });
 await boot();
-await page.evaluate(() => { devUnlockLevels = true; opMode = true; });
+await page.evaluate(() => { settings.devUnlockLevels = true; settings.opMode = true; });
 const levels = await page.evaluate(() => OPERATIONS.flatMap(op => op.levels.map(({ id, type }, idx) => ({ op: op.id, idx, id, type }))));
 const checks = [];
 
@@ -19,7 +19,7 @@ if (!only) {
     const rawKey = /\b(op|act|mission|brief|callsign|banner|star|radio)\.[a-z]\w*|\{\w+\}|undefined|NaN/;
     const check = (where, id) => { const hit = rawKey.exec(g(id).innerText); if (hit) found.push(where + ' shows ' + hit[0]); };
     for (const lang of ['ZH', 'KO', 'EN']) {
-      LANG = lang;
+      settings.lang = lang;
       applyLang();
       openOperationsSelect(); check(lang + ' operations', 'opsSelect');
       for (const op of OPERATIONS) {
@@ -48,13 +48,13 @@ if (!runs.length) checks.push([`mission ${only} ${onlyMode || ''} exists (${leve
 for (const { level, mode, want } of runs) {
   const r = await page.evaluate(({ level, mode }) => {
     const DT = 1 / 30, KILL_EVERY = 1.2, LIMIT = 900;
-    if (state !== 'hangar') returnToHangar();
-    startWingman = mode !== 'passive';
-    opMode = true;
+    if (game.state !== 'hangar') returnToHangar();
+    settings.startWingman = mode !== 'passive';
+    settings.opMode = true;
     launchLevel(level.op, level.idx);
     let time = 0, nextKill = 3, end = null;
-    while (time < LIMIT && state === 'playing') {   // runs through the outro to the debrief
-      end = campaignEnd || end;
+    while (time < LIMIT && game.state === 'playing') {   // runs through the outro to the debrief
+      end = game.campaignEnd || end;
       player.hp = player.maxHp; player.invuln = 0;
       const waypoint = mission?.params.waypoints?.find(w => !w.hit);
       if (waypoint) {

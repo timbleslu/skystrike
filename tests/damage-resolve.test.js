@@ -1,6 +1,5 @@
-'use strict';
-const assert = require('assert');
-const { resolveDamage } = require('../js/core.js');
+import assert from 'node:assert';
+import { resolveDamage } from '../js/core.js';
 
 const TP_DMG = 0.5;
 

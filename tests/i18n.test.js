@@ -1,7 +1,8 @@
-'use strict';
-// Localization gate: EN/ZH/KO key parity, {placeholder} parity, and every literal t('…') / tf('…') /
-const assert = require('assert'), fs = require('fs'), path = require('path');
-const I = require('./lib/i18n.js').loadI18N();
+// Localization: EN/ZH/KO key parity, {placeholder} parity, and every literal t('…') / tf('…') key exists.
+import assert from 'node:assert';
+import { I18N as I } from '../js/lang/messages.js';
+import { page, source } from './lib/source.js';
+
 const strKeys = L => Object.keys(I[L]).filter(k => typeof I[L][k] === 'string');
 const tokens = s => (String(s).match(/\{[a-zA-Z]+\}/g) || []).sort().join(',');
 
@@ -21,11 +22,9 @@ for (const L of ['ZH', 'KO']) {
   assert.deepStrictEqual(ph, [], L + ' {placeholder} mismatch vs EN: ' + ph.join(' '));
 }
 
-const JS = path.join(__dirname, '..', 'js');
-const src = fs.readdirSync(JS).filter(f => f.endsWith('.js')).map(f => fs.readFileSync(path.join(JS, f), 'utf8')).join('\n');
+const src = Object.values(source).join('\n');
 const used = new Set();
-const markup = fs.readFileSync(path.join(JS, '..', 'index.html'), 'utf8');
-for (const [, attr, key] of markup.matchAll(/data-(i18n|manual)="([^"]+)"/g)) {
+for (const [, attr, key] of page.matchAll(/data-(i18n|manual)="([^"]+)"/g)) {
   assert.equal(typeof I.EN[key], 'string', key);
   assert.equal(attr === 'manual', key.startsWith('manBody.'), key);
   used.add(key);

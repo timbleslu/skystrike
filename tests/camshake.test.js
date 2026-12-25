@@ -1,6 +1,5 @@
-'use strict';
-const assert = require('assert');
-const { decayShake } = require('../js/core.js');
+import assert from 'node:assert';
+import { decayShake } from '../js/core.js';
 
 let shake = 1;
 for (let i = 0; i < 600; i++) {

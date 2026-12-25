@@ -6,6 +6,56 @@
 <title>SKYSTRIKE // ACE PROTOCOL</title>
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
 <link rel="stylesheet" href="styles.css">
+<!-- Every file js/boot.js pulls in, so the browser fetches them all at once. tests/modules.test.js keeps this list right. -->
+<link rel="modulepreload" href="vendor/three.module.min.js">
+<link rel="modulepreload" href="vendor/GLTFLoader.js">
+<link rel="modulepreload" href="vendor/DRACOLoader.js">
+<link rel="modulepreload" href="js/storage.js">
+<link rel="modulepreload" href="js/core.js">
+<link rel="modulepreload" href="js/roster.js">
+<link rel="modulepreload" href="js/prefs.js">
+<link rel="modulepreload" href="js/content-packs.js">
+<link rel="modulepreload" href="js/state.js">
+<link rel="modulepreload" href="js/vec.js">
+<link rel="modulepreload" href="js/theme.js">
+<link rel="modulepreload" href="js/upgrades.js">
+<link rel="modulepreload" href="js/i18n.js">
+<link rel="modulepreload" href="js/lang/messages.js">
+<link rel="modulepreload" href="js/audio.js">
+<link rel="modulepreload" href="js/music.js">
+<link rel="modulepreload" href="js/engine.js">
+<link rel="modulepreload" href="js/gfx-textures.js">
+<link rel="modulepreload" href="js/atmosphere.js">
+<link rel="modulepreload" href="js/terrain.js">
+<link rel="modulepreload" href="js/sea.js">
+<link rel="modulepreload" href="js/clouds-vol.js">
+<link rel="modulepreload" href="js/trails.js">
+<link rel="modulepreload" href="js/fx-flip.js">
+<link rel="modulepreload" href="js/props.js">
+<link rel="modulepreload" href="js/airframes.js">
+<link rel="modulepreload" href="js/models.js">
+<link rel="modulepreload" href="js/entities.js">
+<link rel="modulepreload" href="js/rival.js">
+<link rel="modulepreload" href="js/meta.js">
+<link rel="modulepreload" href="js/opmap.js">
+<link rel="modulepreload" href="js/missions.js">
+<link rel="modulepreload" href="js/combat.js">
+<link rel="modulepreload" href="js/waves.js">
+<link rel="modulepreload" href="js/hud.js">
+<link rel="modulepreload" href="js/nav.js">
+<link rel="modulepreload" href="js/ui-hud.js">
+<link rel="modulepreload" href="js/tutorial.js">
+<link rel="modulepreload" href="js/ui-tech.js">
+<link rel="modulepreload" href="js/ui-hangar.js">
+<link rel="modulepreload" href="js/ui-flow.js">
+<link rel="modulepreload" href="js/ui-campaign.js">
+<link rel="modulepreload" href="js/controls.js">
+<link rel="modulepreload" href="js/ui-settings.js">
+<link rel="modulepreload" href="js/range.js">
+<link rel="modulepreload" href="js/wingmen.js">
+<link rel="modulepreload" href="js/main.js">
+<link rel="modulepreload" href="js/gltf.js">
+<link rel="modulepreload" href="js/boot.js">
 </head>
 <body>
 <canvas id="gl"></canvas>
@@ -47,7 +97,7 @@
   <div id="wingSidebar"></div>
   <div id="pilotTag" class="pilot-tag" style="display:none"><span id="pilotEmblemIcon"></span><span id="pilotCallsignTxt"></span></div>
 
-  <div id="btnPause" data-i18n="hud.pause" onclick="toggleManual()">&#9881; PAUSE &middot; SETTINGS</div>
+  <div id="btnPause" data-i18n="hud.pause">&#9881; PAUSE &middot; SETTINGS</div>
   
   <div id="warns-survival">
     <div id="w_pull" data-i18n="hud.pullUp" class="warn red warn--survival">&#9888; PULL UP &#9888;</div>
@@ -253,19 +303,19 @@
     <div class="endless-cfg">
       <div id="diffsel">
         <span id="lblDiff" data-i18n="hangar.difficulty" class="dlab">DIFFICULTY</span>
-        <div class="dbtns">
-          <button class="dbtn" data-d="0" id="dbtn0" data-i18n="diff.ROOKIE">ROOKIE</button>
-          <button class="dbtn" data-d="1" id="dbtn1" data-i18n="diff.VETERAN">VETERAN</button>
-          <button class="dbtn" data-d="2" id="dbtn2" data-i18n="diff.ACE">ACE</button>
+        <div class="dbtns" data-setting="difficulty">
+          <button class="dbtn" data-value="0" id="dbtn0" data-i18n="diff.ROOKIE">ROOKIE</button>
+          <button class="dbtn" data-value="1" id="dbtn1" data-i18n="diff.VETERAN">VETERAN</button>
+          <button class="dbtn" data-value="2" id="dbtn2" data-i18n="diff.ACE">ACE</button>
         </div>
         <div id="diffdesc" class="ddesc"></div>
       </div>
       <div id="todsel">
         <span id="lblEnv" data-i18n="hangar.environment" class="dlab">ENVIRONMENT</span>
-        <div class="dbtns">
-          <button class="dbtn tbtn" data-t="0" id="tbtn0" data-i18n="tod.DAY">DAY</button>
-          <button class="dbtn tbtn" data-t="1" id="tbtn1" data-i18n="tod.DUSK">DUSK</button>
-          <button class="dbtn tbtn" data-t="2" id="tbtn2" data-i18n="tod.NIGHT">NIGHT</button>
+        <div class="dbtns" data-setting="timeOfDay">
+          <button class="dbtn" data-value="0" id="tbtn0" data-i18n="tod.DAY">DAY</button>
+          <button class="dbtn" data-value="1" id="tbtn1" data-i18n="tod.DUSK">DUSK</button>
+          <button class="dbtn" data-value="2" id="tbtn2" data-i18n="tod.NIGHT">NIGHT</button>
         </div>
       </div>
     </div>
@@ -431,37 +481,37 @@
         <div class="sset-group show" data-sset="display">
           <div class="sset-section">
             <h4 class="sset-head" id="ssecAppearance" data-i18n="set.sec.appearance">Appearance</h4>
-            <div class="srow"><label id="lblLang" data-i18n="set.language">Language</label><div class="langtog"><button id="setLangEN" data-i18n="set.langEN" class="langbtn" data-lang="EN">English</button><button id="setLangZH" data-i18n="set.langZH" class="langbtn" data-lang="ZH">简体中文</button><button id="setLangKO" data-i18n="set.langKO" class="langbtn" data-lang="KO">한국어</button></div></div>
+            <div class="srow"><label id="lblLang" data-i18n="set.language">Language</label><div class="langtog" data-setting="lang"><button id="setLangEN" data-i18n="set.langEN" class="langbtn" data-value="EN">English</button><button id="setLangZH" data-i18n="set.langZH" class="langbtn" data-value="ZH">简体中文</button><button id="setLangKO" data-i18n="set.langKO" class="langbtn" data-value="KO">한국어</button></div></div>
             <div class="srow srow-skins"><label id="lblSkin" data-i18n="set.skin">Visual style</label><div id="skinGallery" class="skin-gallery" role="radiogroup" aria-labelledby="lblSkin"></div></div>
             <div class="srow"><label id="lblPalette" data-i18n="set.palette" for="setPalette">Color scheme</label><select id="setPalette" class="seldrop"><option value="amber">Amber / Green</option><option value="cyan">Cyan / Teal</option><option value="phosphor">Green Phosphor</option><option value="ice">Ice Blue</option><option value="red">Night Red</option></select></div>
           </div>
           <div class="sset-section">
             <h4 class="sset-head" id="ssecReadout" data-i18n="set.sec.readout">Readouts</h4>
-            <div class="srow"><label id="lblHudScale" data-i18n="set.hudScale" for="setHudScale">HUD size</label><select id="setHudScale" class="seldrop"><option value="0.65">Extra Small</option><option value="0.8">Small</option><option value="1">Normal</option><option value="1.15">Large</option><option value="1.3">Extra Large</option></select></div>
-            <div class="srow"><label id="lblUiScale" data-i18n="set.uiScale" for="setUiScale">UI size</label><select id="setUiScale" class="seldrop"><option value="0.65">Extra Small</option><option value="0.8">Small</option><option value="1">Normal</option><option value="1.15">Large</option><option value="1.3">Extra Large</option></select></div>
-            <div class="srow"><label id="lblGfx" data-i18n="set.gfx">Graphics quality</label><div class="segtog" id="gfxQualityTog"><button class="segbtn" data-gq="auto" data-i18n="set.gfxAuto">Auto</button><button class="segbtn" data-gq="low" data-i18n="set.gfxLow">Low</button><button class="segbtn" data-gq="medium" data-i18n="set.gfxMedium">Medium</button><button class="segbtn" data-gq="high" data-i18n="set.gfxHigh">High</button></div></div>
-            <div class="srow"><label id="lblUnits" data-i18n="set.units">Units</label><div class="segtog" id="unitsTog"><button class="segbtn" data-un="imperial" data-i18n="set.unitsImperial">Imperial</button><button class="segbtn" data-un="metric" data-i18n="set.unitsMetric">Metric</button></div></div>
+            <div class="srow"><label id="lblHudScale" data-i18n="set.hudScale" for="setHudScale">HUD size</label><select id="setHudScale" data-setting="hudScale" class="seldrop"><option value="0.65" data-i18n="set.hudXs">Extra Small</option><option value="0.8" data-i18n="set.hudSmall">Small</option><option value="1" data-i18n="set.hudNormal">Normal</option><option value="1.15" data-i18n="set.hudLarge">Large</option><option value="1.3" data-i18n="set.hudXl">Extra Large</option></select></div>
+            <div class="srow"><label id="lblUiScale" data-i18n="set.uiScale" for="setUiScale">UI size</label><select id="setUiScale" data-setting="uiScale" class="seldrop"><option value="0.65" data-i18n="set.hudXs">Extra Small</option><option value="0.8" data-i18n="set.hudSmall">Small</option><option value="1" data-i18n="set.hudNormal">Normal</option><option value="1.15" data-i18n="set.hudLarge">Large</option><option value="1.3" data-i18n="set.hudXl">Extra Large</option></select></div>
+            <div class="srow"><label id="lblGfx" data-i18n="set.gfx">Graphics quality</label><div class="segtog" id="gfxQualityTog" data-setting="gfxQuality"><button class="segbtn" data-value="auto" data-i18n="set.gfxAuto">Auto</button><button class="segbtn" data-value="low" data-i18n="set.gfxLow">Low</button><button class="segbtn" data-value="medium" data-i18n="set.gfxMedium">Medium</button><button class="segbtn" data-value="high" data-i18n="set.gfxHigh">High</button></div></div>
+            <div class="srow"><label id="lblUnits" data-i18n="set.units">Units</label><div class="segtog" id="unitsTog" data-setting="unitSystem"><button class="segbtn" data-value="imperial" data-i18n="set.unitsImperial">Imperial</button><button class="segbtn" data-value="metric" data-i18n="set.unitsMetric">Metric</button></div></div>
           </div>
         </div>
 
         <div class="sset-group" data-sset="controls">
           <div class="sset-section">
             <h4 class="sset-head" id="ssecSteering" data-i18n="set.sec.steering">Steering &amp; Sensitivity</h4>
-            <div class="srow srow-slider"><label id="lblSens" data-i18n="set.sensitivity" for="setSens">Control sensitivity</label><input id="setSens" type="range" min="50" max="200" value="100"></div>
-            <div class="srow"><label id="lblControlScheme" data-i18n="set.controlScheme">Steering</label><div class="segtog" id="controlSchemeTog"><button class="segbtn" data-cs="auto" data-i18n="set.csAuto">Auto</button><button class="segbtn" data-cs="pointer" data-i18n="set.csPointer">Manual</button><button class="segbtn" data-cs="rate" data-i18n="set.csClassic">Classic</button></div></div>
-            <div class="srow srow-toggle"><label id="lblInvert" data-i18n="set.invert" for="setInvert">Invert controls (full stick on touch, pitch on keyboard)</label><input id="setInvert" type="checkbox" class="switch"></div>
-            <div class="srow srow-toggle"><label id="lblMouseFlight" data-i18n="set.mouseFlight" for="setMouseFlight">Mouse flight — point to fly (desktop)</label><input id="setMouseFlight" type="checkbox" class="switch"></div>
+            <div class="srow srow-slider"><label id="lblSens" data-i18n="set.sensitivity" for="setSens">Control sensitivity</label><input id="setSens" data-setting="controlSensitivity" type="range" min="0.5" max="2" step="0.01"></div>
+            <div class="srow"><label id="lblControlScheme" data-i18n="set.controlScheme">Steering</label><div class="segtog" id="controlSchemeTog" data-setting="controlScheme"><button class="segbtn" data-value="auto" data-i18n="set.csAuto">Auto</button><button class="segbtn" data-value="pointer" data-i18n="set.csPointer">Manual</button><button class="segbtn" data-value="rate" data-i18n="set.csClassic">Classic</button></div></div>
+            <div class="srow srow-toggle"><label id="lblInvert" data-i18n="set.invert" for="setInvert">Invert controls (full stick on touch, pitch on keyboard)</label><input id="setInvert" data-setting="invertY" type="checkbox" class="switch"></div>
+            <div class="srow srow-toggle"><label id="lblMouseFlight" data-i18n="set.mouseFlight" for="setMouseFlight">Mouse flight — point to fly (desktop)</label><input id="setMouseFlight" data-setting="mouseFlight" type="checkbox" class="switch"></div>
           </div>
           <div class="sset-section">
             <h4 class="sset-head" id="ssecTouch" data-i18n="set.sec.touch">Mobile &amp; Touch</h4>
-            <div class="srow"><label id="lblMobileControl" data-i18n="set.mobileControl">Mobile control</label><div class="segtog" id="mobileControlTog"><button class="segbtn" data-mc="touch" data-i18n="set.mcTouch">Touch</button><button class="segbtn" data-mc="motion" data-i18n="set.mcMotion">Motion</button></div></div>
-            <div class="srow"><label id="lblBtnLayout" data-i18n="set.btnLayout">Button layout</label><div class="segtog" id="btnLayoutTog"><button class="segbtn" data-bl="right" data-i18n="set.blRight">Right</button><button class="segbtn" data-bl="left" data-i18n="set.blLeft">Left</button><button class="segbtn" data-bl="compact" data-i18n="set.blCompact">Compact</button></div></div>
-            <div class="srow srow-slider"><label id="lblBtnOpacity" data-i18n="set.btnOpacity" for="setBtnOpacity">Button opacity</label><input id="setBtnOpacity" type="range" min="40" max="100" value="80"></div>
-            <div class="srow srow-toggle"><label id="lblHaptics" data-i18n="set.haptics" for="setHaptics">Haptic feedback (vibration)</label><input id="setHaptics" type="checkbox" class="switch"></div>
+            <div class="srow"><label id="lblMobileControl" data-i18n="set.mobileControl">Mobile control</label><div class="segtog" id="mobileControlTog" data-setting="mobileControl"><button class="segbtn" data-value="touch" data-i18n="set.mcTouch">Touch</button><button class="segbtn" data-value="motion" data-i18n="set.mcMotion">Motion</button></div></div>
+            <div class="srow"><label id="lblBtnLayout" data-i18n="set.btnLayout">Button layout</label><div class="segtog" id="btnLayoutTog" data-setting="buttonLayout"><button class="segbtn" data-value="right" data-i18n="set.blRight">Right</button><button class="segbtn" data-value="left" data-i18n="set.blLeft">Left</button><button class="segbtn" data-value="compact" data-i18n="set.blCompact">Compact</button></div></div>
+            <div class="srow srow-slider"><label id="lblBtnOpacity" data-i18n="set.btnOpacity" for="setBtnOpacity">Button opacity</label><input id="setBtnOpacity" data-setting="buttonOpacity" type="range" min="0.4" max="1" step="0.01"></div>
+            <div class="srow srow-toggle"><label id="lblHaptics" data-i18n="set.haptics" for="setHaptics">Haptic feedback (vibration)</label><input id="setHaptics" data-setting="haptics" type="checkbox" class="switch"></div>
           </div>
           <div class="sset-section">
             <h4 class="sset-head" id="ssecMotion" data-i18n="set.sec.motion">Motion Sensor</h4>
-            <div class="srow"><label id="lblAggression" data-i18n="set.aggression">Tilt aggression</label><div class="segtog" id="aggressionTog"><button class="segbtn" data-ag="casual" data-i18n="set.agCasual">Casual</button><button class="segbtn" data-ag="balanced" data-i18n="set.agBalanced">Balanced</button><button class="segbtn" data-ag="direct" data-i18n="set.agDirect">Direct</button></div></div>
+            <div class="srow"><label id="lblAggression" data-i18n="set.aggression">Tilt aggression</label><div class="segtog" id="aggressionTog" data-setting="motionAggression"><button class="segbtn" data-value="casual" data-i18n="set.agCasual">Casual</button><button class="segbtn" data-value="balanced" data-i18n="set.agBalanced">Balanced</button><button class="segbtn" data-value="direct" data-i18n="set.agDirect">Direct</button></div></div>
             <div class="srow"><label id="lblMotion" data-i18n="set.motionSensor">Motion sensor</label><div class="segtog"><button id="setEnableMotion" data-i18n="set.enableMotion" class="segbtn">Enable Motion</button><button id="setRecenter" data-i18n="set.recenter" class="segbtn">Recenter</button></div></div>
             <div class="srow motion-note" id="motionNote" style="display:none"><span id="motionNoteTxt"></span></div>
           </div>
@@ -470,25 +520,25 @@
         <div class="sset-group" data-sset="audio">
           <div class="sset-section">
             <h4 class="sset-head" id="ssecMix" data-i18n="set.sec.mix">Sound</h4>
-            <div class="srow srow-slider"><label id="lblVol" data-i18n="set.volume" for="setVol">Master volume</label><input id="setVol" type="range" min="0" max="100" value="55"></div>
-            <div class="srow srow-slider"><label data-i18n="set.musicVolume" for="setMusicVol">Music volume</label><input id="setMusicVol" type="range" min="0" max="100" value="60"></div>
-            <div class="srow srow-toggle"><label id="lblMute" data-i18n="set.mute" for="setMute">Mute all audio</label><input id="setMute" type="checkbox" class="switch"></div>
+            <div class="srow srow-slider"><label id="lblVol" data-i18n="set.volume" for="setVol">Master volume</label><input id="setVol" data-setting="volume" type="range" min="0" max="1" step="0.01"></div>
+            <div class="srow srow-slider"><label data-i18n="set.musicVolume" for="setMusicVol">Music volume</label><input id="setMusicVol" data-setting="musicVolume" type="range" min="0" max="1" step="0.01"></div>
+            <div class="srow srow-toggle"><label id="lblMute" data-i18n="set.mute" for="setMute">Mute all audio</label><input id="setMute" data-setting="muted" type="checkbox" class="switch"></div>
           </div>
         </div>
 
         <div class="sset-group" data-sset="game">
           <div class="sset-section">
             <h4 class="sset-head" id="ssecAim" data-i18n="set.sec.aim">Targeting &amp; Aim</h4>
-            <div class="srow srow-toggle"><label id="lblAutoLock" data-i18n="set.autoLock" for="setAutoLock">Auto-lock nearest target (off = press F to lock)</label><input id="setAutoLock" type="checkbox" class="switch"></div>
-            <div class="srow srow-toggle"><label id="lblGunLead" data-i18n="set.gunLead" for="setGunLead">Lead-computing gunsight (deflection pipper)</label><input id="setGunLead" type="checkbox" class="switch"></div>
-            <div class="srow srow-toggle"><label id="lblAimAssist" data-i18n="set.aimAssist" for="setAimAssist">Aim assist (steer toward the gun lead point)</label><input id="setAimAssist" type="checkbox" class="switch"></div>
-            <div class="srow srow-slider" id="rowAimStrength"><label id="lblAimStrength" data-i18n="set.aimStrength" for="setAimStrength">Aim assist strength</label><input id="setAimStrength" type="range" min="1" max="5" step="1" value="3"></div>
+            <div class="srow srow-toggle"><label id="lblAutoLock" data-i18n="set.autoLock" for="setAutoLock">Auto-lock nearest target (off = press F to lock)</label><input id="setAutoLock" data-setting="autoLock" type="checkbox" class="switch"></div>
+            <div class="srow srow-toggle"><label id="lblGunLead" data-i18n="set.gunLead" for="setGunLead">Lead-computing gunsight (deflection pipper)</label><input id="setGunLead" data-setting="gunLead" type="checkbox" class="switch"></div>
+            <div class="srow srow-toggle"><label id="lblAimAssist" data-i18n="set.aimAssist" for="setAimAssist">Aim assist (steer toward the gun lead point)</label><input id="setAimAssist" data-setting="aimAssist" type="checkbox" class="switch"></div>
+            <div class="srow srow-slider" id="rowAimStrength"><label id="lblAimStrength" data-i18n="set.aimStrength" for="setAimStrength">Aim assist strength</label><input id="setAimStrength" data-setting="aimStrength" type="range" min="1" max="5"></div>
           </div>
           <div class="sset-section">
             <h4 class="sset-head" id="ssecModes" data-i18n="set.sec.modes">Mission Modes</h4>
-            <div class="srow srow-toggle"><label id="lblWingman" data-i18n="set.wingman" for="setWingman">Launch with a starting wingman</label><input id="setWingman" type="checkbox" class="switch"></div>
-            <div class="srow srow-toggle"><label id="lblRival" data-i18n="set.rival" for="setRival">Nemesis rival ace (persistent named enemy)</label><input id="setRival" type="checkbox" class="switch"></div>
-            <div class="srow srow-toggle"><label id="lblGroundWar" data-i18n="set.groundWar" for="setGroundWar">Ground war (SAM/AAA sites, strike waves)</label><input id="setGroundWar" type="checkbox" class="switch"></div>
+            <div class="srow srow-toggle"><label id="lblWingman" data-i18n="set.wingman" for="setWingman">Launch with a starting wingman</label><input id="setWingman" data-setting="startWingman" type="checkbox" class="switch"></div>
+            <div class="srow srow-toggle"><label id="lblRival" data-i18n="set.rival" for="setRival">Nemesis rival ace (persistent named enemy)</label><input id="setRival" data-setting="rivalEnabled" type="checkbox" class="switch"></div>
+            <div class="srow srow-toggle"><label id="lblGroundWar" data-i18n="set.groundWar" for="setGroundWar">Ground war (SAM/AAA sites, strike waves)</label><input id="setGroundWar" data-setting="groundWar" type="checkbox" class="switch"></div>
           </div>
           <div class="sset-section">
             <h4 class="sset-head" id="ssecDev" data-i18n="set.sec.dev">Developer</h4>
@@ -501,8 +551,8 @@
               <p id="devDeny" class="dev-deny" hidden>Wrong password</p>
             </div>
             <div id="devPanel" class="dev-panel" hidden>
-              <div class="srow srow-toggle"><label id="lblDevUnlock" data-i18n="set.devUnlock" for="setDevUnlock">Unlock all aircraft (dev)</label><input id="setDevUnlock" type="checkbox" class="switch"></div>
-              <div class="srow srow-toggle"><label id="lblDevLevels" for="setDevUnlockLevels">Unlock all levels (dev)</label><input id="setDevUnlockLevels" type="checkbox" class="switch"></div>
+              <div class="srow srow-toggle"><label id="lblDevUnlock" data-i18n="set.devUnlock" for="setDevUnlock">Unlock all aircraft (dev)</label><input id="setDevUnlock" data-setting="devUnlockAll" type="checkbox" class="switch"></div>
+              <div class="srow srow-toggle"><label id="lblDevLevels" for="setDevUnlockLevels">Unlock all levels (dev)</label><input id="setDevUnlockLevels" data-setting="devUnlockLevels" type="checkbox" class="switch"></div>
             </div>
           </div>
         </div>
@@ -581,48 +631,9 @@
   </div>
 </div>
 
-<script src="vendor/three.min.js"></script>
-<script src="vendor/GLTFLoader.js"></script>
-<script src="vendor/DRACOLoader.js"></script>
-<script src="js/storage.js"></script>
-<script src="js/core.js"></script>
-<script src="js/prefs.js"></script>
-<script src="js/roster.js"></script>
-<script src="js/content-packs.js"></script>
-<script src="js/globals.js"></script>
-<script src="js/upgrades.js"></script>
-<script src="js/i18n.js"></script>
-<script src="js/lang/messages.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/music.js"></script>
-<script src="js/engine.js"></script>
-<script src="js/gfx-textures.js"></script>
-<script src="js/atmosphere.js"></script>
-<script src="js/terrain.js"></script>
-<script src="js/sea.js"></script>
-<script src="js/clouds-vol.js"></script>
-<script src="js/trails.js"></script>
-<script src="js/fx-flip.js"></script>
-<script src="js/props.js"></script>
-<script src="js/airframes.js"></script>
-<script src="js/models.js"></script>
-<script src="js/entities.js"></script>
-<script src="js/rival.js"></script>
-<script src="js/meta.js"></script>
-<script src="js/opmap.js"></script>
-<script src="js/missions.js"></script>
-<script src="js/combat.js"></script>
-<script src="js/hud.js"></script>
-<script src="js/nav.js"></script>
-<script src="js/ui-hud.js"></script>
-<script src="js/ui-tech.js"></script>
-<script src="js/ui-hangar.js"></script>
-<script src="js/ui-flow.js"></script>
-<script src="js/ui-campaign.js"></script>
-<script src="js/ui-settings.js"></script>
-<script src="js/controls.js"></script>
-<script src="js/range.js"></script>
-<script src="js/wingmen.js"></script>
-<script src="js/main.js"></script>
+<script>
+if (location.protocol === 'file:') document.body.innerHTML = '<p style="padding:2em;color:#fff">Skystrike has to run from a web server. In its folder, run: npm start</p>';
+</script>
+<script type="module" src="js/boot.js"></script>
 </body>
 </html>

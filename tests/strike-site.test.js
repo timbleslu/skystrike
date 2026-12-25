@@ -1,7 +1,6 @@
-'use strict';
 // Destroy-site ("STRIKE") completion. The pure predicate strikeSiteResolves decides when flattening
-const assert = require('assert');
-const { strikeSiteResolves } = require('../js/core.js');
+import assert from 'node:assert';
+import { strikeSiteResolves } from '../js/core.js';
 
 assert.strictEqual(strikeSiteResolves(true, null), true, 'endless strike-wave resolves the site');
 assert.strictEqual(strikeSiteResolves(true, 'strike'), true, 'strike-wave + strike mission resolves');

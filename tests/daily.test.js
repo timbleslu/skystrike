@@ -1,6 +1,5 @@
-'use strict';
-const assert = require('assert');
-const { makeRng, dailySeedFor } = require('../js/core.js');
+import assert from 'node:assert';
+import { makeRng, dailySeedFor } from '../js/core.js';
 
 const r1 = makeRng(12345);
 const r2 = makeRng(12345);

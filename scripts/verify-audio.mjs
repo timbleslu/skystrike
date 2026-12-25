@@ -115,14 +115,14 @@ try {
   const menu = await page.evaluate(() => {
     const cues = [], play = audio.ui;
     audio.ui = action => cues.push(action);
-    selectJet(selectedJet); // asynchronous preview refresh must stay silent
+    selectJet(settings.selectedJet); // asynchronous preview refresh must stay silent
     for (const id of ['jetNext', 'jetPrev', 'manualBtn', 'setInvert', 'setInvert', 'manualClose', 'launch', 'modeEndless', 'endlessBack', 'modeBack']) g(id).click();
     audio.ui = play;
     return cues;
   });
   assert.deepEqual(menu, ['jet', 'jet', 'open', 'on', 'off', 'back', 'open', 'open', 'back', 'back']);
   const flight = await page.evaluate(() => {
-    startGame(selectedJet);
+    startGame(settings.selectedJet);
     const cues = [];
     audio.sample = (name, channel) => { cues.push(channel); return true; };
     player.invuln = 0; player.shield = 1;
@@ -131,14 +131,14 @@ try {
     player.hp = player.maxHp * 0.3;
     damagePlayer(5); damagePlayer(1);
     player.missiles = 0; fireMissile();
-    player.throttle = 1; barrelRollRequest = true;
+    player.throttle = 1; game.barrelRollRequest = true;
     player.gunHeat = 0.999; touchBtns.gun = true;
     updatePlayer(1 / 60);
     player.gunHeat = 0.351; touchBtns.gun = false;
     updatePlayer(1 / 60);
     audio.setEngineJet(player.jet.id, 1, 1);
     const running = audio.engineActive;
-    paused = true; audio.tickAmbience();
+    game.paused = true; audio.tickAmbience();
     return { cues, running, stopped: !audio.engineActive };
   });
   assert.deepEqual(flight, {

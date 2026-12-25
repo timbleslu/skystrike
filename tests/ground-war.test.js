@@ -1,6 +1,5 @@
-'use strict';
-const assert = require('assert');
-const { reqSatisfied, groundSpawnsAllowed, isStrikeWave } = require('../js/core.js');
+import assert from 'node:assert';
+import { reqSatisfied, groundSpawnsAllowed, isStrikeWave } from '../js/core.js';
 
 assert.strictEqual(groundSpawnsAllowed(1, true), false, 'no ground before wave 2');
 assert.strictEqual(groundSpawnsAllowed(2, true), true);

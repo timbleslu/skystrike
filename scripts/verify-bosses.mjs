@@ -5,8 +5,8 @@ import { launchGame, report } from './lib/boot.mjs';
 const { page, boot, close } = await launchGame();
 await boot();
 const results = await page.evaluate(() => {
-  startWingman = false;
-  startGame(selectedJet);
+  settings.startWingman = false;
+  startGame(settings.selectedJet);
   // Fires one missile the way a cloaked F-35 does and flies it into the target.
   const ambush = target => {
     const from = target.group.position.clone().add(new THREE.Vector3(0, 0, 200));

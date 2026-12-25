@@ -1,9 +1,6 @@
-'use strict';
-const assert = require('assert');
-
-global.store = { get: () => null, set: () => {} };
-const { hostileAceFor } = require('../js/rival.js');
-const { JETS, aceShapePool, jetNameForShape } = require('../js/roster.js');
+import assert from 'node:assert';
+import { hostileAceFor } from '../js/rival.js';
+import { JETS, aceShapePool, jetNameForShape } from '../js/roster.js';
 
 const pool = aceShapePool();
 assert.ok(!pool.includes('STD'), 'ace pool must exclude the plain STD airframe');

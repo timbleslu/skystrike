@@ -359,7 +359,13 @@ if __name__ == "__main__":
     stem = sys.argv.pop(sys.argv.index("--") + 1)
     shapes = json.loads(
         subprocess.check_output(
-            ["node", "-p", "JSON.stringify(require('./js/airframes.js').SHAPES)"], cwd=common.ROOT
+            [
+                "node",
+                "--input-type=module",
+                "-e",
+                "import { SHAPES } from './js/airframes.js'; console.log(JSON.stringify(SHAPES))",
+            ],
+            cwd=common.ROOT,
         )
     )
     build(stem, shapes[stem.upper()])

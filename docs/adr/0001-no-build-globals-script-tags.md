@@ -1,6 +1,6 @@
 # ADR-0001 — No build: browser globals + ordered script tags
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-0007](./0007-es-modules-without-a-build.md). "No build" and "vendored Three.js" still hold.
 
 ## Context
 Skystrike is a single static HTML page targeting both desktop browsers and a Capacitor / iOS wrapper. The goal is a zero-friction deploy: open `index.html` and play — no toolchain, no runtime dependency download.

@@ -1,11 +1,10 @@
-'use strict';
 // Multi-phase objective SEQUENCE — drives the PURE walker in missions.js end to end, importing the
-const assert = require('assert');
-const core = require('../js/core.js');
-const {
+import assert from 'node:assert';
+import * as core from '../js/core.js';
+import {
   missionForSector, missionKill, tickMission,
-  missionSequence, sequenceDescriptor, advanceSequence, phaseClearTarget, planPhase, planObjective,
-} = require('../js/missions.js');
+  missionSequence, sequenceDescriptor, advanceSequence, phaseClearTarget, planPhase, planObjective
+} from '../js/missions.js';
 
 assert.strictEqual(missionSequence(null), null, 'no objectives -> single-objective sector (null sequence)');
 assert.strictEqual(missionSequence([]), null, 'empty objectives -> null sequence');

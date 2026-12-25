@@ -1,42 +1,66 @@
-// Start with an existing player's save. Each control should update only its own key.
-import { launchGame } from './lib/boot.mjs';
-import assert from 'node:assert/strict';
+/* The settings screen: every control changes its own setting and nothing else, a saved choice comes back after a
+   reload, and a campaign level's light does not replace the light chosen in the hangar. */
+import { launchGame, report } from './lib/boot.mjs';
 
 const { page, boot, close } = await launchGame({
   initScript: () => {
-    localStorage.setItem('skystrike_settings', JSON.stringify({
-      volume: 0.36, muted: true, aimStrength: 7, selectedJet: 0, controlScheme: 'pointer',
-      mobileControl: 'touch', gfxQuality: 'medium', lang: 'KO', unitSystem: 'metric', hudScale: 0.8, uiScale: 1.15
-    }));
+    if (localStorage.getItem('gate_seen')) return;
+    localStorage.setItem('gate_seen', '1');
+    localStorage.setItem('skystrike_settings', JSON.stringify({ volume: 0.36, aimStrength: 7, unitSystem: 'metric', haptics: 'yes', retired: 1 }));
   }
 });
-try {
-  await boot();
-  const result = await page.evaluate(() => {
-    saveSettings();
-    const read = () => JSON.parse(store.get('skystrike_settings'));
-    const saved = read(), changes = {};
-    for (const id of ['setMute', 'setAimAssist', 'setMouseFlight', 'setHaptics', 'setWingman', 'setAutoLock',
-      'setGunLead', 'setInvert', 'setDevUnlock', 'setRival', 'setGroundWar', 'setDevUnlockLevels']) {
-      const before = read();
-      g(id).click();
-      const after = read();
-      changes[id] = Object.keys(before).filter(key => after[key] !== before[key]);
+await boot();
+const old = await page.evaluate(() => ({ ...settings }));
+
+const changes = await page.evaluate(() => {
+  const read = () => JSON.parse(store.get('skystrike_settings'));
+  saveSettings();
+  const out = [];
+  for (const control of document.querySelectorAll('[data-setting]')) {
+    const id = control.dataset.setting, before = read();
+    if (control.type === 'checkbox') control.click();
+    else if (control.tagName === 'DIV') control.querySelector('[data-value]:not(.on)').click();
+    else {
+      if (control.type === 'range') control.value = +control.value === +control.min ? control.max : control.min;
+      else control.selectedIndex = control.selectedIndex ? 0 : 1;
+      control.dispatchEvent(new Event('input'));
     }
-    const sliders = { setVol: 65, setAimStrength: 2, setSens: 130, setBtnOpacity: 70 };
-    for (const [id, value] of Object.entries(sliders)) {
-      g(id).value = value;
-      g(id).dispatchEvent(new Event('input'));
-    }
-    return { saved, changes, after: read(), missing: SETTINGS.filter(row => !(row.key in saved)).map(row => row.key) };
-  });
-  assert.deepEqual(result.missing, []);
-  const toggles = ['muted', 'aimAssist', 'mouseFlight', 'haptics', 'startWingman', 'autoLock',
-    'gunLead', 'invertY', 'devUnlockAll', 'rivalEnabled', 'groundWar', 'devUnlockLevels'];
-  assert.deepEqual(Object.values(result.changes), toggles.map(key => [key]));
-  const loaded = { controlScheme: 'pointer', unitSystem: 'metric', aimStrength: 5, volume: 0.36, gfxQuality: 'medium' };
-  const changed = { muted: false, volume: 0.65, aimStrength: 2, controlSensitivity: 1.3, buttonOpacity: 0.7 };
-  for (const [key, value] of Object.entries(loaded)) assert.equal(result.saved[key], value, key);
-  for (const [key, value] of Object.entries(changed)) assert.equal(result.after[key], value, key);
-  console.log('Save round trip passed for every registry key, 12 toggles and 4 sliders.');
-} finally { await close(); }
+    const after = read();
+    out.push({ id, changed: Object.keys(SETTINGS).filter(key => after[key] !== before[key]) });
+  }
+  return out;
+});
+const chosen = await page.evaluate(() => ({ ...settings }));
+await boot();
+const reloaded = await page.evaluate(() => ({
+  settings: { ...settings },
+  wrong: [...document.querySelectorAll('[data-setting]')].filter(control => {
+    const shown = control.type === 'checkbox' ? control.checked : control.tagName === 'DIV' ? control.querySelector('.on')?.dataset.value : control.value;
+    return String(shown) !== String(settings[control.dataset.setting]);
+  }).map(control => control.dataset.setting),
+}));
+
+const light = await page.evaluate(() => {
+  const out = [];
+  changeSetting('timeOfDay', 0);
+  launchLevel('sarai', OPERATIONS[0].levels.findIndex(level => level.spawn.tod > 0));
+  out.push(timeOfDay);
+  returnToHangar();
+  out.push(settings.timeOfDay);
+  startGame(0);
+  out.push(timeOfDay);
+  return out;
+});
+
+const stray = changes.filter(c => c.changed.join() !== c.id);
+report('settings', [
+  ['a save from an older version loads: good values kept, the rest corrected',
+    old.volume === 0.36 && old.aimStrength === 5 && old.unitSystem === 'metric' && old.haptics === true && !('retired' in old)],
+  [`each of the ${changes.length} controls changes only its own setting ${JSON.stringify(stray)}`, changes.length > 25 && !stray.length],
+  ['no setting has two controls', new Set(changes.map(c => c.id)).size === changes.length],
+  ['every choice survives a reload', JSON.stringify(reloaded.settings) === JSON.stringify(chosen)],
+  [`every control shows the saved choice ${reloaded.wrong}`, !reloaded.wrong.length],
+  [`a campaign level brings its own light (${light[0]})`, light[0] > 0],
+  ['and the hangar keeps the chosen one for the next flight', light[1] === 0 && light[2] === 0],
+]);
+await close();

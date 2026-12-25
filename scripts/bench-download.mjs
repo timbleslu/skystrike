@@ -15,13 +15,13 @@ async function measure(directory, compress) {
     await boot();
     await page.waitForLoadState('networkidle');
     const stats = await page.evaluate(() => {
-      if (state !== 'hangar') throw Error('Hangar did not load');
+      if (game.state !== 'hangar') throw Error('Hangar did not load');
       const entries = [...performance.getEntriesByType('navigation'), ...performance.getEntriesByType('resource')];
       const own = entries.filter(e => e.name.startsWith(location.origin + '/'));
       const code = own.filter(e => e.entryType === 'navigation' || /\.(js|css|wasm)$/.test(e.name));
-      const game = code.filter(e => !e.name.includes('/vendor/'));
+      const ours = code.filter(e => !e.name.includes('/vendor/'));
       const sum = list => list.reduce((total, e) => total + e.encodedBodySize, 0);
-      return { game: sum(game), code: sum(code), total: sum(own), requests: code.length };
+      return { game: sum(ours), code: sum(code), total: sum(own), requests: code.length };
     });
     assert.deepEqual(errors, []);
     assert.ok(stats.game && stats.code > stats.game);

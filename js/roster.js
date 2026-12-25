@@ -1,6 +1,7 @@
-/* SKYSTRIKE — roster.js: jet roster JETS (canonical EN text; i18n overrides) + ace-pool helpers. Require-safe. */
+/* SKYSTRIKE — roster.js: JETS, every aircraft the player can fly, with its English text; lang/messages.js holds the translations. */
+import { lerp } from './core.js';
 
-const JETS = [
+export const JETS = [
   { id:'FT-1', shape:'STD', name:'FT-1 STANDARD', role:'Multirole Trainer', topSpeed:'Mach 1.4', ceiling:'48,000 ft', cannon:'20mm rotary', gen:'BASELINE',
     speed:6, agility:6, accel:6, armor:6, stealth:4, firepower:6, color:0x8a96a4, accent:0x5fb0d0,
     ability:null, abilityDesc:'', passive:null,
@@ -74,9 +75,20 @@ const JETS = [
     context:'Shenyang / SAC \u00B7 China (demonstrator). A second Chinese sixth-generation design that surfaced in December 2024 \u2014 smaller and more fighter-like than the J-36. It is a tailless, twin-engine, lambda-wing jet that appears to use swivelling wingtips for control in place of vertical tails, and is rumoured to be aimed in part at future carrier operations.' },
 ];
 
-function aceShapePool() { return JETS.filter(j => j.shape !== 'STD').map(j => j.shape); }
-function jetNameForShape(shape) { const j = JETS.find(x => x.shape === shape); return j ? j.name : shape; }
-
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { JETS, aceShapePool, jetNameForShape };
+/* Flight and weapon numbers behind a jet's 1..10 ratings. */
+export function jetStats(j) {
+  return {
+    maxSpeed: 150 + j.speed * 26,
+    minSpeed: 58 + j.speed * 3,
+    turnRate: 0.8 + j.agility * 0.17,
+    accel: 0.55 + j.accel * 0.12,
+    maxHp: 45 + j.armor * 16,
+    gunDmg: 6 + j.firepower * 0.95,
+    missiles: Math.round(16 + j.firepower * 3),
+    stealth: j.stealth,
+    detect: lerp(1.32, 0.55, (j.stealth - 1) / 9),
+  };
 }
+
+export function aceShapePool() { return JETS.filter(j => j.shape !== 'STD').map(j => j.shape); }
+export function jetNameForShape(shape) { const j = JETS.find(x => x.shape === shape); return j ? j.name : shape; }

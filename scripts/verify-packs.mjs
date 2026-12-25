@@ -27,7 +27,7 @@ for (const [type, count] of [['vee', 5], ['diamond', 4]]) {
   const r = await page.evaluate(({ count, type }) => {
     let seed = 7;
     Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
-    opMode = false;
+    settings.opMode = false;
     startGame(0);
     const parked = player.group.position.clone();
     pendingSpawns.length = 0; enemies.length = 0;

@@ -1,11 +1,13 @@
-'use strict';
 // Campaign progression + bounded-level wave scaling + checkpoint snapshot/rollback cores
-const assert = require('assert');
-const {
-  LEVEL_WAVE_MIN, LEVEL_WAVE_CAP, campaignWaveCount, levelCleared,
+import assert from 'node:assert';
+import { saved } from './lib/browser-storage.js';
+import { campaignClearLevel, campaignLevelState, campaignOpUnlocked, freshMeta, loadMeta, META_KEY } from '../js/meta.js';
+import { OPERATIONS } from '../js/opmap.js';
+import {
+  LEVEL_WAVE_MIN, LEVEL_WAVE_CAP, campaignWaveCount,
   isOpUnlocked, isLevelUnlocked, levelState, markLevelCleared,
-  captureSnapshot, rollbackSnapshot, grantLevelRewards, CAMPAIGN_REPLAY_REWARDS,
-} = require('../js/core.js');
+  captureSnapshot, rollbackSnapshot, grantLevelRewards, CAMPAIGN_REPLAY_REWARDS
+} from '../js/core.js';
 
 const OPS = [
   { id: 'a', levels: [ { id: 'a1' }, { id: 'a2' }, { id: 'aBoss', isBoss: true } ] },
@@ -20,11 +22,6 @@ assert.deepStrictEqual(
   'waves per level ramp then cap at 4');
 assert.strictEqual(campaignWaveCount(0, 8), 2, 'custom cap keeps the floor of 2');
 assert.strictEqual(campaignWaveCount(20, 8), 8, 'custom cap clamps the high end');
-
-assert.strictEqual(levelCleared(3, 3, true), true, 'all waves + objective done');
-assert.strictEqual(levelCleared(2, 3, true), false, 'waves remain');
-assert.strictEqual(levelCleared(3, 3, false), false, 'unresolved objective blocks clear');
-assert.strictEqual(levelCleared(4, 3, true), true, 'overshoot still clears');
 
 const fresh = {};
 assert.strictEqual(isOpUnlocked(fresh, OPS, 'a'), true, 'first op always unlocked');
@@ -82,23 +79,18 @@ assert.deepStrictEqual(grantLevelRewards(2, false, true, true), { rp: 80, score:
 assert.strictEqual(CAMPAIGN_REPLAY_REWARDS, true, 'replays farmable by default (brief)');
 assert.deepStrictEqual(grantLevelRewards(0, false, true), { rp: 40, score: 1000 }, 'default farmable falls back to true');
 
-global.store = (function () { var d = {}; return { get: function (k) { return d[k] || null; }, set: function (k, v) { d[k] = v; }, remove: function (k) { delete d[k]; } }; })();
-global.devUnlockAll = false;
-const core = require('../js/core.js'); for (const k in core) global[k] = core[k];
-global.OPERATIONS = OPS;
-const M = require('../js/meta.js');
-assert.deepStrictEqual(M.freshMeta().campaign, {}, 'freshMeta seeds an empty campaign');
-global.store.set('skystrike_meta', JSON.stringify({ v: 1, sp: 7, jets: { 'FT-1': true }, skins: {}, perks: {}, ach: {} }));
-M.loadMeta();
-assert.strictEqual(M.campaignOpUnlocked('a'), true, 'campaign healed -> first op unlocked, no throw');
-assert.strictEqual(M.campaignOpUnlocked('b'), false, 'op B still locked after heal');
-M.campaignClearLevel('a', 0, 'a1', 1500, 2);
-M.campaignClearLevel('a', 1, 'a2', 2000, 3);
-M.campaignClearLevel('a', 2, 'aBoss', 9000, 3);
-assert.strictEqual(M.campaignLevelState('a', 2), 'cleared', 'wrapper persists the clear');
-assert.strictEqual(M.campaignOpUnlocked('b'), true, 'wrapper-driven progression unlocks op B');
-const saved = JSON.parse(global.store.get('skystrike_meta'));
-assert.strictEqual(saved.sp, 7, 'legacy SP preserved through heal + save (no wipe)');
-assert.strictEqual(saved.campaign.a.levels.a1.cleared, true, 'campaign progress persisted via the storage seam');
+// The same rules through meta.js, on the real campaign and a save from before the campaign existed.
+const [first, second] = OPERATIONS;
+assert.deepStrictEqual(freshMeta().campaign, {}, 'freshMeta seeds an empty campaign');
+saved[META_KEY] = JSON.stringify({ v: 1, sp: 7, jets: { 'FT-1': true }, skins: {}, perks: {}, ach: {} });
+loadMeta();
+assert.strictEqual(campaignOpUnlocked(first.id), true, 'campaign healed -> first op unlocked, no throw');
+assert.strictEqual(campaignOpUnlocked(second.id), false, 'the second op is still locked after the heal');
+first.levels.forEach((level, i) => campaignClearLevel(first.id, i, level.id, 1500, 2));
+assert.strictEqual(campaignLevelState(first.id, first.levels.length - 1), 'cleared', 'the clear is kept');
+assert.strictEqual(campaignOpUnlocked(second.id), true, 'clearing every level unlocks the second op');
+const after = JSON.parse(saved[META_KEY]);
+assert.strictEqual(after.sp, 7, 'SP from the old save is preserved');
+assert.strictEqual(after.campaign[first.id].levels[first.levels[0].id].cleared, true, 'campaign progress is saved');
 
 console.log('ok - campaign progression + bounded scaling + snapshot/rollback cores (Operations revamp)');

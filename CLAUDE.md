@@ -1,6 +1,6 @@
 # SKYSTRIKE // ACE PROTOCOL
 
-Arcade jet combat. Three.js r159 (vendored), one HTML page, plain browser-global scripts — no build, no framework, no ES modules.
+Arcade jet combat. Three.js r159 (vendored), one HTML page, plain ES modules — no build, no framework.
 **Source of truth: GitHub `timbleslu/skystrike` via this clone — `git fetch`/`pull` first. Ignore any Obsidian Vault or `~/Downloads` copy.**
 
 This file is the always-loaded map. Deeper, on-demand references (read only when the task needs them):
@@ -11,8 +11,9 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 ## Commands
 | | |
 |---|---|
+| `npm start` | Serve the game at http://localhost:8080. Opening `index.html` from disk does not work |
 | `npm test` | Type check, then Node unit tests (`tests/*.test.js`, plain `assert`); 1 s in all, prints only failures. `npm test -- weekly meta` runs only those two tests |
-| `npm run typecheck` | Type check alone: finds misspelled fields, missing functions and wrong arguments in `js/`. No build step; the game ships as written |
+| `npm run typecheck` | Type check alone (0.3 s): misspelled fields, missing imports and functions, wrong arguments, unused names in `js/` |
 | `npm run verify` | ALL headless browser gates `scripts/verify-*.mjs`, four at a time (~40 s, retries a failure once, logs in `.scratch/gates/`) — **merge gate**. `npm run verify -- runs weekly` runs only those two |
 | `node scripts/verify-<name>.mjs` | one gate. `GATE_SHOTS=1` also saves its pictures to `.scratch/gates/` |
 | `node scripts/verify-campaign.mjs [op:idx] [passive]` | campaign bot — all missions, or one (`sarai:2`) |
@@ -28,20 +29,23 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 | `npm run build:www && node scripts/bench-download.mjs` | Check cold Chromium downloads against a 50% code budget. An optional prior checkout path supplies the uncompressed baseline. |
 
 GitHub runs `npm test`, the package build and every gate on each push (`.github/workflows/check.yml`).
-New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It opens a returning player's hangar with the game loop stopped and WebGL draw calls skipped (software drawing runs at ~2.5 fps): move the game with `stepFrames(n)` or `stepFlight(1 / 60)` inside `page.evaluate`, never by sleeping. Options `draw`, `live` and `firstRun` turn each of those off. Only `verify-render` checks pixels. A gate must fail when the thing it guards breaks: break it once by hand before trusting it. `node --check` + `npm test` do NOT load most browser files — a refactor isn't verified until the browser gates pass.
+New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It opens a returning player's hangar with the game loop stopped and WebGL draw calls skipped (software drawing runs at ~2.5 fps): move the game with `stepFrames(n)` or `stepFlight(1 / 60)` inside `page.evaluate`, never by sleeping. Options `draw`, `live` and `firstRun` turn each of those off. Only `verify-render` checks pixels. Every exported name of every file is available in `page.evaluate`, read-only: change state the way the game does (`game.wave = 5`, `setPlayer(p)`, `settings.autoLock = false`). A gate must fail when the thing it guards breaks: break it once by hand before trusting it. `npm test` does not draw or play anything — a refactor isn't verified until the browser gates pass.
 
-## Load order (index.html — defines what exists when)
-`vendor/three → GLTFLoader → DRACOLoader → storage → core → prefs → roster → content-packs → globals → upgrades → i18n → lang/messages → audio → music → engine → gfx-textures → atmosphere → terrain → sea → clouds-vol → trails → fx-flip → props → airframes → models → entities → rival → meta → opmap → missions → combat → hud → nav → ui-hud → ui-tech → ui-hangar → ui-flow → ui-campaign → ui-settings → controls → range → wingmen → main`
-
-**Require-safe (Node-testable, CommonJS footer, NO THREE/DOM/store at load):** `core.js` (all pure game logic), `prefs.js`, `upgrades.js`, `roster.js`, `content-packs.js`, `airframes.js`, `meta.js`, `rival.js`, `opmap.js`, `missions.js` (pure half), `nav.js`. Tests `require()` the real code — never mirror it. New pure logic → `core.js` + a test. Localization tables load in Node via `tests/lib/i18n.js`.
+## How the files fit together (ADR-0007)
+- Each file in `js/` imports what it uses. `boot.js` starts the game; every other file only defines things when it loads. So a unit test can import any function from any file. If that file paints or shows something, first `import './lib/blank-page.js'`; for saved data, `./lib/browser-storage.js`.
+- An imported name can be read but not replaced. Shared state changes through `game.x = …`, or through its owner's function (`setPlayer`, `setMission`, `startRun`).
+- Files may import each other in a circle. A value needed *while a file loads* must come from a file outside the circle (`core.js`, `state.js`, `vec.js`, data files).
+- A new file needs a `modulepreload` line in `index.html` (test-enforced).
+- Rules that need no live state go in `core.js` as plain functions, with a test.
 
 ## File map
 | File | Owns |
 |---|---|
 | `core.js` | Pure cores: math, weather, boss phases, wave composition (`composeWave` — rng draw order is a contract), AWACS, aim-assist, steering, targeting, enemy tactical state, campaign progression/rewards, raids/convoys/escort outcomes, terrain height, instruments, units |
-| `prefs.js` | Settings registry, defaults, validation, ordered apply hooks and saved data repair |
+| `state.js` | What is happening now: `game` (flags, timers), `run` (counters, `run.time`), `player`, `mission`, `sortie` (campaign level in progress), `enemies` and the other lists of things in the air, `weather` |
+| `prefs.js` | `settings` (the player's saved choices) and the `SETTINGS` table: default and accepted values of each |
 | `types.d.ts` | What `Player`, `Enemy`, `Missile`, `Mission`, `Level` … contain. Read by the type checker and editors only |
-| `globals.js` | Shared runtime state (`player`, `enemies`, `missiles`, `run` via `freshRun()`, campaign flags) + multi-file scratch (`t1…tA`, `q1/q2`) + palettes/skins |
+| `vec.js` · `theme.js` | Shared scratch vectors (`t1…tA`, `q1/q2`) and direction helpers · HUD palettes, menu skins, reduced motion |
 | `i18n.js` + `lang/messages.js` | `t(key)`/`tf(key,vars)`/`jetText`/`techText`/`metaText`; one row per key (EN, ZH, KO) |
 | `engine.js` | Renderer, biomes, ground scatter, post (bloom, grade, sun lens flare; `renderFrame()` — never `renderer.render`), env map, particle pool |
 | `audio.js` | Cue levels, variation, spatial playback and the assets/audio WAV list |
@@ -51,38 +55,40 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 | `fx-flip.js` · `props.js` | Flipbook sprites from `assets/fx` (explosion, smoke, flak, splash; procedural fallback until loaded) · Blender models (`assets/models`, names per `assets/MANIFEST.json`, units and vegetation share adjacent WebP atlases): trees/rocks/buildings swapped into `buildGroundObjects`, ground/mission units via `unitModel()` (box-model fallback while loading), missiles via `UNIT_MODELS.aam`. Blender sources: `scripts/blender/{veg,rocks,town,units,ordnance,fx,jet_detail}.py` |
 | `airframes.js` · `roster.js` | Jet geometry spec `SHAPES` · jet roster `JETS` |
 | `entities.js` | Shared movement (`moveEnemy`, `flyFighter`), enemy creation + per-type AI (`updateEnemy/Bomber/Drone/Ground/Raider`) |
-| `models.js` | Friendly and hostile model builders (cached opaque hull batches on non-hero jets), glTF hero models (`JET_MODELS`) |
+| `models.js` | Friendly and hostile model builders (cached opaque hull batches on non-hero jets), glTF hero models (`JET_MODELS`, loaded through `gltf.js`) |
 | `combat.js` | Player flight/weapons, shared flare and missile salvos, damage, target selection (`selectLock`), `killEnemy`, specials, boss phase FX, AWACS calls |
-| `range.js` | Training range passes, moving targets, HUD, scoring and per-jet records. Uses simulation time and bypasses progression. |
-| `main.js` | Game loop `animate`, shared simulation step `stepFlight`, wave scheduling `nextWave`/`handleWaves`, spawners, `spawnCampaignBoss` |
+| `waves.js` | What attacks and when: `nextWave`/`handleWaves`, Boss Rush, every spawner, `spawnCampaignBoss` |
+| `range.js` | Training range passes, moving targets, HUD, scoring and per-jet records. Uses `run.time` and bypasses progression. |
+| `main.js` | Game loop `animate` and the shared simulation step `stepFlight` |
 | `wingmen.js` | Wingmen and CCA drones, orders, steering and weapons |
 | `meta.js` | Persistent progression (SP, jets, skins, perks, achievements, stars, campaign saves) |
 | `opmap.js` | `OPERATIONS` campaign data with briefingKeys prefixes (one war, 4 acts, 18 missions incl. 2 branch alternates) + `levelPlan` |
 | `missions.js` | Typed missions + multi-beat sequence walker (pure `planPhase`) + glue: `allies` (friendly units), raids, radio `say`, timed events, campaign set pieces (penetrate ceiling, barrage, support cut, checkpoints) |
 | `hud.js` | Canvas HUD (`drawHUD(hudView)`, `draw*`, `orientEdgeMarker`) |
-| `ui-hud.js` | DOM HUD (`updateDom`), camera, `hudViewState` (reused objects — same-frame only), radio comms, mission title card, banners, tutorial |
+| `ui-hud.js` · `tutorial.js` | DOM HUD (`updateDom`), camera, `hudViewState` (reused objects — same-frame only), radio comms, mission title card, banners · first-flight lessons |
 | `nav.js` | Full-screen router `SCREENS`/`showScreen`, Esc = BACK (`MENU_BACK`) |
 | `ui-flow.js` | Run settlement (`settleRun`), shared range/run debrief, run lifecycle (`startGame`/`gameOver`/`endRun`), `clearArenaEntities` and hangar return |
 | `ui-campaign.js` | Campaign screens (theater → dossier → sortie map → briefing → debriefs), `launchLevel`, `beginCampaignEnd` |
 | `upgrades.js` | Tech and armory definitions, prerequisites, costs, effects and shared resupply |
-| `ui-hangar.js` · `ui-tech.js` · `ui-settings.js` | Hangar, jet preview, perks · tech tree + armory · settings UI and persistence, data-i18n labels and data-manual sections in index.html, `applyLang` |
+| `ui-hangar.js` · `ui-tech.js` · `ui-settings.js` | Hangar, jet preview, perks · tech tree + armory · settings screen, `changeSetting`, data-i18n labels and data-manual sections in index.html, `applyLang` |
 | `controls.js` | Input seam `flightInput` (touch stick / mouse / motion), touch buttons, haptics |
 | `storage.js` | The ONLY `localStorage` access (`store.get/set`) |
 
 ## Conventions (the non-obvious ones)
 - **New fields:** add any new field on a player, enemy, missile, mission or level to `types.d.ts` with a short note. A function that takes one says so: `/** @param {Enemy} e */`.
 - **Allies vs enemies:** friendly mission units live in `allies` (missions.js), never in `enemies` — enemies are anything lockable/shootable.
-- **Time:** in-flight rules and timers read `simTime` (seconds flown this run, stops while paused), never the real clock (test-enforced for rule files).
+- **Time:** in-flight rules and timers read `run.time` (seconds flown this run, stops while paused), never the real clock (test-enforced for rule files).
 - **Bosses:** use `isBoss(e)` (core.js), not `e.type === 'boss'`. Campaign bosses are fighters with `finalCap`.
 - **Scratch vectors:** `t1…tA`/`q1/q2` are shared; a hot function that needs scratch while callers may pass one of those as an argument gets its OWN file-local scratch (`explode` → `_xpV`). Reused output objects (`hudViewState`, `projectPoint(pos, out)`) are same-frame only.
 - **Per-frame DOM writes** go through change-guarded `putText`/`putStyle`/`putVar` (ui-hud.js); anything else writing those nodes must too.
 - **Disposal:** `disposeGroup` skips `userData.shared` geometry/materials (tag anything shared); particles come from and return to the pool (`particleSprite`/`releaseParticle`); enemy death/despawn calls `clearLocks(e)`.
 - **Shaders:** custom fragment shaders end with `#include <tonemapping_fragment>` + `#include <colorspace_fragment>`.
 - **Levels are data:** retune/add campaign content in `opmap.js` per `docs/level-authoring.md`; engine code shouldn't need changes.
-- **Settings:** declare the variable in `globals.js` and define its default and validation in `prefs.js`. Bind it and include it in `saveSettings` in `ui-settings.js`. See [editing guide and measurements](docs/source-cleanup.md).
+- **Settings:** see the recipe. Read `settings.x` where it is needed; nothing copies it.
 
 ## Recipes
 - **Add a string:** `node scripts/i18n.mjs set <key> --en "…" --zh "…" --ko "…"`, render with `t('<key>')` (dynamic keys keep a literal prefix, e.g. `'fail.tip.' + x`). `npm test` enforces EN/ZH/KO parity, `{placeholder}` parity, and that every literal `t('…')` key exists; `i18n.mjs check` also lists unused keys. Edit aircraft fields and tech, progression and skin rows by hand in `js/lang/messages.js`.
+- **Add a setting:** a `SETTINGS` row in `prefs.js`, a control with `data-setting="<id>"` in `index.html` (checkbox, slider, select, or a group of `data-value` buttons), its label text. Saving, loading and showing it need no code. If it must take effect at once, add it to `AFTER_CHANGE` in `ui-settings.js`.
 - **Add/tune a level or radio line:** `docs/level-authoring.md` → `node scripts/verify-campaign.mjs <op:idx>`.
 - **Add a mission verb:** pure machine in `missions.js` `MISSIONS` + `planPhase` fields + props in `spawnMissionProps`; test in `tests/missions.test.js`; star defaults in meta.js `STAR_TYPE_CONDS`.
 - **Add a jet:** `roster.js` `JETS` + `airframes.js` `SHAPES` (+ `.glb` in models.js `JET_MODELS`) + `jet.<id>.*` strings; check with `jets-sheet.mjs`.
@@ -90,7 +96,7 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 
 ## Hard rules
 - User-facing text only via `t()`/`tf()` (or `jetText`/`techText`/`metaText`), all three languages.
-- No `localStorage` outside `storage.js` (test-enforced). No ES modules / CDN scripts; the only module syntax is the CommonJS export footer on require-safe files.
+- No `localStorage` outside `storage.js` (test-enforced). No CDN scripts, bundler or framework.
 - Before merging: `npm test` + `npm run verify` green. After UI/CSS changes, look at screenshots (`shot.mjs` / `shot-campaign.mjs`) at desktop + phone.
 
 ## Current state

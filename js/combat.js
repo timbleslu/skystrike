@@ -1,13 +1,56 @@
-/* combat.js — player flight & weapons, bullets, missiles, flares, decoys, loot, particles, damage/kill resolution, targeting, specials. */
+/* SKYSTRIKE — combat.js: the player's flight and weapons, bullets, missiles, flares, pickups, particles, damage and target selection. */
+import * as THREE from '../vendor/three.module.min.js';
+import {
+  advanceLock, aimAssistCfg, aimAssistStep, AWACS_COOLDOWNS, AWACS_JAM_TIME, AWACS_USES_MAX, awacsResolve, awardHit, awardKill, clamp, damp, EVADE, heatStep,
+  isBoss, lerp, nextBossPhase, rand, randInt, resolveBossPhase, resolveDamage, STEER, steerCommand, streakStep, strikeSiteResolves, sweepHit, TERRAIN_MAX_H,
+  TWO_PI
+} from './core.js';
+import { JETS } from './roster.js';
+import { DIFFS, settings } from './prefs.js';
+import { bullets, decoys, enemies, flares, game, loots, missiles, mission, player, run, sortie, weather, wingmen } from './state.js';
+import { dirToQuat, fwdOf, fwdQ, q1, q2, rightOf, t1, t2, t3, t4, t5, tA, tLead, upOf, UPV, ZAX, ZERO } from './vec.js';
+import { refillAmmo } from './upgrades.js';
+import { jetText, t, tf } from './i18n.js';
+import { audio } from './audio.js';
+import {
+  applyTimeOfDay, applyWeather, ASSET, buildCrate, buildMissileMesh, camera, cloudPuffTex, despawnEnemy, despawnObject, detachFromScene, fireTex, glowTex,
+  holoTint, inCloud, particles, particleSpark, particleSprite, releaseParticle, scene, SEA_LEVEL_Y, spawnMissileTrail, spawnShockwave, spawnTrail, terrainH
+} from './engine.js';
+import { playerRibbons, ribbonEmit } from './trails.js';
+import { FLIPBOOKS, flipReady, flipSprite, setFlipFrame } from './fx-flip.js';
+import { SHAPES } from './airframes.js';
+import { animEngines, buildJet } from './models.js';
+import { clearLocks } from './entities.js';
+import { rivalDefeated } from './rival.js';
+import { allyGroundY, missionKill, missionNotes, onStealthKill } from './missions.js';
+import { spawnDamageNumber, spawnHitMarker } from './hud.js';
+import { pickGunTarget, radioKey, shakeCam, showBanner } from './ui-hud.js';
+import { gameOver } from './ui-flow.js';
+import { down, flightInput, haptic, isTouchEnabled, motionInput, mouseFiring, touchBtns } from './controls.js';
+import { rangeRun, scoreRangeTarget } from './range.js';
+import { damageWingman, spawnCCA } from './wingmen.js';
 
 const eul = new THREE.Euler();
 const aimT1 = new THREE.Vector3(), aimT2 = new THREE.Vector3(), aimT3 = new THREE.Vector3();   // aim-assist scratch
 
+const LOCK_TIME = 1.3;                 // seconds
+const BARREL_ROLL_INVULN = 0.4, BARREL_ROLL_COOLDOWN = 6, BARREL_ROLL_DURATION = 0.65;   // seconds
+let barrelRollDir = 1;                 // +1 right, -1 left
+// Seconds until each jet's special is ready again
+export const SPECIAL_CD = {
+  'F-22': 15, 'SU-57': 15, 'J-20': 18, 'F-35': 18, 'EFT': 15, 'RAFALE': 18, 'TEJAS': 15, 'FA18': 18,
+  'J-36': 20, 'F-47': 22, 'J-50': 16,
+};
+// Research points come only from damage, kills and assists the player deals in person, never from wingmen or drones.
+const TP = { dmg: 0.5, fighter: 55, drone: 12, ground: 28, bomber: 150, ace: 140, boss: 380, assistFrac: 0.4 };
+
 /* ---------------- bullets ---------------- */
+/** @type {Bullet[]} */
+const spentBullets = [];               // reused, so firing makes no garbage
 /** @returns {Bullet} */
-function spawnBullet(enemy, dmg, life, pos, forward, offset, direction, speed) {
+export function spawnBullet(enemy, dmg, life, pos, forward, offset, direction, speed) {
   /** @type {any} */
-  const b = BPOOL.pop() || { mesh: new THREE.Mesh(ASSET.bulletGeo, ASSET.bulletMat), vel: new THREE.Vector3() };
+  const b = spentBullets.pop() || { mesh: new THREE.Mesh(ASSET.bulletGeo, ASSET.bulletMat), vel: new THREE.Vector3() };
   // Pooled AP rounds must forget both their victims and the previous shooter's kill credit.
   b.ai = b.byCCA = b.oriented = false;
   b.pierce = 0; b.passed = null;
@@ -23,13 +66,13 @@ function hitsTerrain(pos, margin = 0) {
   return pos.y < TERRAIN_MAX_H && pos.y < terrainH(pos.x, pos.z) + margin;
 }
 /** @param {Bullet} b */
-function recycleBullet(b) { BPOOL.push(b); }
+export function recycleBullet(b) { spentBullets.push(b); }
 
 // ADRENALINE: 1.0 at full HP, grows as HP is lost
 function berserkMul() { return player.berserk ? 1 + player.berserk * (1 - clamp(player.hp / player.maxHp, 0, 1)) : 1; }
 function frenzyAmt() { return player.frenzyMax ? clamp(player.frenzy / player.frenzyMax, 0, 1) : 0; }
 const GUN_OFFS = [-2.6, 2.6], GUN_OFFS_OD = [-3.6, -1.2, 1.2, 3.6];   // barrel lateral offsets; overdrive fires a 4-round burst
-function fireGun() {
+export function fireGun() {
   if (player.noCannon) { player.gunCd = 0.3; return; }
   if (player.gunCd > 0) return;
   if (player.bullets <= 0) { player.gunCd = 0.25; audio.empty(); return; }
@@ -58,7 +101,7 @@ function fireGun() {
 
 function gunHitRadius(e) { return e.type === 'boss' ? 72 : e.type === 'ground' ? 17 : e.type === 'drone' ? 16 : 22; }
 const _roundStep = new THREE.Vector3(), _roundHit = new THREE.Vector3();
-function updateBullets(dt, ts) {
+export function updateBullets(dt, ts) {
   for (let i = bullets.length - 1; i >= 0; i--) {
     const b = bullets[i]; const sdt = b.enemy ? dt * ts : dt;
     if (!b.oriented) { b.oriented = true; dirToQuat(t3.copy(b.vel).normalize(), b.mesh.quaternion); }
@@ -107,7 +150,7 @@ function friendlyRoundHits(b, step) {
 /* ---------------- missiles ---------------- */
 // spawnMissile copies its launch direction before either salvo reuses it.
 const barrageDir = new THREE.Vector3();
-function fireMissile() {
+export function fireMissile() {
   if (player.missileCd > 0) return;
   if (player.missiles <= 0) { audio.empty(); return; }
   let tgt = (player.lockedTarget && player.lockedTarget.alive && player.lockProgress >= 1) ? player.lockedTarget : null;
@@ -132,7 +175,7 @@ function fireMissile() {
   audio.missile(true);
   haptic(25);
 }
-function spawnMissile(pos, dir, target, enemy, dmgMul) {
+export function spawnMissile(pos, dir, target, enemy, dmgMul) {
   const mesh = buildMissileMesh(enemy);
   mesh.position.copy(pos).addScaledVector(dir, 11);
   scene.add(mesh);
@@ -148,7 +191,7 @@ function spawnMissile(pos, dir, target, enemy, dmgMul) {
 }
 // Each decoy or flare gets one chance to fool a given missile: the first moment it is within reach.
 /** @param {Missile} m */
-function lureFor(m, lures, reachSq, chance, owner = undefined) {
+export function lureFor(m, lures, reachSq, chance, owner = undefined) {
   for (const lure of lures) {
     if (lure.owner !== owner || lure.life <= 0 || (m.resisted && m.resisted.includes(lure)) || m.mesh.position.distanceToSquared(lure.mesh.position) >= reachSq) continue;
     if (Math.random() < chance) return lure;
@@ -156,7 +199,7 @@ function lureFor(m, lures, reachSq, chance, owner = undefined) {
   }
   return null;
 }
-function updateMissiles(dt, ts) {
+export function updateMissiles(dt, ts) {
   for (let i = missiles.length - 1; i >= 0; i--) {
     const m = missiles[i];
     const sdt = m.enemy ? dt * ts : dt;        // bullet-time slows enemy ordnance, not yours
@@ -245,7 +288,7 @@ function updateMissiles(dt, ts) {
 
 /* ---------------- flares ---------------- */
 // Wingmen share the player's flak bloom, but only a pilot burst redirects incoming missiles.
-function friendlyFlares(pos, back, up, count, life) {
+export function friendlyFlares(pos, back, up, count, life) {
   for (let i = 0; i < count; i++) {
     const mesh = new THREE.Mesh(ASSET.flareGeo, ASSET.flareMat);
     scene.add(mesh);
@@ -257,7 +300,7 @@ function friendlyFlares(pos, back, up, count, life) {
     flares.push({ mesh, vel, life, owner: 'player' });
   }
 }
-function deployFlares() {
+export function deployFlares() {
   if (player.flareCd > 0) return;
   if (player.flares <= 0) { audio.empty(); return; }
   player.flareCd = 0.45; player.flares--;
@@ -275,7 +318,7 @@ function deployFlares() {
   }
   audio.flare();
 }
-function updateFlares(dt) {
+export function updateFlares(dt) {
   for (let i = flares.length - 1; i >= 0; i--) {
     const f = flares[i]; f.life -= dt; f.vel.y -= 120 * dt; f.vel.multiplyScalar(1 - 0.5 * dt);
     f.mesh.position.addScaledVector(f.vel, dt);
@@ -289,7 +332,7 @@ function updateFlares(dt) {
 }
 
 /* ---------------- holographic decoys (Tejas) ---------------- */
-function spawnDecoys(n) {
+export function spawnDecoys(n) {
   for (let i = 0; i < n; i++) {
     const g = buildJet(0x39e6ff, 0x9af6ff, SHAPES[player.jet.shape]);
     holoTint(g);
@@ -302,21 +345,20 @@ function spawnDecoys(n) {
     decoys.push({ mesh: g, vel, life: 6, max: 6, spin: rand(-0.5, 0.5), bobT: rand(0, 6) });
   }
 }
-function updateDecoys(dt) {
+export function updateDecoys(dt) {
   for (let i = decoys.length - 1; i >= 0; i--) {
     const d = decoys[i]; d.life -= dt;
     d.mesh.position.addScaledVector(d.vel, dt);
     d.vel.multiplyScalar(1 - 0.25 * dt);
     d.bobT += dt; d.mesh.position.y += Math.sin(d.bobT * 3) * 6 * dt;
     d.mesh.rotation.z += d.spin * dt;
-    const op = 0.42 * Math.min(1, d.life / 1.0) * (0.72 + 0.28 * Math.sin(simTime * 20 + i));
+    const op = 0.42 * Math.min(1, d.life / 1.0) * (0.72 + 0.28 * Math.sin(run.time * 20 + i));
     d.mesh.traverse(o => { if (o.isMesh && o.material) o.material.opacity = op; });
     if (d.life <= 0) { despawnObject(d.mesh); decoys.splice(i, 1); }   // frees the per-decoy holo material clones
   }
 }
 
 /* ---------------- loot & supply crates ---------------- */
-let crateTimer = 9;
 const MAX_CRATES = 3;
 
 function spawnLoot(pos) {
@@ -332,13 +374,13 @@ function spawnCrate(pos) {
     give: { bullets: 260, missiles: 6, flares: 6, hp: 18 } });
 }
 
-function maybeSpawnCrate(dt) {
-  if (campaignMode && sortie.noSupport) return;
-  crateTimer -= dt;
-  if (crateTimer > 0) return;
+export function maybeSpawnCrate(dt) {
+  if (game.campaignMode && sortie.noSupport) return;
+  game.crateTimer -= dt;
+  if (game.crateTimer > 0) return;
   // gap stretches from ~11-17s to ~18-28s by wave 14 so late-game resource pressure returns
-  const lateF = clamp((wave - 4) / 10, 0, 1);
-  crateTimer = rand(11 + 7 * lateF, 17 + 11 * lateF);
+  const lateF = clamp((game.wave - 4) / 10, 0, 1);
+  game.crateTimer = rand(11 + 7 * lateF, 17 + 11 * lateF);
   let count = 0; for (let i = 0; i < loots.length; i++) if (loots[i].kind === 'crate') count++;
   if (count >= MAX_CRATES) return;
   const ang = rand(0, TWO_PI), r = rand(900, 1900);
@@ -354,23 +396,23 @@ function collectLoot(l) {
   if (give.missiles) player.missiles = Math.min(player.maxMissiles, player.missiles + give.missiles);
   if (give.flares)   player.flares   = Math.min(player.maxFlares,   player.flares   + give.flares);
   if (give.hp)       player.hp       = Math.min(player.maxHp,       player.hp       + give.hp);
-  audio.pickup(l.kind === 'crate'); empFlash = 0.4;
+  audio.pickup(l.kind === 'crate'); game.empFlash = 0.4;
   if (l.kind === 'crate') showBanner(t('banner.supplyCrate'));
 }
 
-function updateLoot(dt) {
+export function updateLoot(dt) {
   for (let i = loots.length - 1; i >= 0; i--) {
     const l = loots[i]; l.life -= dt; l.t += dt;
     if (l.kind === 'crate') {
       const u = l.mesh.userData;
-      l.mesh.position.y += Math.sin(simTime * 2 + l.t) * 8 * dt;
+      l.mesh.position.y += Math.sin(run.time * 2 + l.t) * 8 * dt;
       if (u.box) u.box.rotation.y += dt * 0.8;
       if (u.ring) u.ring.rotation.z += dt * 1.6;
-      if (u.beacon) u.beacon.material.opacity = 0.6 + 0.4 * Math.sin(simTime * 6);
-      if (u.edges) u.edges.material.opacity = (l.life < 5 && Math.sin(simTime * 20) < 0) ? 0.25 : 1;
+      if (u.beacon) u.beacon.material.opacity = 0.6 + 0.4 * Math.sin(run.time * 6);
+      if (u.edges) u.edges.material.opacity = (l.life < 5 && Math.sin(run.time * 20) < 0) ? 0.25 : 1;
     } else {
       l.mesh.rotation.y += dt * 2; l.mesh.rotation.x += dt * 1.3;
-      l.mesh.position.y += Math.sin(simTime * 3 + l.t) * 6 * dt;
+      l.mesh.position.y += Math.sin(run.time * 3 + l.t) * 6 * dt;
     }
     // TRACTOR FIELD: draw small pickups toward the player
     if (player.lootMagnet && l.kind === 'drop') {
@@ -395,7 +437,7 @@ function updateLoot(dt) {
 /* ---------------- particles ---------------- */
 const _xpV = new THREE.Vector3(), _xpW = new THREE.Vector3();   // explode()-only scratch: callers may pass the shared t1 as `pos` (flakBurst)
 /* one Blender flipbook sprite as a particle (fx-flip.js); bottom-pivot books sit on `pos` */
-function spawnFlip(name, pos, size, life, tint, vel, grow) {
+export function spawnFlip(name, pos, size, life, tint, vel, grow) {
   const F = FLIPBOOKS[name];
   const s = flipSprite(name, 1, F.bottom ? 0 : rand(0, TWO_PI));
   if (tint != null) s.material.color.setHex(tint);
@@ -404,7 +446,7 @@ function spawnFlip(name, pos, size, life, tint, vel, grow) {
   particles.push({ mesh: s, vel: vel || null, life, max: life, type: 'flip', flip: name, frames: F.frames, grow: grow || 0, rot: F.bottom ? 0 : rand(-0.3, 0.3) });
   return s;
 }
-function explode(pos, big) {
+export function explode(pos, big) {
   audio.explode(big, pos);
   // white-hot core flash
   const f = particleSprite(glowTex(), true, false, 0xfff2cc, 1);
@@ -472,14 +514,14 @@ function explode(pos, big) {
   }
   if (big) spawnShockwave(pos, 15, 0.5);
 }
-function spawnSmoke(pos, color, scl) {
+export function spawnSmoke(pos, color, scl) {
   if (particles.length > 620) return;
   const m = particleSprite(cloudPuffTex(), false, true, color, 0.55, rand(0, TWO_PI));
   m.position.copy(pos).add(t1.set(rand(-4, 4), rand(-4, 4), rand(-4, 4)));
   m.scale.setScalar(scl * rand(16, 26)); scene.add(m);
   particles.push({ mesh: m, vel: new THREE.Vector3(rand(-8, 8), rand(8, 22), rand(-8, 8)), life: rand(1.0, 1.9), max: 1.9, type: 'smokeS', grow: 26, rot: rand(-1.2, 1.2) });
 }
-function updateParticles(dt) {
+export function updateParticles(dt) {
   // Only advance particles present at frame start. Debris may append fresh embers.
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
@@ -523,13 +565,13 @@ function updateParticles(dt) {
 }
 
 /* ---------------- combat resolution ---------------- */
-function lowHull() { return player.hp / player.maxHp < 0.3; }
-function damagePlayer(amt, src) {
+export function lowHull() { return player.hp / player.maxHp < 0.3; }
+export function damagePlayer(amt, src) {
   if (player.invuln > 0) return;
-  amt *= DIFFS[difficulty].dmg;
+  amt *= DIFFS[settings.difficulty].dmg;
   if (player.dmgReduce) amt *= (1 - player.dmgReduce);
   run.damageTaken += amt;
-  noDamageWave = false;
+  game.noDamageWave = false;
   player.shieldT = 4.0;
   const hadShield = player.shield > 0;
   if (player.shield > 0) { const s = Math.min(player.shield, amt); player.shield -= s; amt -= s; }
@@ -543,14 +585,14 @@ function damagePlayer(amt, src) {
   if (player.hp <= 0) {
     if (player.cheatDeath && !player._cheatUsed) {   // once per RUN: _cheatUsed resets only in startGame
       player._cheatUsed = true; player.hp = player.maxHp * 0.4; player.shield = player.maxShield;
-      player.invuln = 2.5; player.damageFlash = 0; empFlash = Math.max(empFlash, 0.6);
+      player.invuln = 2.5; player.damageFlash = 0; game.empFlash = Math.max(game.empFlash, 0.6);
       showBanner(t('banner.guardianAngel')); audio.power(); return;
     }
     player.hp = 0; player.streak = streakStep(player.streak, 'death', 0); gameOver();
   }
 }
 // player-credited damage to every live enemy within sqrt(r2) of pos, sparing `skip` (and bosses when spareBoss)
-function blastEnemies(pos, r2, dmg, skip, spareBoss) {
+export function blastEnemies(pos, r2, dmg, skip, spareBoss) {
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i];
     if (e.alive && e !== skip && !(spareBoss && isBoss(e)) && pos.distanceToSquared(e.group.position) < r2) damageEnemy(e, dmg, e.group.position, true);
@@ -570,8 +612,8 @@ function missileSplash(pos, dmg, radius, primary) {
   spawnShockwave(pos);
   blastEnemies(pos, radius * radius, dmg, primary);
 }
-function reactivePulse() {   // a broken shield concusses nearby foes and blinds incoming missiles
-  empFlash = Math.max(empFlash, 0.45); spawnShockwave(player.group.position);
+export function reactivePulse() {   // a broken shield concusses nearby foes and blinds incoming missiles
+  game.empFlash = Math.max(game.empFlash, 0.45); spawnShockwave(player.group.position);
   const pp = player.group.position, r2 = 640 * 640;
   blastEnemies(pp, r2, player.reactive, null, true);
   for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy && pp.distanceToSquared(m.mesh.position) < r2) m.decoyed = true; }
@@ -579,7 +621,7 @@ function reactivePulse() {   // a broken shield concusses nearby foes and blinds
 }
 let lastCrit = false;   // set per hit by damageEnemy so the cannon can spawn an exploding-crit blast
 /** @param {Enemy} e */
-function damageEnemy(e, amt, wp, byPlayer = true, byCCA = false) {
+export function damageEnemy(e, amt, wp, byPlayer = true, byCCA = false) {
   const dr = resolveDamage(
     { hp: e.hp, maxHp: e.maxHp, type: e.type, finalCap: e.finalCap, playerDmg: e.playerDmg },
     { amt, byPlayer, rand: Math.random(),
@@ -592,7 +634,7 @@ function damageEnemy(e, amt, wp, byPlayer = true, byCCA = false) {
   spawnDamageNumber(wp || e.group.position, Math.round(amt), lastCrit);
   const hr = awardHit({ combo: player.combo }, { amt, scoreMul: player.scoreMul });
   player.combo = hr.combo; player.comboTimer = hr.comboTimer; player.score += hr.score;
-  if (byPlayer) { e.playerDmg = dr.playerDmg; player.tp += dr.rp; e.lastHitT = simTime; }   // lastHitT: a raider you hit turns to fight (updateRaider)
+  if (byPlayer) { e.playerDmg = dr.playerDmg; player.tp += dr.rp; e.lastHitT = run.time; }   // lastHitT: a raider you hit turns to fight (updateRaider)
   audio.hit();
   if (lastCrit) audio.blip(1700, 0.05, 'sine', 0.09, 1250);
   if (dr.executed) {
@@ -611,7 +653,7 @@ function damageEnemy(e, amt, wp, byPlayer = true, byCCA = false) {
 function bossEnterPhase(e, ph) {
   e.phase = ph;
   bossApplyPhase(e, ph);
-  empFlash = Math.max(empFlash, ph >= 3 ? 0.6 : 0.45);
+  game.empFlash = Math.max(game.empFlash, ph >= 3 ? 0.6 : 0.45);
   if (e.group.userData.body) e.group.userData.body.emissiveIntensity = ph >= 3 ? 2.4 : 1.8;
   if (e.group.userData.core) e.group.userData.core.material.emissiveIntensity = ph >= 3 ? 5.5 : 3.5;
   if (ph >= 3) for (let i = 0; i < 6; i++) spawnSmoke(e.group.position, 0xff5a8a, 2.2);   // armor shed
@@ -625,7 +667,7 @@ function bossEnterPhase(e, ph) {
 // No transition FX: also used by the lazy phase-1 init in entities.js updateEnemy. The boss's original turnRate
 // is captured once in phaseState.baseTurnRate so per-phase multipliers compose off the true base.
 /** @param {Enemy} e */
-function bossApplyPhase(e, ph) {
+export function bossApplyPhase(e, ph) {
   const base = (e.phaseState && e.phaseState.baseTurnRate != null) ? e.phaseState.baseTurnRate : e.turnRate;
   e.phaseState = resolveBossPhase(e._phaseCfg || null, ph, base);
   e.turnRate = e.phaseState.turnRate;
@@ -641,17 +683,17 @@ function tpBaseFor(e) {
        : e.type === 'ground' ? TP.ground : e.type === 'drone' ? TP.drone : TP.fighter;
 }
 /** @param {Enemy} e */
-function killEnemy(e, byPlayer = true, byCCA = false) {
+export function killEnemy(e, byPlayer = true, byCCA = false) {
   missionKill(mission, e);   // credit objectives before the entity is torn down
   if (byPlayer && mission && mission.type === 'stealth') onStealthKill(e);
-  if (e.squadKey && campaignMode) radioKey('sable', 'comms.gen.squadDown', { name: e.callsign });
-  else if (e.turncoat && campaignMode && !missionNotes._houndDown) { missionNotes._houndDown = true; radioKey('pike', 'comms.gen.houndDown'); }
+  if (e.squadKey && game.campaignMode) radioKey('sable', 'comms.gen.squadDown', { name: e.callsign });
+  else if (e.turncoat && game.campaignMode && !missionNotes._houndDown) { missionNotes._houndDown = true; radioKey('pike', 'comms.gen.houndDown'); }
   const big = e.type === 'boss' || e.type === 'bomber';
   e.alive = false; explode(e.group.position, big);
-  if (byPlayer) { haptic(big ? [30, 30, 30] : 20); shakeCam(big ? 0.42 : 0.25); audio.killSfx(); killFlash = big ? 0.5 : 0.28; }
+  if (byPlayer) { haptic(big ? [30, 30, 30] : 20); shakeCam(big ? 0.42 : 0.25); audio.killSfx(); game.killFlash = big ? 0.5 : 0.28; }
   if (e.track) return scoreRangeTarget(e);
   const pts = e.type === 'boss' ? 6000 : e.type === 'bomber' ? 3000 : e.elite ? 2500 : e.type === 'ground' ? 450 : e.type === 'drone' ? 250 : 1000;
-  player.streak = streakStep(player.streak, 'kill', simTime);
+  player.streak = streakStep(player.streak, 'kill', run.time);
   const kr = awardKill(
     { combo: player.combo, killStreak: player.killStreak },
     { pts, scoreMul: player.scoreMul, byPlayer, byCCA,
@@ -677,25 +719,25 @@ function killEnemy(e, byPlayer = true, byCCA = false) {
     spawnShockwave(e.group.position);
     const er2 = player.empKill * player.empKill;
     for (let i = 0; i < enemies.length; i++) { const o = enemies[i]; if (!o.alive || o === e) continue; if (e.group.position.distanceToSquared(o.group.position) < er2) o.stun = Math.max(o.stun || 0, 2.0); }
-    empFlash = Math.max(empFlash, 0.3);
+    game.empFlash = Math.max(game.empFlash, 0.3);
   }
   if (player.burnSpread && e.burnT > 0) {   // INFERNO CASCADE: a burning death spreads fire
     const br2 = 240 * 240;
     for (let i = 0; i < enemies.length; i++) { const o = enemies[i]; if (!o.alive || o === e) continue; if (e.group.position.distanceToSquared(o.group.position) < br2) { o.burnT = player.burnTime; o.burnDps = player.burnDps; } }
   }
   if (byPlayer && player.frenzyOnKill) player.frenzy = Math.min(player.frenzyMax, player.frenzy + player.frenzyOnKill);
-  if (e.type === 'boss' || e.campaignBoss) { run.boss++; showBanner(e.campaignBoss ? tf('banner.aceDown', { name: e.callsign }) : t('banner.bossDestroyed')); empFlash = 0.5; }
+  if (e.type === 'boss' || e.campaignBoss) { run.boss++; showBanner(e.campaignBoss ? tf('banner.aceDown', { name: e.callsign }) : t('banner.bossDestroyed')); game.empFlash = 0.5; }
   if (e.campaignBoss) { /* counted as a boss above */ }
-  else if (e.rival) { const pay = rivalDefeated(wave); player.tp += pay; showBanner(tf('banner.rivalDown', { rp: pay })); run.kills++; }
+  else if (e.rival) { const pay = rivalDefeated(game.wave); player.tp += pay; showBanner(tf('banner.rivalDown', { rp: pay })); run.kills++; }
   else if (e.type === 'ground') {
     run.ground++;
-    if (strikeSiteResolves(strikeWaveActive, mission ? mission.type : null)) {
+    if (strikeSiteResolves(game.strikeWaveActive, mission ? mission.type : null)) {
       if (e.gkind === 'radar') showBanner(t('banner.radarDown'));
       // Endless strike-wave payout only; campaign strike phases resolve on the site core (missions.js siteFlattened)
-      if (!campaignMode && !enemies.some(o => o.alive && o.type === 'ground')) {
-        const pay = Math.round((60 + wave * 6) * player.rpMul);
+      if (!game.campaignMode && !enemies.some(o => o.alive && o.type === 'ground')) {
+        const pay = Math.round((60 + game.wave * 6) * player.rpMul);
         player.tp += pay; player.score += Math.round(1500 * player.scoreMul);
-        showBanner(tf('banner.siteFlattened', { rp: pay })); audio.power(); empFlash = Math.max(empFlash, 0.4);
+        showBanner(tf('banner.siteFlattened', { rp: pay })); audio.power(); game.empFlash = Math.max(game.empFlash, 0.4);
       }
     }
   }
@@ -717,11 +759,11 @@ function killStreakReward() {
   player.bullets = Math.min(player.maxBullets, player.bullets + 150);
   if (n >= 10) { player.hp = Math.min(player.maxHp, player.hp + 25); player.shield = player.maxShield; }
   showBanner(tf('banner.killStreak', { label: label, n: n }));
-  audio.power(); empFlash = 0.35;
+  audio.power(); game.empFlash = 0.35;
 }
 
 /* ---------------- targeting ---------------- */
-function nearestEnemyInFront(coneDot) {
+export function nearestEnemyInFront(coneDot) {
   const fwd = fwdOf(player.group, t3); let best = null, bd = Infinity;
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]; if (!e.alive) continue;
@@ -747,11 +789,17 @@ function aliveByDistance(pos) {
 }
 
 /* ---------------- AWACS support calls ---------------- */
-// Free but cooldown-gated and capped per sector; the decision is the pure awacsResolve (core.js).
-function awacsAction(key) {
+// Free, but each call has a cooldown and a limit per sector. The decision is awacsResolve in core.js.
+export let awacsUses, awacsLast;              // calls spent this sector, and the run time of each key's last call
+export function resetAwacs() {
+  awacsUses = { strike: 0, resupply: 0, jam: 0 };
+  awacsLast = { strike: 0, resupply: 0, jam: 0 };
+}
+resetAwacs();
+export function awacsAction(key) {
   if (!player || rangeRun) return false;
-  if (campaignMode && sortie.noSupport) { showBanner(t('banner.noSupport')); audio.warn(); return false; }
-  const res = awacsResolve({ uses: awacsUses, last: awacsLast }, AWACS_COOLDOWNS, AWACS_USES_MAX, key, simTime);
+  if (game.campaignMode && sortie.noSupport) { showBanner(t('banner.noSupport')); audio.warn(); return false; }
+  const res = awacsResolve({ uses: awacsUses, last: awacsLast }, AWACS_COOLDOWNS, AWACS_USES_MAX, key, run.time);
   if (!res.ok) {
     if (res.banner) { showBanner(t(res.banner)); audio.warn(); }   // cooldown / empty
     else audio.ui();                                               // unknown key
@@ -762,7 +810,7 @@ function awacsAction(key) {
   awacsUses = res.uses; awacsLast = res.last;
   if (tgt) {
     explode(tgt.group.position, true); killEnemy(tgt, true);
-    empFlash = Math.max(empFlash, 0.45);
+    game.empFlash = Math.max(game.empFlash, 0.45);
   } else if (res.effect === 'resupply') {
     refillAmmo(player);
   } else if (res.effect === 'jam') {
@@ -771,7 +819,7 @@ function awacsAction(key) {
   showBanner(t(res.banner)); audio.command(res.effect);
   return true;
 }
-function cycleLock() {
+export function cycleLock() {
   const fwd = fwdOf(player.group, t3);
   const cand = [];
   for (let i = 0; i < enemies.length; i++) {
@@ -793,8 +841,8 @@ function selectLock(target) {
   player.lockProgress = 0;
   player.lockedTarget = null;
 }
-function updateLockOn(dt) {
-  if (!player.lockTarget?.alive) selectLock(autoLock ? nearestEnemyInFront(0.94) : player.lockTarget);
+export function updateLockOn(dt) {
+  if (!player.lockTarget?.alive) selectLock(settings.autoLock ? nearestEnemyInFront(0.94) : player.lockTarget);
   const tgt = player.lockTarget;
   if (!tgt?.alive) return;
   if (tgt._ghostT > 0) return selectLock(null);   // cloaked rival drops lock
@@ -821,7 +869,7 @@ function updateLockOn(dt) {
   }
 }
 // Writes the lead point into `out` (never tA, used internally); null when there is no solution within 6 s.
-function interceptPoint(shooter, tp, tv, bs, out) {
+export function interceptPoint(shooter, tp, tv, bs, out) {
   const D = tA.copy(tp).sub(shooter);
   const a = tv.dot(tv) - bs * bs, b = 2 * D.dot(tv), c = D.dot(D);
   let t;
@@ -832,10 +880,10 @@ function interceptPoint(shooter, tp, tv, bs, out) {
 }
 
 /* ---------------- special abilities ---------------- */
-function hasSpecial(jet) { return !!(jet && jet.ability); }
+export function hasSpecial(jet) { return !!(jet && jet.ability); }
 
 // slot 1 = the native jet special (KeyR), slot 2 = the equipped secondary (KeyB); each slot owns its cooldown
-function useSpecial(slot) {
+export function useSpecial(slot) {
   const st = (slot === 2) ? player.special2 : player.special;
   if (!st?.id || st.cd > 0) { audio.ui('deny'); return; }
   st.cd = st.max;
@@ -844,7 +892,7 @@ function useSpecial(slot) {
 }
 
 // Round-robin over the nearest live targets. Only the pilot can fire a blind salvo.
-function missileBarrage(shooter, n, yaw, yLo, yHi, damage) {
+export function missileBarrage(shooter, n, yaw, yLo, yHi, damage) {
   const ai = shooter !== player;
   const pos = shooter.group.position, targets = aliveByDistance(pos);
   if (ai && !targets.length) return;
@@ -861,11 +909,11 @@ function missileBarrage(shooter, n, yaw, yLo, yHi, damage) {
 }
 
 // Keyed purely on the ability id (not player.jet), so slot 2 can run another jet's ability.
-function applySpecialEffect(id) {
+export function applySpecialEffect(id) {
   const pp = player.group.position, name = jetText(JETS.find(j => j.id === id), 'ability');
 
   if (id === 'F-22') {   // OVERDRIVE: +speed, +gun dmg, 4-round spread cannon (fireGun)
-    player.overdrive = 6; showBanner(name); empFlash = 0.3;
+    player.overdrive = 6; showBanner(name); game.empFlash = 0.3;
 
   } else if (id === 'SU-57') {   // COBRA: post-stall reversal + close-range shockwave
     player.speed *= 0.2; player.pitchRate = player.stats.turnRate * 3.6; player.invuln = 1.5;
@@ -875,7 +923,7 @@ function applySpecialEffect(id) {
     showBanner(name);
 
   } else if (id === 'J-20') {   // EMP PULSE: kills nearby missiles + free instant lock (no gun)
-    player.empBurst = 6; empFlash = 0.85;
+    player.empBurst = 6; game.empFlash = 0.85;
     for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy && m.mesh.position.distanceToSquared(pp) < 2890000) { explode(m.mesh.position, false); m.life = 0; } }
     const near = nearestEnemyInFront(0.4) || aliveByDistance(pp)[0];
     if (near) { player.lockTarget = near; player.lockProgress = 1; player.lockedTarget = near; }
@@ -889,22 +937,22 @@ function applySpecialEffect(id) {
     showBanner(name);
 
   } else if (id === 'RAFALE') {   // SPECTRA JAMMER: incoming go blind, enemies can't launch
-    player.jammer = 6; empFlash = 0.4;
+    player.jammer = 6; game.empFlash = 0.4;
     for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy) { m.decoyed = true; if (m.maxSpeed > 600) m.maxSpeed = 600; } }
     showBanner(name);
 
   } else if (id === 'TEJAS') {   // HOLO-DECOYS draw fire and pull current missiles off you
     spawnDecoys(3);
     for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy && !m.decoyed && decoys.length) { m.holo = decoys[(Math.random() * decoys.length) | 0]; m.decoyed = true; } }
-    showBanner(name); empFlash = 0.25;
+    showBanner(name); game.empFlash = 0.25;
 
   } else if (id === 'FA18') {   // COMBAT TRANCE: the world drops to 40% speed, you don't
-    player.slow = 4; empFlash = 0.3; showBanner(name);
+    player.slow = 4; game.empFlash = 0.3; showBanner(name);
 
   } else if (id === 'J-36') {   // ORDNANCE STORM: saturation barrage + ablative over-shield
     missileBarrage(player, 10 * (1 + player.mslSwarm), 0.55, -0.12, 0.22, 1.55 * player.missileDmgMul);
     player.shield = Math.max(player.shield, player.maxShield) + 90; player.shieldT = 6;
-    empFlash = 0.4; showBanner(name);
+    game.empFlash = 0.4; showBanner(name);
 
   } else if (id === 'F-47') {   // CCA SWARM far ahead; SWARM RACK / HYDRA add ranks (3 / 6 / 9)
     const fwd = fwdOf(player.group, new THREE.Vector3()), right = rightOf(player.group, new THREE.Vector3());
@@ -928,29 +976,29 @@ function applySpecialEffect(id) {
     }
     spawnShockwave(pp);
     explode(pp, false);
-    empFlash = Math.max(empFlash, 0.5);
+    game.empFlash = Math.max(game.empFlash, 0.5);
     showBanner(tf('banner.ccaSwarm', { n: launched }));
 
   } else if (id === 'J-50') {   // VECTOR SURGE: agility + thrust, missiles lose lock, plasma wake (updatePlayer)
-    player.vectorSurge = 6; player.invuln = 0.4; empFlash = 0.3;
+    player.vectorSurge = 6; player.invuln = 0.4; game.empFlash = 0.3;
     for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy) { m.decoyed = true; if (m.maxSpeed > 640) m.maxSpeed = 640; } }
     showBanner(name);
   }
 }
 
 /* ---------------- player update ---------------- */
-function coolSpecial(special, slot, dt) {
+export function coolSpecial(special, slot, dt) {
   if (special.cd <= 0) return;
   special.cd -= dt;
   if (special.cd <= 0) audio.specialReady(slot);
 }
 const PLAYER_TIMERS = ['overdrive', 'empBurst', 'stealthField', 'invuln', 'jammer', 'slow', 'vectorSurge', 'damageFlash', 'lockFlash', 'firingT', 'shake'];
-function updatePlayer(dt) {
+export function updatePlayer(dt) {
   const st = player.stats, pos = player.group.position;
   player.gunCd -= dt; player.missileCd -= dt; player.flareCd -= dt;
   for (let i = 0; i < PLAYER_TIMERS.length; i++) { const k = PLAYER_TIMERS[i]; if (player[k] > 0) player[k] -= dt; }
-  if (barrelRollCooldown > 0) barrelRollCooldown -= dt;
-  if (barrelRollAnim > 0) barrelRollAnim -= dt;
+  if (game.barrelRollCooldown > 0) game.barrelRollCooldown -= dt;
+  if (game.barrelRollAnim > 0) game.barrelRollAnim -= dt;
   if (player.frenzy > 0) player.frenzy = Math.max(0, player.frenzy - dt);
   coolSpecial(player.special, 1, dt);
   coolSpecial(player.special2, 2, dt);
@@ -961,20 +1009,20 @@ function updatePlayer(dt) {
 
   // keyboard in engine signs; the analog flightInput (point-to-fly signs) is folded in below
   let pitchIn = down('KeyS') - down('KeyW'), rollIn = down('KeyQ') - down('KeyE'), yawIn = down('KeyA') - down('KeyD');
-  if (invertY) pitchIn = -pitchIn;   // keyboard invert = pitch only; touch invert flips the whole stick (controls.js)
+  if (settings.invertY) pitchIn = -pitchIn;   // keyboard invert = pitch only; touch invert flips the whole stick (controls.js)
 
   // currentBank = atan2(-right.y, up.y): same sign frame as roll intent (+ = bank right) for stable feedback
   const _rgt = rightOf(player.group, t1), _up = upOf(player.group, t2);
   const currentBank = Math.atan2(-_rgt.y, _up.y);
-  const cmd = steerCommand(controlScheme, flightInput, currentBank, STEER);
+  const cmd = steerCommand(settings.controlScheme, flightInput, currentBank, STEER);
   pitchIn = clamp(pitchIn - cmd.pitchCmd, -1, 1);
   rollIn = clamp(rollIn - cmd.rollCmd, -1, 1);
 
-  if (barrelRollRequest) {
-    barrelRollRequest = false;
+  if (game.barrelRollRequest) {
+    game.barrelRollRequest = false;
     barrelRollDir = (rollIn !== 0) ? Math.sign(rollIn) : 1;
-    barrelRollAnim = BARREL_ROLL_DURATION;
-    barrelRollCooldown = BARREL_ROLL_COOLDOWN;
+    game.barrelRollAnim = BARREL_ROLL_DURATION;
+    game.barrelRollCooldown = BARREL_ROLL_COOLDOWN;
     (player._brQuat0 || (player._brQuat0 = new THREE.Quaternion())).copy(player.group.quaternion);   // the roll is anchored here
     player.invuln = Math.max(player.invuln, BARREL_ROLL_INVULN);
     audio.roll();
@@ -986,7 +1034,7 @@ function updatePlayer(dt) {
   const thr = down('ShiftLeft') || down('ShiftRight') || touchBtns.thr;
   player.highG = !!(brake && (down('KeyS') || (isTouchEnabled && flightInput.pitch < -0.5)));
 
-  const tb = st.turnRate * controlSensitivity * player.turnMul * (player.vectorSurge > 0 ? 1.85 : 1);
+  const tb = st.turnRate * settings.controlSensitivity * player.turnMul * (player.vectorSurge > 0 ? 1.85 : 1);
   const tgtPitch = pitchIn * tb * (player.highG ? 2.0 : 1.0);
   const tgtRoll = rollIn * tb * 1.6;
   const tgtYaw = yawIn * tb * 0.5;
@@ -996,15 +1044,15 @@ function updatePlayer(dt) {
 
   // Directional mode (stick / mouse-flight / motion): fly TOWARD the stick with world-horizon pitch and
   // world-up yaw, so steering is identical at any bank and never flips inverted; wings auto-level.
-  const motionOn = mobileControl === 'motion';
-  const directional = (motionOn && motionInput.ready) || mouseFlight || (isTouchEnabled && !motionOn);
+  const motionOn = settings.mobileControl === 'motion';
+  const directional = (motionOn && motionInput.ready) || settings.mouseFlight || (isTouchEnabled && !motionOn);
 
-  if (barrelRollAnim > 0) {
+  if (game.barrelRollAnim > 0) {
     // pure body-Z roll driven by progress from _brQuat0: at prog=1 it's exactly a full turn, so heading and
     // pitch are unchanged; pitch/yaw integration and auto-yaw are frozen meanwhile
     player.rollRate = barrelRollDir * (TWO_PI / BARREL_ROLL_DURATION);   // wingtip vapor / HUD still read rollRate
-    player.invuln = Math.max(player.invuln, barrelRollAnim);   // i-frames span the whole roll
-    const prog = clamp(1 - barrelRollAnim / BARREL_ROLL_DURATION, 0, 1);
+    player.invuln = Math.max(player.invuln, game.barrelRollAnim);   // i-frames span the whole roll
+    const prog = clamp(1 - game.barrelRollAnim / BARREL_ROLL_DURATION, 0, 1);
     player.group.quaternion.copy(player._brQuat0).multiply(q1.setFromAxisAngle(ZAX, barrelRollDir * prog * TWO_PI));
     player._brEnding = true;
   } else {
@@ -1040,7 +1088,7 @@ function updatePlayer(dt) {
   }
   // 'auto' scheme: world-up yaw ∝ bank, decoupled from pitch so diagonals work. Off during a barrel roll,
   // whose 360° bank sweep would otherwise feed it a net heading drift.
-  if (controlScheme === 'auto' && !directional && barrelRollAnim <= 0 && !player._brSettle) {
+  if (settings.controlScheme === 'auto' && !directional && game.barrelRollAnim <= 0 && !player._brSettle) {
     const autoYaw = -STEER.autoYawGain * Math.sin(currentBank) * tb * dt;
     if (autoYaw) player.group.quaternion.premultiply(q2.setFromAxisAngle(UPV, autoYaw));
   }
@@ -1048,11 +1096,11 @@ function updatePlayer(dt) {
 
   // AIM ASSIST: bounded, rate-capped world-axis nudge toward the gun lead pip (same interceptPoint the HUD
   // pipper draws); yields during a barrel roll so player input always dominates
-  if (aimAssist && !player.noCannon && barrelRollAnim <= 0) {
+  if (settings.aimAssist && !player.noCannon && game.barrelRollAnim <= 0) {
     const at = pickGunTarget();
     if (at && at.alive) {
       const manualAim = down('KeyW') || down('KeyS') || down('KeyQ') || down('KeyE') || down('KeyA') || down('KeyD') || Math.hypot(flightInput.pitch || 0, flightInput.roll || 0) > 0.12;
-      const cfg = aimAssistCfg(aimStrength, manualAim);
+      const cfg = aimAssistCfg(settings.aimStrength, manualAim);
       const relV = aimT1.copy(at.vel || ZERO).addScaledVector(player.vel, -0.9);   // rounds inherit 0.9 of jet vel
       const ip = interceptPoint(pos, at.group.position, relV, 1400 * player.bulletSpeedMul, tLead);
       if (ip) {

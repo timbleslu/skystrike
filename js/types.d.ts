@@ -13,13 +13,10 @@ declare module 'three' {
 }
 
 declare global {
-  const THREE: typeof import('three') & Record<string, any>;   // the vendored build plus its loaders
-  const module: any;
-  const nodeRequire: any;
-
   /* ---------------- page ---------------- */
   /** What g(id) returns: any element, with the fields of form controls and canvases. */
   interface PageElement extends HTMLElement {
+    type: string;
     value: any;
     valueAsNumber: number;
     checked: boolean;
@@ -38,12 +35,11 @@ declare global {
   interface EventTarget { closest?(selectors: string): PageElement | null; value?: any }   // what a click or input event hit
   interface Window {
     webkitAudioContext: typeof AudioContext;
-    onMotionStatus?: (status: string, message?: string) => void;
   }
 
   /* ---------------- aircraft ---------------- */
-  type Jet = (typeof JETS)[number];
-  type JetStats = ReturnType<typeof jetStats>;
+  type Jet = (typeof import('./roster.js').JETS)[number];
+  type JetStats = ReturnType<typeof import('./roster.js').jetStats>;
   type EnemyType = 'fighter' | 'bomber' | 'drone' | 'ground' | 'boss';
   interface SpecialSlot { id: string | null; cd: number; max: number }
 
@@ -113,6 +109,7 @@ declare global {
 
     wingOrder?: string;
     wingTarget?: Enemy | null;
+    wingDmgMul: number;          // the flight's damage
 
     // set for a weekly challenge
     _weeklyMods?: string[];
@@ -279,6 +276,17 @@ declare global {
     n?: number;
     raid?: boolean;
     size?: string;
+  }
+  /** One attempt at a campaign level. */
+  interface Sortie {
+    snapshot: { rp: number; score: number } | null;   // what a failed attempt goes back to
+    base: Record<string, number>;                     // the run's counters at launch
+    checkpoint: { phase: number; counters: Record<string, number>; elapsed: number; noSupport: boolean; squadronNext: number; clean: boolean } | null;
+    elapsed: number;             // seconds flown
+    startPhase: number;          // objective a checkpoint resumes at
+    noSupport: boolean;          // no AWACS or supply crates
+    squadronNext: number;        // next named pilot of an enemy squadron
+    conditions: { type: string; n?: number }[];       // its three stars
   }
   /** One act of the campaign. */
   interface Operation {

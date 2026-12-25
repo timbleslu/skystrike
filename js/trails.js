@@ -2,6 +2,8 @@
    emitter (a chain of sprite puffs reads as a string of pills at low frame rates).
    Browser-only. Points live in a ring buffer; geometry is rebuilt each frame on the CPU
    (≤160 points per ribbon, a handful of ribbons). */
+import * as THREE from '../vendor/three.module.min.js';
+import { camera, scene } from './engine.js';
 const _rbSide = new THREE.Vector3(), _rbTan = new THREE.Vector3(), _rbCam = new THREE.Vector3();
 const RIBBONS = [];
 let _ribbonMat = null;
@@ -54,7 +56,7 @@ function _ribbonAdd(r, p, s) {
 }
 
 /* call every frame per emitter; strength 0..1 (0 = not emitting). Breaks are faded, not bridged. */
-function ribbonEmit(r, p, strength) {
+export function ribbonEmit(r, p, strength) {
   const want = strength > 0.01;
   if (!want) { if (r.on) { _ribbonAdd(r, p, 0); r.on = false; } return; }
   if (!r.on) { _ribbonAdd(r, p, 0); r.on = true; return; }
@@ -64,17 +66,17 @@ function ribbonEmit(r, p, strength) {
 }
 
 function ribbonClear(r) { r.count = 0; r.on = false; r.mesh.visible = false; }
-function clearRibbons() { for (let i = 0; i < RIBBONS.length; i++) ribbonClear(RIBBONS[i]); if (_playerRb) _playerRb.tipK = _playerRb.conK = 0; }
+export function clearRibbons() { for (let i = 0; i < RIBBONS.length; i++) ribbonClear(RIBBONS[i]); if (_playerRb) _playerRb.tipK = _playerRb.conK = 0; }
 
 /* the player's four emitters, created once and reused across runs (player objects are not) */
 let _playerRb = null;
-function playerRibbons() {
+export function playerRibbons() {
   return _playerRb || (_playerRb = {
     tipL: makeRibbon(90, 0.9, 0.25, 1.6, 0.5), tipR: makeRibbon(90, 0.9, 0.25, 1.6, 0.5),
     conL: makeRibbon(160, 3.2, 0.9, 6.5, 0.42), conR: makeRibbon(160, 3.2, 0.9, 6.5, 0.42), tipK: 0, conK: 0 });
 }
 
-function updateRibbons(dt) {
+export function updateRibbons(dt) {
   _rbCam.copy(camera.position);
   for (let k = 0; k < RIBBONS.length; k++) {
     const r = RIBBONS[k];

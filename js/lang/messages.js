@@ -1,3 +1,6 @@
+/* SKYSTRIKE — every text in English (EN), Simplified Chinese (ZH) and Korean (KO). i18n.js looks them up. */
+export const I18N = {};
+
 // Aircraft override individual fields of the English roster.
 I18N.EN = { meta: {} };
 I18N.ZH = {
@@ -127,7 +130,7 @@ I18N.KO = {
 
 {
   // One ID per item, with [name, description] pairs in language order.
-  // English tech text comes from the tech tree in globals.js.
+  // English tech text is in the tech tree itself (upgrades.js).
   const item = ([name, desc]) => ({ name, desc });
   const tech = (key, zh, ko) => {
     I18N.ZH.tech[key] = item(zh);
@@ -215,7 +218,7 @@ I18N.KO = {
   tech("w1", ["僚机指挥官", "部署第二架AI僚机，并修复、强化全编队装甲。"], ["편대장", "두 번째 AI 호위기 전개, 편대 전체 장갑 수리·강화."]);
   tech("w2", ["中队编成", "部署第三架AI僚机，并大幅强化全编队装甲。"], ["중대 편성", "세 번째 AI 호위기 전개, 편대 전체 장갑 대폭 강화."]);
   tech("w3", ["舰队指挥官", "终极节点 — 得分+25%，僚机伤害+60%，全编队完全修复。"], ["함대 사령관", "최종 노드 — 점수 +25%, 호위기 피해 +60%, 편대 전체 완전 수리."]);
-  tech("reserve", ["预备中队", "可重复 — 再派遣一架僚机（场上最多 " + MAX_WINGMEN + " 架）并强化全编队装甲。花费逐次递增，多余RP的无底洞。"], ["예비 중대", "반복 가능 — 호위기 1기 추가 파견(전장 최대 " + MAX_WINGMEN + "기) 및 편대 전체 장갑 강화. 비용은 매번 증가, 여분 RP의 밑 빠진 독."]);
+  tech("reserve", ["预备中队", "可重复 — 再派遣一架僚机（场上最多 6 架）并强化全编队装甲。花费逐次递增，多余RP的无底洞。"], ["예비 중대", "반복 가능 — 호위기 1기 추가 파견(전장 최대 6기) 및 편대 전체 장갑 강화. 비용은 매번 증가, 여분 RP의 밑 빠진 독."]);
   tech("fa1", ["武器库", "军械库解封 — 最大机炮弹药+600，最大导弹+20，并立即补满。"], ["무기고", "병기고 해제 — 최대 기총 탄약 +600, 최대 미사일 +20, 즉시 완충."]);
   tech("fa2", ["指挥权限", "战区授权放行最大威力弹药 — 全部武器伤害+15%，僚机伤害+25%。"], ["지휘 권한", "전구 권한이 최대 위력 탄약을 승인 — 전 무기 피해 +15%, 호위기 피해 +25%."]);
   tech("fa3", ["瞄准计算机", "战斗AI预算射击解算 — 暴击率+25%，暴击伤害至少为×2.2。"], ["조준 컴퓨터", "전투 AI가 사격 해법을 예산 — 치명타 확률 +25%, 치명타 피해 최소 ×2.2."]);
@@ -672,8 +675,6 @@ I18N.KO = {
   message("set.csClassic", "EXPERT", "专家", "EXPERT");
   message("set.devUnlock", "Unlock all aircraft (dev)", "解锁所有机型（开发者）", "모든 기체 잠금 해제(개발자)");
   message("set.msRequesting", "Requesting motion access…", "正在请求体感权限…", "모션 접근 요청 중…");
-  message("set.msDenied", "Motion permission denied — using touch", "体感权限被拒绝 — 改用触屏", "모션 권한 거부됨 — 터치 사용");
-  message("set.msUnsupported", "Motion not supported on this device", "本设备不支持体感", "이 기기에서 모션 미지원");
   message("set.msNoData", "No motion data — open over HTTPS (npm run serve:https) and reload", "无体感数据 — 请通过 HTTPS 打开（npm run serve:https）并重新加载", "모션 데이터 없음 — HTTPS로 열고(npm run serve:https) 새로고침하세요");
   message("set.msLive", "Motion active", "体感已启用", "모션 작동 중");
   message("manBody.flight", "<li><b>W</b> / <b>S</b> — pitch down / up</li><li><b>Q</b> / <b>E</b> — roll left / right</li><li><b>A</b> / <b>D</b> — yaw (rudder)</li><li><b>SHIFT</b> / <b>CTRL</b> — throttle up / brake</li><li><b>CTRL + S</b> — high-G turn (tighter pitch, bleeds speed)</li><li><b>Double-tap Q / E</b> — barrel roll: snap 360° to dodge incoming fire (6s cooldown)</li>", "<li><b>W</b> / <b>S</b> — 俯冲 / 拉起</li><li><b>Q</b> / <b>E</b> — 向左 / 向右滚转</li><li><b>A</b> / <b>D</b> — 偏航（方向舵）</li><li><b>SHIFT</b> / <b>CTRL</b> — 加速 / 减速</li><li><b>CTRL + S</b> — 高过载转弯（俯仰更急，消耗速度）</li><li><b>双击 Q / E</b> — 横滚规避：360°急滚躲避来袭火力（冷却6秒）</li>", "<li><b>W</b> / <b>S</b> — 기수 내림 / 올림</li><li><b>Q</b> / <b>E</b> — 좌 / 우 롤</li><li><b>A</b> / <b>D</b> — 요(러더)</li><li><b>SHIFT</b> / <b>CTRL</b> — 추력 증가 / 제동</li><li><b>CTRL + S</b> — 고G 선회(더 급한 피치, 속도 손실)</li><li><b>Q / E 두 번 누르기</b> — 배럴 롤: 360° 급선회로 적탄 회피(6초 쿨다운)</li>");

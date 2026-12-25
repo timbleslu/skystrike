@@ -1,10 +1,9 @@
-'use strict';
-const assert = require('assert');
-const {
+import assert from 'node:assert';
+import {
   TERRAIN_TIER, SEA_TIER, terrainDetailH, terrainHeight, TERRAIN_MAX_H, BIOMES, biomeFor,
   FOG_CLEAR_DENSITY, FOG_ACTIVE_DENSITY, fogDensityFor,
-  GROUNDOBJ_TIER, GROUNDOBJ_RADIUS, GROUNDOBJ_WATER_MARGIN, GROUNDOBJ_PLATFORM_CLEAR, GROUNDOBJ_BUILD_MAX_SLOPE, planGroundObjects,
-} = require('../js/core.js');
+  GROUNDOBJ_TIER, GROUNDOBJ_RADIUS, GROUNDOBJ_WATER_MARGIN, GROUNDOBJ_PLATFORM_CLEAR, GROUNDOBJ_BUILD_MAX_SLOPE, planGroundObjects
+} from '../js/core.js';
 
 assert.strictEqual(TERRAIN_TIER.low.seg, 220, 'LOW terrain SEG = 220 (current)');
 assert.strictEqual(TERRAIN_TIER.low.detailAmp, 0, 'LOW has no visual detail amplitude');

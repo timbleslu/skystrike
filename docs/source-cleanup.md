@@ -11,7 +11,7 @@ The editable game now has **18,101 lines and 1,160,313 bytes**. That saves 147 l
 | Simulation timing | `stepFlight(dt)` in `js/main.js` advances the game. Rendering stays in `animate`. Player time and slowed world time are explicit. | Campaign checks and screenshots use this same step. |
 | Wingmen or aircraft | `js/wingmen.js` owns orders and AI. `js/models.js` builds the meshes. `js/entities.js` owns spawning and enemy behavior. | `node scripts/verify-wingman.mjs` and `node tests/flight-runtime.test.js` |
 | Research or armory | `js/upgrades.js` owns the 85 entries, prerequisites and effects. `js/ui-tech.js` owns the shop. | `node tests/upgrades.test.js` |
-| Preferences | Define the default, valid values and hooks in `js/prefs.js`. Declare the state in `js/globals.js`. Bind and persist it in `js/ui-settings.js`. | `node scripts/verify-settings.mjs` |
+| Settings | Add a `SETTINGS` row in `js/prefs.js` and a control with `data-setting="<id>"` in `index.html`. Saving and showing it need no code. If a change must take effect at once, add it to `AFTER_CHANGE` in `js/ui-settings.js`. | `node scripts/verify-settings.mjs` |
 | Text | Use `data-i18n` on static controls. Only bundled manual sections use `data-manual` for markup. Translations live in `js/lang/messages.js`. | `node scripts/i18n.mjs check` |
 | Sound | `js/audio.js` sets levels, pitch and minimum spacing. Edit `SPECIAL_SOUNDS` for abilities and `AudioEngine.ui` for menus. Files live in `assets/audio/`. | `node scripts/verify-audio.mjs www` after building |
 | Vehicles and vegetation | `scripts/blender/assetkit.py` writes adjacent WebPs. Ship these with the GLBs. `js/props.js` shares texture loads within a directory and sampler table. | `node scripts/verify-atlases.mjs www` after building |

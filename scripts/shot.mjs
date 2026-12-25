@@ -11,10 +11,10 @@ await page.waitForLoadState('networkidle');   // hero models
 const shot = async (name, setUp, arg) => {
   await page.evaluate(setUp, arg);
   await settleScreen(page);
-  await page.screenshot({ path: `${prefix}-${name}.png` });
+  await page.screenshot({ path: `.scratch/shots/${prefix}-${name}.png` });
 };
 await shot('hangar', () => stepFrames(2));
-await shot('flight', tod => { applyTimeOfDay(tod); startGame(selectedJet); stepFrames(240); }, tod);
+await shot('flight', tod => { applyTimeOfDay(tod); startGame(settings.selectedJet); stepFrames(240); }, tod);
 await shot('fx', () => {
   player.missiles = 99;
   fireMissile();
@@ -26,4 +26,4 @@ await shot('terrain', () => { player.group.position.y = 900; player.group.rotati
 await shot('debrief', () => { gameOver(); stepFrames(2); });
 
 await close();
-console.log('done:', prefix);
+console.log(`saved .scratch/shots/${prefix}-*.png`);

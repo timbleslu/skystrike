@@ -5,12 +5,12 @@ import { launchGame, report } from './lib/boot.mjs';
 const { page, boot, shoot, close } = await launchGame({ viewport: { width: 1280, height: 900 } });
 await boot();
 const r = await page.evaluate(() => {
-  const jet = { id: JETS[selectedJet].id };
+  const jet = { id: JETS[settings.selectedJet].id };
   const turn = () => { const p = { jet, stats: { turnRate: 1 }, turnMul: 1 }; applyMetaPerks(p); return p.turnMul; };
   meta.veterancy = {};
   const rookie = turn();
   meta.veterancy[jet.id] = VET_THRESHOLDS[2];
-  renderJetCard(selectedJet);
+  renderJetCard(settings.selectedJet);
   return { chip: document.querySelector('#jetCard .cvet')?.textContent || '', name: t('vet.rank3'), gain: turn() / rookie };
 });
 await shoot('vet-chip.png', await page.$('#jetCard'));

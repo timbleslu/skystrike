@@ -6,9 +6,9 @@ import { launchGame, report } from './lib/boot.mjs';
 const { page, boot, shoot, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
 await boot();
 const r = await page.evaluate(() => {
-  startGame(selectedJet);
+  startGame(settings.selectedJet);
   stepFrames(30);
-  mission = null;
+  setMission(null);
   player.combo = 0; player.scoreMul = 1; player.killStreak = 0; player.streak = undefined;
   const kill = () => {
     const group = new THREE.Group();
@@ -27,7 +27,7 @@ const r = await page.evaluate(() => {
 });
 // Counts solid pixels in the chip's colour, because a kill flash also tints this corner.
 const ink = await page.evaluate(() => [0, 8].map(count => {
-  player.streak = { count, mult: 2, t: simTime, tierUp: false };
+  player.streak = { count, mult: 2, t: run.time, tierUp: false };
   stepFrames(1);
   const c = g('h2d'), x = Math.floor(c.width * 0.6), wanted = HUD.reward.split(',').map(Number);
   const { data } = c.getContext('2d').getImageData(x, 110, c.width - x, 90);
@@ -39,7 +39,7 @@ await shoot('streak-chip.png');
 // Average red over blue-green along the left edge of the canvas, at full hull and at 10%.
 const edge = await page.evaluate(() => [1, 0.1].map(hull => {
   player.hp = player.maxHp * hull;
-  player.damageFlash = killFlash = empFlash = 0;
+  player.damageFlash = game.killFlash = game.empFlash = 0;
   stepFrames(1);
   const c = g('h2d'), { data } = c.getContext('2d').getImageData(0, c.height * 0.4, 12, c.height * 0.2);
   let red = 0;

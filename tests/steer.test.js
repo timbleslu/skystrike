@@ -1,6 +1,5 @@
-'use strict';
-const assert = require('assert');
-const { steerCommand, STEER } = require('../js/core.js');
+import assert from 'node:assert';
+import { steerCommand, STEER } from '../js/core.js';
 
 for (const intent of [
   { pitch: 0, roll: 0 },

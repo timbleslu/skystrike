@@ -1,10 +1,40 @@
-// The range uses the live flight model, weapons and hit detection. Only the targets,
-// scoring and the clock are independent of the regular sortie and its rewards.
-function startRange() {
-  if (state !== 'hangar' || launchBlocked()) return;
+/* SKYSTRIKE — range.js: the training range. It uses the live flight model, weapons and hits; targets, score and clock are its own. */
+import { store } from './storage.js';
+import { clamp, RANGE_PASS_SECONDS, RANGE_PASSES, RANGE_SECONDS, rangeScore, rangeStage } from './core.js';
+import { settings } from './prefs.js';
+import { enemies, game, player, run } from './state.js';
+import { fwdOf, UPV } from './vec.js';
+import { HUD, HUDFONT, rgba } from './theme.js';
+import { jetText, t } from './i18n.js';
+import { audio } from './audio.js';
+import { despawnEnemy, H, h2d, terrainH, W } from './engine.js';
+import { clearLocks, createEnemy } from './entities.js';
+import { fmtClock } from './missions.js';
+import { hudScaleAt } from './hud.js';
+import { el, g, showBanner } from './ui-hud.js';
+import { tutorial } from './tutorial.js';
+import { launchBlocked } from './ui-hangar.js';
+import { showDebrief, startGame } from './ui-flow.js';
+import { setTxt } from './ui-settings.js';
+
+export function startRange() {
+  if (game.state !== 'hangar' || launchBlocked()) return;
   g('modeChoice').classList.remove('show');
-  opMode = false;
-  startGame(selectedJet, 'range');
+  settings.opMode = false;
+  startGame(settings.selectedJet, 'range');
+}
+
+/** The training flight, or null in every other mode. @type {{ pass: number, elapsed: number, hits: number, sweeps: number } | null} */
+export let rangeRun = null;
+/* startGame calls this once the jet is in the air. */
+export function beginRange() {
+  rangeRun = { pass: 0, elapsed: 0, hits: 0, sweeps: 0 };
+  game.betweenWaves = false;
+  player.group.position.y = 2000;
+  tutorial.active = false;
+  el.tut?.classList.remove('show');
+  setTxt('lblRd', t('range.targets'));
+  startRangePass();
 }
 
 function startRangePass() {
@@ -39,7 +69,7 @@ function startRangePass() {
 }
 
 /** @param {Enemy} e */
-function moveRangeTarget(e, dt) {
+export function moveRangeTarget(e, dt) {
   const { base, lane, right, forward } = e.track;
   const stage = rangeStage(rangeRun.pass);
   const age = rangeRun.elapsed - (rangeRun.pass - 1) * RANGE_PASS_SECONDS;
@@ -56,7 +86,7 @@ function moveRangeTarget(e, dt) {
 }
 
 /** @param {Enemy} e */
-function scoreRangeTarget(e) {
+export function scoreRangeTarget(e) {
   const r = rangeRun;
   r.hits++;
   run.kills++;
@@ -67,7 +97,7 @@ function scoreRangeTarget(e) {
 }
 
 // Advance only with active simulation time, including the final frame's impacts.
-function tickRange(dt) {
+export function tickRange(dt) {
   const r = rangeRun;
   r.elapsed += dt;
   if (r.elapsed + 1e-8 >= RANGE_SECONDS) {
@@ -77,7 +107,7 @@ function tickRange(dt) {
   if (r.elapsed + 1e-8 >= r.pass * RANGE_PASS_SECONDS) startRangePass();
 }
 
-function finishRange() {
+export function finishRange() {
   const r = rangeRun;
   const key = 'skystrike_range_' + player.jet.id;
   const best = Number(store.get(key)) || 0;
@@ -98,7 +128,7 @@ function finishRange() {
   showDebrief(t(score > best ? 'range.record' : 'range.complete'), true, true, RANGE_SECONDS);
 }
 
-function leaveRange() {
+export function leaveRange() {
   rangeRun = null;
   g('gameover').querySelector('.gowrap').classList.remove('range-result', 'win');
   setTxt('goLblWave', t('go.wave'));
@@ -107,7 +137,7 @@ function leaveRange() {
   setTxt('lblRd', t('hud.rd'));
 }
 
-function drawRangeHud(ctx, cx, k) {
+export function drawRangeHud(ctx, cx, k) {
   const r = rangeRun, left = RANGE_SECONDS - r.elapsed;
   const width = Math.min(260 * k, W * 0.36);
   ctx.save();
@@ -130,7 +160,7 @@ function drawRangeHud(ctx, cx, k) {
 }
 
 // Open arcs keep the target and the gun lead cue visible through the sight.
-function drawRangeSight(ctx, p, dist, k, locked) {
+export function drawRangeSight(ctx, p, dist, k, locked) {
   hudScaleAt(ctx, p.x, p.y, k);
   const radius = clamp(16000 / Math.max(1, dist), 10, 23);
   ctx.lineWidth = 2;

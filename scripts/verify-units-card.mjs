@@ -17,23 +17,23 @@ const R = await page.evaluate(() => {
   ok('altDisplay 10000ft metric = 3048 m', altDisplay(10000, 'metric').value === 3048 && altDisplay(10000, 'metric').unit === 'm');
 
   ok('#unitsTog control exists', !!g('unitsTog'));
-  ok('#unitsTog has imperial + metric buttons', !!document.querySelector('#unitsTog [data-un="imperial"]') && !!document.querySelector('#unitsTog [data-un="metric"]'));
+  ok('#unitsTog has imperial + metric buttons', !!document.querySelector('#unitsTog [data-value="imperial"]') && !!document.querySelector('#unitsTog [data-value="metric"]'));
 
-  unitSystem = 'imperial'; applyUnitLabels();
+  settings.unitSystem = 'imperial'; applyUnitLabels();
   ok('imperial -> #lblSpd = mph', g('lblSpd') && g('lblSpd').textContent === 'mph');
   ok('imperial -> #lblAlt = ft', g('lblAlt') && g('lblAlt').textContent === 'ft');
-  unitSystem = 'metric'; applyUnitLabels();
+  settings.unitSystem = 'metric'; applyUnitLabels();
   ok('metric -> #lblSpd = kph', g('lblSpd') && g('lblSpd').textContent === 'kph');
   ok('metric -> #lblAlt = m', g('lblAlt') && g('lblAlt').textContent === 'm');
-  unitSystem = 'imperial'; applyUnitLabels();
+  settings.unitSystem = 'imperial'; applyUnitLabels();
 
-  unitSystem = 'imperial';
-  const mBtn = document.querySelector('#unitsTog [data-un="metric"]'); if (mBtn) mBtn.click();
-  ok('click Metric -> unitSystem = metric', unitSystem === 'metric');
+  settings.unitSystem = 'imperial';
+  const mBtn = document.querySelector('#unitsTog [data-value="metric"]'); if (mBtn) mBtn.click();
+  ok('click Metric -> unitSystem = metric', settings.unitSystem === 'metric');
   ok('click Metric -> metric button gets .on', !!(mBtn && mBtn.classList.contains('on')));
-  const iBtn = document.querySelector('#unitsTog [data-un="imperial"]'); if (iBtn) iBtn.click();
-  ok('click Imperial -> unitSystem = imperial', unitSystem === 'imperial');
-  unitSystem = 'imperial'; applyUnitLabels();
+  const iBtn = document.querySelector('#unitsTog [data-value="imperial"]'); if (iBtn) iBtn.click();
+  ok('click Imperial -> unitSystem = imperial', settings.unitSystem === 'imperial');
+  settings.unitSystem = 'imperial'; applyUnitLabels();
 
   ok('#missionCard exists', !!g('missionCard'));
   try { localStorage.removeItem('skystrike_seenMissionType_strike'); } catch (e) {}

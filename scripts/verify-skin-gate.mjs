@@ -10,7 +10,7 @@ await page.evaluate(() => { meta.sp = 9999; saveMeta(); selectJet(0); stepFrames
 const R = await page.evaluate(async () => {
   const out = [];
   const ok = (name, cond) => out.push({ name, pass: !!cond });
-  const jetId = JETS[selectedJet].id;
+  const jetId = JETS[settings.selectedJet].id;
   const store0 = JSON.parse(store.get('skystrike_meta') || '{}');
 
   const lockedChip = document.querySelector('#jetMeta .jmskin.locked');
@@ -23,7 +23,7 @@ const R = await page.evaluate(async () => {
   ok('#launch disabled + .gated', launch && launch.disabled && launch.classList.contains('gated'));
   ok('inline #jetMetaBuy shown', !!document.getElementById('jetMetaBuy'));
   ok('previewing chip has .preview state', !!document.querySelector('#jetMeta .jmskin.preview'));
-  ok('GAMEPLAY paint stays owned-only (jetPaint zones null, no preview leak)', jetPaint(JETS[selectedJet]).zones === null);
+  ok('GAMEPLAY paint stays owned-only (jetPaint zones null, no preview leak)', jetPaint(JETS[settings.selectedJet]).zones === null);
   ok('skin NOT yet owned (preview did not buy)', skinOwned(jetId, previewId) === false);
   const storeAfterPreview = JSON.parse(store.get('skystrike_meta') || '{}');
   ok('NO meta/store write on mere preview (sel unchanged)', JSON.stringify(storeAfterPreview.sel || {}) === JSON.stringify(store0.sel || {}));

@@ -1,6 +1,5 @@
-'use strict';
-const assert = require('assert');
-const { bossPhaseFor, nextBossPhase, resolveBossPhase, BOSS_PHASE2_HP, BOSS_PHASE3_HP } = require('../js/core.js');
+import assert from 'node:assert';
+import { bossPhaseFor, nextBossPhase, resolveBossPhase, BOSS_PHASE2_HP, BOSS_PHASE3_HP } from '../js/core.js';
 
 assert.strictEqual(bossPhaseFor(1.0), 1, 'full HP is phase 1');
 assert.strictEqual(bossPhaseFor(0.61), 1, 'just above the p2 threshold is still phase 1');

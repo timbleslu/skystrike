@@ -1,7 +1,6 @@
-'use strict';
 // Lock-on / targeting subsystem — pure progress + clear cores (Candidate B consolidation).
-const assert = require('assert');
-const { advanceLock, clearLockIf } = require('../js/core.js');
+import assert from 'node:assert';
+import { advanceLock, clearLockIf } from '../js/core.js';
 
 const T = {};
 const A = { id: 'A' }, B = { id: 'B' };

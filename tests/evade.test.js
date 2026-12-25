@@ -1,7 +1,6 @@
-'use strict';
 // F4 — enemy defensive AI. Pure evasion decision core (js/core.js): cooldown-gated break-turn +
-const assert = require('assert');
-const { EVADE, evadeDecision } = require('../js/core.js');
+import assert from 'node:assert';
+import { EVADE, evadeDecision } from '../js/core.js';
 
 const NOW = 100;
 const above = EVADE.lockTrigger + 0.2;

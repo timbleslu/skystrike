@@ -1,9 +1,9 @@
-'use strict';
 // Operations objective SEQUENCES (campaign overhaul 2026-09). Every level is a scripted run of 2–3
-const assert = require('assert');
-const { nextObjectivePhase, objectiveTypes } = require('../js/core.js');
-const { OPERATIONS } = require('../js/opmap.js');
-const { missionForSector } = require('../js/missions.js');
+import assert from 'node:assert';
+import { nextObjectivePhase } from '../js/core.js';
+import { OPERATIONS } from '../js/opmap.js';
+import { I18N } from '../js/lang/messages.js';
+import { missionForSector } from '../js/missions.js';
 
 assert.strictEqual(nextObjectivePhase(0, 3), 1, 'phase 0 -> 1');
 assert.strictEqual(nextObjectivePhase(1, 3), 2, 'phase 1 -> 2');
@@ -11,13 +11,6 @@ assert.strictEqual(nextObjectivePhase(2, 3), -1, 'last phase -> done (-1)');
 assert.strictEqual(nextObjectivePhase(0, 1), -1, 'single-phase -> done immediately after it wins');
 assert.strictEqual(nextObjectivePhase(5, 3), -1, 'out-of-range index -> done');
 
-assert.deepStrictEqual(
-  objectiveTypes(['RECON', { type: 'STRIKE', spawn: { ground: true } }, { type: 'SWEEP' }]),
-  ['RECON', 'STRIKE', 'SWEEP'], 'mixes string + object descriptors');
-assert.deepStrictEqual(objectiveTypes(null), [], 'null queue -> empty');
-assert.deepStrictEqual(objectiveTypes([]), [], 'empty queue -> empty');
-
-const I18N = require('./lib/i18n.js').loadI18N();
 const hasAll = k => ['EN', 'ZH', 'KO'].every(L => I18N[L][k] != null);
 
 const PHASE_TYPES = ['RECON', 'STEALTH', 'PENETRATE', 'STRIKE', 'SWEEP', 'INTERCEPT', 'ESCORT', 'DEFEND', 'BOSS'];
@@ -46,7 +39,7 @@ for (const op of OPERATIONS) {
     assert.ok(obj.some((o, i) => i > 0 && o.checkpoint), where + ' has a checkpoint after its first beat');
     assert.ok(!obj[0].checkpoint, where + ' first beat is not a checkpoint (it is the level start)');
     assert.strictEqual(lvl.waves, 1, where + ' waves:1 (the sequence IS the level)');
-    const types = objectiveTypes(obj);
+    const types = obj.map(o => o.type);
     types.forEach(t => { assert.ok(PHASE_TYPES.includes(t), where + ' phase type is known (' + t + ')'); opTypes.add(t); });
     assert.ok(types.includes(HEADLINE[lvl.type] || lvl.type), where + ' runs its headline type (' + lvl.type + ') somewhere in ' + types.join('>'));
     const isLast = li === op.levels.length - 1;

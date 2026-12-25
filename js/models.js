@@ -1,3 +1,15 @@
+/* SKYSTRIKE — models.js: builds every jet, vehicle and ship, and loads the Blender jets. */
+import * as THREE from '../vendor/three.module.min.js';
+import { clamp, lerp, TWO_PI } from './core.js';
+import { JETS } from './roster.js';
+import { settings } from './prefs.js';
+import { gfxTier, glowTex, makeMarker, scene } from './engine.js';
+import { atmoUniforms } from './atmosphere.js';
+import { unitModel } from './props.js';
+import { gltfLoader } from './gltf.js';
+import { SHAPES } from './airframes.js';
+import { previewJet, selectJet } from './ui-hangar.js';
+
 /* Jet geometry is deterministic per key, so build it once and share it (per-spawn triangulation
    caused the wave-start freeze). Tagged userData.shared so disposeGroup never frees geometry still
    used by living jets; materials stay per-instance so colour/emissive mutations don't leak. */
@@ -9,7 +21,7 @@ function cacheGeo(key, factory) {
 }
 
 /* opaque meshes cast shadows; additive/transparent parts (glows, flames, canopy) don't */
-function markShadowCasters(g) {
+export function markShadowCasters(g) {
   g.traverse(o => { if (o.isMesh && o.material && !o.material.transparent && o.material.blending !== THREE.AdditiveBlending) o.castShadow = true; });
 }
 
@@ -92,7 +104,7 @@ function softAdditive(mat, k) {
   return mat;
 }
 /* per-frame afterburner: flame/core stretch + flicker with throttle, shock diamonds fade in at burner */
-function animEngines(group, thr) {
+export function animEngines(group, thr) {
   const eng = group.userData.engines; if (!eng) return;
   const hm = group.userData.heatMat;
   if (hm) hm.emissiveIntensity = 0.3 + thr * 0.85;
@@ -222,6 +234,8 @@ function mergeJetParts(parts) {
   return geo;
 }
 
+/* Joins the parts that share a paint, so an ordinary jet costs two draw calls. The benchmark and a test switch it off to compare. */
+export const hullBatching = { on: true };
 function batchJetHull(group, key, body, dark) {
   for (const mat of [body, dark]) {
     const parts = [];
@@ -248,7 +262,7 @@ function batchJetHull(group, key, body, dark) {
 
 // Lightweight geometry for Low, ordinary contacts and the interval before a GLB loads.
 // Preserve each planform, canopy, fins, nozzle arrangement and identification lights.
-function buildJet(color, accent, cfg, hero) {
+export function buildJet(color, accent, cfg, hero) {
   cfg = cfg || SHAPES.ENEMY;
   const g = new THREE.Group();
   const bs = hero ? 4 : 2;
@@ -388,7 +402,7 @@ function buildJet(color, accent, cfg, hero) {
     inner.position.set(x, 0, z + 0.2);
     g.add(shell, inner);
   }
-  if (!hero) batchJetHull(g, gk, body, dark);
+  if (!hero && hullBatching.on) batchJetHull(g, gk, body, dark);
   addBurner(g, { xs, y: 0, z, rad: rR, flat }, accent, !!hero);
   g.userData.heatMat = nozIn;
   g.userData.body = body;
@@ -434,16 +448,13 @@ const BURN_OVERRIDE = {
 /* Only jets with selectable skins use applyPaint. The others keep their exported material colours. */
 const SKINNABLE_SHAPES = { F47: 1, J20: 1, J36: 1, J50: 1, STD: 1, EFT: 1, FA18: 1 };
 let jetModelsStarted = false;
-function loadJetModels() {
+export const jetGLTF = {};   // loaded models by shape, cloned for each jet
+export function loadJetModels() {
   if (gfxTier === 'low' || jetModelsStarted) return;
   jetModelsStarted = true;   // one batch, including when switching up from Low
-  const loader = new THREE.GLTFLoader();
-  const draco = new THREE.DRACOLoader();   // all models ship Draco-compressed
-  draco.setDecoderPath('vendor/draco/');
-  loader.setDRACOLoader(draco);
   Object.keys(JET_MODELS).forEach(id => {
     const spec = JET_MODELS[id];
-    loader.load('assets/jets/' + spec.file, (gl) => {
+    gltfLoader().load('assets/jets/' + spec.file, (gl) => {
       const obj = gl.scene;
       const box = new THREE.Box3().setFromObject(obj);
       obj.position.sub(box.getCenter(new THREE.Vector3()));
@@ -473,8 +484,8 @@ function loadJetModels() {
       };
       jetGLTF[id] = wrap;
       // hangar previewing this shape → re-select so the model swaps in
-      if (previewJet && JETS[selectedJet].shape === id) selectJet(selectedJet);
-    }, undefined, (err) => { try { console.warn('jet glTF load failed:', spec.file, (err && err.message) || err); } catch (e) {} });
+      if (previewJet && JETS[settings.selectedJet].shape === id) selectJet(settings.selectedJet);
+    }, undefined, err => console.warn('jet glTF load failed:', spec.file, err));
   });
 }
 
@@ -556,11 +567,11 @@ function cloneJetGLTF(id, color, accent, opts) {
 }
 
 /* hero jets use the glTF model on High tier once loaded */
-function buildJetOrGLTF(color, accent, cfg, hero, opts) {
+export function buildJetOrGLTF(color, accent, cfg, hero, opts) {
   if (hero && jetGLTF[cfg.id] && gfxTier !== 'low') return cloneJetGLTF(cfg.id, color, accent, opts);
   return buildJet(color, accent, cfg, hero);
 }
-function buildBoss() {
+export function buildBoss() {
   const g = buildJet(0xb348d6, 0xff39c8, SHAPES.BOSS, true);
   g.scale.setScalar(3.4);
   const core = new THREE.Mesh(new THREE.IcosahedronGeometry(5.5, 0), new THREE.MeshStandardMaterial({ color: 0x3a0040, emissive: 0xff20b0, emissiveIntensity: 1.2, flatShading: true }));
@@ -590,7 +601,7 @@ function unitPart(group, geometry, surface, x, y, z) {
   group.add(part);
   return part;
 }
-function buildGround() {
+export function buildGround() {
   const model = unitGLB('sam_launcher');
   if (model) return model;
   const g = new THREE.Group();
@@ -599,7 +610,7 @@ function buildGround() {
   unitPart(g, new THREE.BoxGeometry(1.6, 1.6, 11), { color: 0xff9a36, emissive: 0x331400 }, 0, 8, -3);
   return g;
 }
-function buildAAA() {
+export function buildAAA() {
   const model = unitGLB('aaa_gun', 0.5);
   if (model) return model;
   const g = new THREE.Group();
@@ -608,7 +619,7 @@ function buildAAA() {
   g.userData.turret.rotation.x = -0.5;
   return g;
 }
-function buildRadar() {
+export function buildRadar() {
   const model = unitGLB('radar_site');
   if (model) return model;
   const g = new THREE.Group();
@@ -618,7 +629,7 @@ function buildRadar() {
   g.userData.dish.rotation.z = Math.PI / 3;
   return g;
 }
-function buildTruck() {
+export function buildTruck() {
   const model = unitGLB('truck');
   if (model) return model;
   const g = new THREE.Group();
@@ -627,7 +638,7 @@ function buildTruck() {
   return g;
 }
 
-function buildDrone() {
+export function buildDrone() {
   const g = new THREE.Group();
   const bodyMat = new THREE.MeshStandardMaterial({ color: 0x2a0e12, metalness: 0.6, roughness: 0.5, flatShading: true });
   const shell = new THREE.Mesh(new THREE.OctahedronGeometry(4.4, 0), bodyMat);
@@ -653,7 +664,7 @@ function allyBeacon(g, scale, x, y, z, opacity) {
   b.scale.setScalar(scale); b.position.set(x, y, z); g.add(b); g.userData.beacon = b;
 }
 
-function buildShip() {
+export function buildShip() {
   const u = unitModel('ship_frigate', 1.2);
   if (u) { allyBeacon(u, 22, 0, 52, 4, 0.9); return u; }
   const g = new THREE.Group();
@@ -668,19 +679,19 @@ function buildShip() {
   allyBeacon(g, 22, 0, 52, 4, 0.9);
   return g;
 }
-function buildTransport() {
+export function buildTransport() {
   const g = buildJetOrGLTF(0x8f9c94, 0x46ff8c, SHAPES.BOMBER, true, {});
   if (!g.userData.gltf) g.scale.setScalar(1.7);
   allyBeacon(g, 18, 0, 9, 6, 0.85);
   return g;
 }
-function friendlyMarker() {
+export function friendlyMarker() {
   const m = makeMarker('fighter');
   m.material.color.setHex(ALLY_GREEN);
   scene.add(m);
   return m;
 }
-function buildOutpost() {
+export function buildOutpost() {
   const u = unitModel('outpost', 2.6);
   if (u) {   // keep a spinning radar on the compound (the outpost model has none)
     const radar = buildRadar(); radar.position.set(-30, 0, -14); u.add(radar);
@@ -702,7 +713,7 @@ function buildOutpost() {
   allyBeacon(g, 26, -28, 40, -10, 0.9);
   return g;
 }
-function buildFriendlyTruck() {
+export function buildFriendlyTruck() {
   // own silhouettes (cab-over truck / armoured carrier), never the enemy truck's shared materials
   const u = unitModel(Math.random() < 0.5 ? 'truck_friendly' : 'transport', 2.2);
   if (u) { allyBeacon(u, 22, 0, 16, 0, 0.85); return u; }

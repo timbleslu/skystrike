@@ -1,22 +1,27 @@
 /* SKYSTRIKE — music.js: the soundtrack. Picks the track that fits the moment, downloads it and blends it in.
    The files in assets/music come from scripts/audio/pack_music.py. */
+import { isBoss } from './core.js';
+import { settings } from './prefs.js';
+import { enemies, game, mission, player, run } from './state.js';
+import { audio } from './audio.js';
+import { rangeRun } from './range.js';
 
 // patrol, combat and boss share one tempo, so one can take over from another on a bar line.
-const MUSIC_LOOPS = {
+export const MUSIC_LOOPS = {
   hangar: { bars: 24, bar: 240 / 96 },     // bar: seconds for 4 beats
   patrol: { bars: 32, bar: 240 / 144 },
   combat: { bars: 32, bar: 240 / 144 },
   boss:   { bars: 32, bar: 240 / 144 },
 };
 const MUSIC_PHRASE = 4;                    // bars. A loop that returns carries on from the start of the phrase it left
-const MUSIC_PAD = 0.1;                     // seconds of itself that each loop file repeats at both ends
+export const MUSIC_PAD = 0.1;                     // seconds of itself that each loop file repeats at both ends
 const MUSIC_MIX = 0.5;                     // level at full music volume: below the guns and the warnings
 // In order of need. A decoded loop takes about 20 MB, so only the tracks in the current list stay loaded.
-const MUSIC_MENU = ['hangar', 'patrol'];
-const MUSIC_FLIGHT = ['patrol', 'combat', 'victory', 'defeat', 'boss'];
+export const MUSIC_MENU = ['hangar', 'patrol'];
+export const MUSIC_FLIGHT = ['patrol', 'combat', 'victory', 'defeat', 'boss'];
 const CONTACT_RANGE = 5000, CONTACT_HOLD = 8;   // combat music plays while a hostile is this near, and this long after
 
-class Soundtrack {
+export class Soundtrack {
   constructor(ctx, out) {
     this.ctx = ctx;
     this.bus = ctx.createGain();
@@ -88,26 +93,26 @@ class Soundtrack {
 }
 
 /** @type {Soundtrack | null} */
-let soundtrack = null;
-let lastContact = -Infinity;               // simTime when a hostile was last near
+export let soundtrack = null;
+let lastContact = -Infinity;               // run.time when a hostile was last near
 
-function trackForFlight() {
+export function trackForFlight() {
   let contact = player.incoming;
   if (!rangeRun) for (const e of enemies) {
     if (!e.alive) continue;
     if (isBoss(e) || e.rival) return 'boss';
     contact ||= e.group.position.distanceTo(player.group.position) < CONTACT_RANGE;
   }
-  const hidden = mission?.type === 'stealth' && !stealthBlown;   // slipping past a patrol is not a fight yet
-  if (contact && !hidden) lastContact = simTime;
-  return simTime - lastContact < CONTACT_HOLD ? 'combat' : 'patrol';
+  const hidden = mission?.type === 'stealth' && !game.stealthBlown;   // slipping past a patrol is not a fight yet
+  if (contact && !hidden) lastContact = run.time;
+  return run.time - lastContact < CONTACT_HOLD ? 'combat' : 'patrol';
 }
 /* Runs every frame, in menus and while paused too. */
-function tickMusic() {
+export function tickMusic() {
   if (audio.ctx?.state !== 'running') return;   // browsers allow no sound before the first tap, so nothing is downloaded either
   soundtrack ||= new Soundtrack(audio.ctx, audio.master);
-  const flying = state === 'playing' && !campaignEnd, volume = muted ? 0 : musicVolume;
-  soundtrack.setVolume(volume * MUSIC_MIX * (flying && paused ? 0.5 : flying && player.incoming ? 0.6 : 1));
+  const flying = game.state === 'playing' && !game.campaignEnd, volume = settings.muted ? 0 : settings.musicVolume;
+  soundtrack.setVolume(volume * MUSIC_MIX * (flying && game.paused ? 0.5 : flying && player.incoming ? 0.6 : 1));
   if (!flying) lastContact = -Infinity;
   if (!volume) return soundtrack.fade();
   soundtrack.keep(flying ? MUSIC_FLIGHT : MUSIC_MENU);
@@ -116,4 +121,4 @@ function tickMusic() {
   const name = flying ? trackForFlight() : 'hangar';
   if (name !== now?.name && soundtrack.buffers[name]) soundtrack.loop(name);
 }
-function musicSting(win) { soundtrack?.sting(win ? 'victory' : 'defeat'); }
+export function musicSting(win) { soundtrack?.sting(win ? 'victory' : 'defeat'); }

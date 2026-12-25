@@ -13,7 +13,7 @@ const card = await page.evaluate(() => {
 await shoot('weekly-card.png');
 const run1 = await page.evaluate(() => {
   startWeekly();
-  return { state, mode: run.mode, mods: player._weeklyMods.join(), wanted: weeklyThisWeek().mods.join() };
+  return { state: game.state, mode: run.mode, mods: player._weeklyMods.join(), wanted: weeklyThisWeek().mods.join() };
 });
 const effects = await page.evaluate(() => {
   const applied = {
@@ -29,7 +29,7 @@ const effects = await page.evaluate(() => {
   };
   return packRuntime.modPool.map(({ id }) => {
     returnToHangar();
-    startGame(selectedJet, 'weekly', { seed: 1, mods: [id], wavePlan: null });
+    startGame(settings.selectedJet, 'weekly', { seed: 1, mods: [id], wavePlan: null });
     nextWave();
     return [id, applied[id] ? applied[id]() : false];
   });

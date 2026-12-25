@@ -1,13 +1,13 @@
-'use strict';
 // Campaign redesign (2026-12): branch slots, the PENETRATE ceiling meter, checkpoint resume, the
 // campaign prune, the new star conditions and the set-piece plumbing in planPhase.
-const assert = require('assert');
-const core = require('../js/core.js');
+import assert from 'node:assert';
+import * as core from '../js/core.js';
+import { OPERATIONS } from '../js/opmap.js';
+import { planPhase, missionForSector, startMission, tickMission } from '../js/missions.js';
+import { starCondMet, starCondLive, starsForType, levelRunDelta } from '../js/meta.js';
+
 const { levelSlots, slotMembers, slotCount, nextSlotIdx, slotLetter, isLevelUnlocked, levelState, markLevelCleared,
-  ceilingDelta, checkpointPhase, pruneCampaign, campaignSpawnedKillCount } = core;
-const { OPERATIONS } = require('../js/opmap.js');
-const { planPhase, missionForSector, startMission, tickMission } = require('../js/missions.js');
-const { starCondMet, starCondLive, starsForType, levelRunDelta } = require('../js/meta.js');
+  ceilingDelta, pruneCampaign, campaignSpawnedKillCount } = core;
 
 // ---- branch slots
 const L = [{ id: 'a' }, { id: 'b' }, { id: 'c', alt: true }, { id: 'd' }];
@@ -53,11 +53,6 @@ assert.strictEqual(missionForSector('PENETRATE'), 'penetrate', 'PENETRATE verb')
 
 // ---- checkpoints
 const ph = [{}, { checkpoint: true }, {}, { checkpoint: true }];
-assert.strictEqual(checkpointPhase(ph, 0), 0, 'nothing reached → level start');
-assert.strictEqual(checkpointPhase(ph, 2), 1, 'past the first checkpoint → resume there');
-assert.strictEqual(checkpointPhase(ph, 3), 3, 'reached the second → resume there');
-assert.strictEqual(checkpointPhase(ph, 99), 3, 'clamped to the phase list');
-assert.strictEqual(checkpointPhase(null, 2), 0, 'no phases → 0');
 
 // ---- prune
 assert.deepStrictEqual(Object.keys(pruneCampaign({ sarai: {}, ironVeil: {}, polarVortex: {} }, OPERATIONS)), ['sarai'], 'old operations are dropped');

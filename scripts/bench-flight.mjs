@@ -24,16 +24,15 @@ try {
   await page.waitForLoadState('networkidle');
   await page.evaluate(() => {
     seedScene(123);
-    opMode = false;
-    startGame(selectedJet);
+    settings.opMode = false;
+    startGame(settings.selectedJet);
     renderer.info.autoReset = false;
   });
   await page.waitForLoadState('networkidle');
   // ABBA order limits warm-up bias. Both paths share the same loaded assets.
-  if (paired) await page.evaluate(() => { window.savedBatch = batchJetHull; });
   const modes = paired ? [false, true, true, false] : [true, true];
   for (const [index, batch] of modes.entries()) {
-    if (paired) await page.evaluate(on => { batchJetHull = on ? window.savedBatch : () => {}; }, batch);
+    if (paired) await page.evaluate(on => { hullBatching.on = on; }, batch);
     const result = await page.evaluate(async () => {
       clearArenaEntities();
       seedScene(789);

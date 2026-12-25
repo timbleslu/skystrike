@@ -1,9 +1,8 @@
-'use strict';
 // 2nd equippable SPECIAL slot (feature #3). Pure cores only — the equippable pool, the cooldown-max
-const assert = require('assert');
-const {
-  equippableSpecials, isEquippableSpecial, specialCooldownMax,
-} = require('../js/core.js');
+import assert from 'node:assert';
+import {
+  equippableSpecials, isEquippableSpecial, specialCooldownMax
+} from '../js/core.js';
 
 const ROSTER = [
   { id: 'FT-1', ability: null },

@@ -1,6 +1,5 @@
-'use strict';
-const assert = require('assert');
-const { shapeAxis, mapFlightInput, motionAxis, emaSmooth, AGGRESSION } = require('../js/core.js');
+import assert from 'node:assert';
+import { shapeAxis, mapFlightInput, motionAxis, emaSmooth, AGGRESSION } from '../js/core.js';
 
 const bal = AGGRESSION.balanced;
 assert.strictEqual(shapeAxis(0, bal), 0, 'zero in -> zero out');

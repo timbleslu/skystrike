@@ -6,7 +6,7 @@ const { page, boot, shoot, close } = await launchGame();
 await boot();
 const flare = await page.evaluate(() => {
   applyTimeOfDay(1);
-  startGame(selectedJet);
+  startGame(settings.selectedJet);
   pendingSpawns.length = 0;
   const forward = fwdOf(player.group, new THREE.Vector3());
   const foe = window.foe = createEnemy('fighter', player.group.position.clone().addScaledVector(forward, 900));

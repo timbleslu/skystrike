@@ -20,16 +20,16 @@ for (const vp of vps) {
     [3, 2].forEach((st, i) => campaignClearLevel('kessel', i, op.levels[i].id, 12000, st));
     window.__ff = seconds => {
       const dt = 1 / 30;
-      for (let t = 0; t < seconds && state === 'playing' && player; t += dt) {
+      for (let t = 0; t < seconds && game.state === 'playing' && player; t += dt) {
         stepFlight(dt);
         updateDom(dt, hudViewState());
       }
     };
   });
-  if (which === 'flight') await page.evaluate(() => { if (typeof applySetting === 'function') applySetting('gfx', 'low'); });
+  if (which === 'flight') await page.evaluate(() => changeSetting('gfxQuality', 'low'));
   const shot = async (name, fn, wait) => { await page.evaluate(fn); await page.waitForTimeout(wait || 700); await page.screenshot({ path: out + vp.n + '-' + name + '.png' }); };
   if (which !== 'flight') {
-    await shot('opsSelect', () => { opMode = true; openOperationsSelect(); });
+    await shot('opsSelect', () => { settings.opMode = true; openOperationsSelect(); });
     await shot('opLore', () => openOperationLore('kessel'));
     await shot('levelMap', () => openLevelMap('kessel'));
     await shot('levelMapSel', () => { const n = document.querySelector('.cw-node[data-idx="1"]'); n && n.click(); });
@@ -37,7 +37,7 @@ for (const vp of vps) {
     await shot('briefingBoss', () => openBriefing('kessel', 4));
   }
   if (vp.n !== 'mob' && which !== 'menus') {
-    await page.evaluate(() => { try { localStorage.setItem('skystrike_seenMissionType_sweep', '1'); } catch (e) {} opMode = true; openBriefing('kessel', 3); launchLevel('kessel', 3); });
+    await page.evaluate(() => { try { localStorage.setItem('skystrike_seenMissionType_sweep', '1'); } catch (e) {} settings.opMode = true; openBriefing('kessel', 3); launchLevel('kessel', 3); });
     await page.evaluate(() => { tutorial.active = false; tutorial.done = true; if (el.tut) el.tut.classList.remove('show'); });
     await page.evaluate(() => __ff(1.2)); await page.waitForTimeout(1500); await page.screenshot({ path: out + vp.n + '-flight-intro.png' });
     await page.evaluate(() => __ff(3)); await page.waitForTimeout(1500); await page.screenshot({ path: out + vp.n + '-flight-comms.png' });
