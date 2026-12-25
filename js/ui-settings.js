@@ -72,23 +72,26 @@ function bindDeveloperPanel() {
   const dpb = g('devUnlockBtn'), dpf = g('devPass'), dpd = g('devDeny');
   const tryDevUnlock = () => {
     if (!dpf) return;
-    if (dpf.value === 'timbles') { devUnlocked = true; saveSettings(); if (dpd) dpd.hidden = true; dpf.value = ''; syncDevPanel(); audio.ui(); }
-    else { if (dpd) dpd.hidden = false; audio.warn(); const dl = g('devLock'); if (dl) replayClass(dl, 'deny-shake'); }
+    if (dpf.value === 'timbles') { devUnlocked = true; saveSettings(); if (dpd) dpd.hidden = true; dpf.value = ''; syncDevPanel(); audio.ui('on'); }
+    else { if (dpd) dpd.hidden = false; audio.ui('deny'); const dl = g('devLock'); if (dl) replayClass(dl, 'deny-shake'); }
   };
   if (dpb) dpb.addEventListener('click', tryDevUnlock);
   if (dpf) dpf.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tryDevUnlock(); } });
 }
-function bindToggle(id, key, value, after = () => audio.ui()) {
+function bindToggle(id, key, value, after) {
   const input = g(id);
   input.checked = value;
   input.addEventListener('change', () => {
     applySetting(key, input.checked);
     after?.();
+    const enabled = key === 'muted' ? !input.checked : input.checked;
+    audio.ui(enabled ? 'on' : 'off');
   });
 }
 function bindRange(id, key, value, scale = 100, after) {
   const input = g(id);
   input.value = Math.round(value * scale);
+  input.addEventListener('change', () => audio.ui('adjust'));
   input.addEventListener('input', () => {
     applySetting(key, input.valueAsNumber / scale);
     after?.();
@@ -98,16 +101,16 @@ function bindSettings() {
   const updateVolume = () => audio.setMaster(muted ? 0 : volume);
   bindRange('setVol', 'volume', volume, 100, updateVolume);
   bindToggle('setMute', 'muted', muted, updateVolume);
-  bindToggle('setInvert', 'invertY', invertY, null);
+  bindToggle('setInvert', 'invertY', invertY);
   bindToggle('setAutoLock', 'autoLock', autoLock);
   bindToggle('setWingman', 'startWingman', startWingman);
-  bindToggle('setDevUnlock', 'devUnlockAll', devUnlockAll, () => { audio.ui(); renderJetCard(); });
+  bindToggle('setDevUnlock', 'devUnlockAll', devUnlockAll, () => renderJetCard(selectedJet));
   bindToggle('setDevUnlockLevels', 'devUnlockLevels', devUnlockLevels);
   bindDeveloperPanel();
   bindToggle('setRival', 'rivalEnabled', rivalEnabled);
   bindToggle('setGroundWar', 'groundWar', groundWar);
   bindToggle('setGunLead', 'gunLead', gunLead);
-  bindToggle('setAimAssist', 'aimAssist', aimAssist, () => { audio.ui(); updateAimStrengthVis(); });
+  bindToggle('setAimAssist', 'aimAssist', aimAssist, updateAimStrengthVis);
   bindRange('setAimStrength', 'aimStrength', aimStrength, 1);
   updateAimStrengthVis();
   bindToggle('setMouseFlight', 'mouseFlight', mouseFlight);
@@ -115,7 +118,6 @@ function bindSettings() {
   bindRange('setSens', 'controlSensitivity', controlSensitivity);
   bindRange('setBtnOpacity', 'buttonOpacity', buttonOpacity);
   bindSegmentedSettings();
-  bindRange('setBtnOpacity', 'buttonOpacity', buttonOpacity, 100);
   bindScale('setHudScale', hudScale, 0.6, v => { hudScale = v; }, applyHudScale);
   bindScale('setUiScale', uiScale, 0.5, v => { uiScale = v; }, applyUiScale);
   const storedSkin = store.get('skystrike_skin') || 'standard';
@@ -124,12 +126,12 @@ function bindSettings() {
   applyPalette(storedPalette);
   buildSkinGallery(storedSkin);
   const spal = g('setPalette');
-  if (spal) { spal.value = storedPalette; spal.addEventListener('change', () => { applyPalette(spal.value); audio.ui(); }); }
-  const sem = g('setEnableMotion'); if (sem) sem.addEventListener('click', () => { mobileControl = 'motion'; enableMotionFlow(); audio.ui(); });
-  const srec = g('setRecenter'); if (srec) srec.addEventListener('click', () => { recenterMotion(); audio.ui(); });
+  if (spal) { spal.value = storedPalette; spal.addEventListener('change', () => { applyPalette(spal.value); audio.ui('paint'); }); }
+  const sem = g('setEnableMotion'); if (sem) sem.addEventListener('click', () => { mobileControl = 'motion'; enableMotionFlow(); audio.ui('on'); });
+  const srec = g('setRecenter'); if (srec) srec.addEventListener('click', () => { recenterMotion(); audio.ui('adjust'); });
   installMotionStatus();
   syncControlSettingsUI();
-  document.querySelectorAll('.langbtn').forEach(b => b.addEventListener('click', () => { if (LANG === b.dataset.lang) return; LANG = b.dataset.lang; saveSettings(); applyLang(); audio.ui(); }));
+  document.querySelectorAll('.langbtn').forEach(b => b.addEventListener('click', () => { if (LANG === b.dataset.lang) return; LANG = b.dataset.lang; saveSettings(); applyLang(); audio.ui('select'); }));
 }
 function bindScale(id, value, min, set, apply) {
   const select = g(id);
@@ -140,7 +142,7 @@ function bindScale(id, value, min, set, apply) {
     select.value = String(value);
     select.addEventListener('change', () => {
       set(clamp(parseFloat(select.value) || 1, min, 1.6));
-      apply(); audio.ui(); saveSettings();
+      apply(); audio.ui('adjust'); saveSettings();
     });
   }
   apply();
@@ -161,7 +163,7 @@ function bindSegmentedSettings() {
       if (value === read()) return;
       applySetting(key, value);
       if (key === 'mobileControl' && value === 'motion') enableMotionFlow();
-      syncControlSettingsUI(); audio.ui();
+      syncControlSettingsUI(); audio.ui('select');
     }));
   }
 }
@@ -275,7 +277,7 @@ function buildSkinGallery(current) {
 function selectSkinCard(id) {
   applySkin(id);
   refreshSkinGallery(id);
-  audio.ui();
+  audio.ui('paint');
 }
 function refreshSkinGallery(current) {
   const gal = g('skinGallery');

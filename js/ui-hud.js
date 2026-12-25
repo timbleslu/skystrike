@@ -52,7 +52,7 @@ function updateCamera(dt) {
   }
   camera.updateMatrixWorld();   // Camera.updateMatrixWorld also refreshes matrixWorldInverse
 }
-function cycleCamera() { camMode = (camMode + 1) % 3; audio.ui(); showBanner(tf('banner.cam', { name: t('cam.' + CAM_NAMES[camMode]) })); }
+function cycleCamera() { camMode = (camMode + 1) % 3; audio.ui('tab'); showBanner(tf('banner.cam', { name: t('cam.' + CAM_NAMES[camMode]) })); }
 
 // `out` (optional) is filled and returned instead of a fresh {x,y,behind} — hot per-frame loops pass one.
 function projectPoint(pos, out) {
@@ -226,7 +226,7 @@ function finishTutorial() {
 // Latches tutorial.done so the start gate (ui-flow.js) won't relaunch it on the next mission.
 function skipTutorial() {
   endTutorial();
-  audio.ui();
+  audio.ui('back');
   returnToHangar();
 }
 function advanceTutorial(event) {
@@ -235,7 +235,7 @@ function advanceTutorial(event) {
   if (next === tutorial.step) return;
   tutorial.step = next;
   if (next >= TUTORIAL_DONE) { finishTutorial(); return; }
-  audio.ui();
+  audio.ui('select');
   renderTutorial();
 }
 

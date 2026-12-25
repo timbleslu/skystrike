@@ -134,14 +134,14 @@ function levelBeats(lvl) {
   });
 }
 
-function openOperationsSelect() {
+function openOperationsSelect(action = 'open') {
   campaignMode = false; campaignOpId = null; opSector = null; paused = true;
   const ov = g('opsSelect'); if (!ov) return;
   renderOperationsSelect();
   showScreen('opsSelect');
   setTxt('opsTitle', t('campaign.operations'));
-  wireBtn('opsBack', '◀ ' + t('campaign.back'), () => { ov.classList.remove('show'); campaignPlayerOpId = null; returnToHangar(); });
-  audio.ui();
+  wireBtn('opsBack', '◀ ' + t('campaign.back'), () => { ov.classList.remove('show'); campaignPlayerOpId = null; audio.ui('back'); returnToHangar(); });
+  audio.ui(action);
 }
 function renderOperationsSelect() {
   const wrap = g('opsList'); if (!wrap) return;
@@ -178,12 +178,12 @@ function openOperationLore(opId, force) {
   showScreen('opLore');
   const st = opStars(op);
   wireBtn('opLoreGo', '▶ ' + t(st.cleared ? 'campaign.resume' : 'campaign.enter'), () => openLevelMap(opId));
-  wireBtn('opLoreBack', '◀ ' + t('campaign.back'), openOperationsSelect);
-  audio.ui();
+  wireBtn('opLoreBack', '◀ ' + t('campaign.back'), () => openOperationsSelect('back'));
+  audio.ui('open');
 }
 
 let sortieSel = -1;
-function openLevelMap(opId, selIdx) {
+function openLevelMap(opId, selIdx, action = 'map') {
   campaignMode = false; campaignOpId = opId; opSector = null; paused = true;
   const ov = g('levelMap'); if (!ov) return;
   const op = opById(opId); if (!op) return;
@@ -192,8 +192,8 @@ function openLevelMap(opId, selIdx) {
   renderLevelMap(opId);
   showScreen('levelMap');
   wireBtn('levelMapTech', '⚒ ' + t('campaign.rd'), () => { if (campaignPlayerOpId === opId && player) { ov.classList.remove('show'); openTechScreen(); } });
-  wireBtn('levelMapBack', '◀ ' + t('campaign.back'), openOperationsSelect);
-  audio.ui();
+  wireBtn('levelMapBack', '◀ ' + t('campaign.back'), () => openOperationsSelect('back'));
+  audio.ui(action);
 }
 function renderLevelMap(opId) {
   const op = opById(opId); if (!op) return;
@@ -228,7 +228,7 @@ function renderLevelMap(opId) {
     n.addEventListener('click', () => {
       const i = +n.getAttribute('data-idx');
       if (i === sortieSel && states[i] !== 'locked') { openBriefing(opId, i); return; }
-      sortieSel = i; renderLevelMap(opId); audio.ui();
+      sortieSel = i; renderLevelMap(opId); audio.ui('select');
     });
   });
   renderSortieCard(op, sortieSel, states);
@@ -282,8 +282,8 @@ function openBriefing(opId, idx) {
   setTxt('briefIntelH', t('campaign.enemyIntel')); setTxt('briefLoadoutH', t('campaign.loadout')); setTxt('briefStarsH', t('campaign.starTargets'));
   showScreen('briefing');
   const play = wireBtn('briefPlay', '▶ ' + t('campaign.play'), () => launchLevel(opId, idx)); if (play) play.focus({ preventScroll: true });
-  wireBtn('briefBack', '◀ ' + t('campaign.back'), () => openLevelMap(opId, idx));
-  audio.ui();
+  wireBtn('briefBack', '◀ ' + t('campaign.back'), () => openLevelMap(opId, idx, 'back'));
+  audio.ui('open');
 }
 function campaignLoadoutSummary(opId) {
   const jet = JETS[selectedJet];
@@ -307,7 +307,7 @@ function enterOperationRun(opId) {
 function launchLevel(opId, idx, checkpoint = null) {
   const op = opById(opId); if (!op) return;
   const lvl = op.levels[idx]; if (!lvl) return;
-  if (launchBlocked()) { showBanner(t('meta.buyNeeded')); audio.ui(); return; }
+  if (launchBlocked()) { showBanner(t('meta.buyNeeded')); audio.ui('deny'); return; }
   hangarPreview.clear();
   showLoading();
   if (campaignPlayerOpId !== opId || !player) enterOperationRun(opId);
@@ -327,6 +327,7 @@ function launchLevel(opId, idx, checkpoint = null) {
   campaignMode = true; opSector = lvl.type;
   resetArenaForLevel(lvl);
   showScreen('playing'); paused = false;
+  audio.ui('launch');
   if (clock) clock.getDelta();
   if (startWingman) spawnWingman(false, 'STD');
   hideLoading();
@@ -389,7 +390,7 @@ function showLevelCleared(opId, idx, lvl, rw, firstClear, res) {
   wireBtn('lvlcReplay', t('campaign.replay'), () => launchLevel(opId, idx));
   showScreen('levelCleared');
   if (go) go.focus({ preventScroll: true });
-  audio.ui();
+  audio.stamp(true);
 }
 function showLevelFailed(opId, idx, lvl, reason, lr) {
   const ov = g('levelFailed'); if (!ov) { openLevelMap(opId); return; }
@@ -405,7 +406,7 @@ function showLevelFailed(opId, idx, lvl, reason, lr) {
   wireBtn('lvlfMap', t('campaign.map'), () => openLevelMap(opId, idx));
   showScreen('levelFailed');
   if (rt) rt.focus({ preventScroll: true });
-  audio.ui();
+  audio.stamp(false);
 }
 
 function campaignLevelFailed(reason) {

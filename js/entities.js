@@ -209,11 +209,10 @@ function clearLocks(e) {
 function fireRivalSpecial(e) {
   const kind = rivalSpecialFor(e.shapeKey);
   if (e.group.userData.body) { e.group.userData.body.emissiveIntensity = 2.2; setTimeout(() => { if (e.group.userData.body) e.group.userData.body.emissiveIntensity = 1.0; }, 500); }
-  audio.power();
-  if (kind === 'OVERDRIVE') { e.sprintTimer = 4; }
+  if (kind === 'OVERDRIVE') { e.sprintTimer = 4; audio.special('F-22', e.group.position); }
   else if (kind === 'VOLLEY') { e._volley = 3; e._volleyT = 0; }
   else if (kind === 'FLARESTORM') { enemyFlares(e); enemyFlares(e); enemyFlares(e); }
-  else if (kind === 'GHOST') { e._ghostT = 3; clearLocks(e); }
+  else if (kind === 'GHOST') { e._ghostT = 3; clearLocks(e); audio.special('F-35', e.group.position); }
 }
 
 /* rival escape run: burn away from the player, flare against missiles, vanish past 5000u.
@@ -737,6 +736,7 @@ function enemyFlares(e) {
   spawnEnemyFlares(e, n, 50);
 }
 function spawnEnemyFlares(e, n, spread) {
+  audio.flare(e.group.position);
   for (let i = 0; i < n; i++) {
     const m = new THREE.Mesh(ASSET.flareGeo, ASSET.flareMat); m.position.copy(e.group.position); scene.add(m);
     flares.push({ mesh: m, vel: new THREE.Vector3(rand(-spread, spread), rand(-30, -90), rand(-spread, spread)), life: 3, owner: 'enemy' });

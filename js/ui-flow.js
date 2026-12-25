@@ -77,8 +77,8 @@ function startGame(i, mode = modeKeyFor({ opMode }), challenge) {
   const seeded = mode === 'daily' || mode === 'weekly';
   const rush = mode === 'bossRush', training = mode === 'range';
   if (state !== 'hangar') return;
-  if (!seeded && !jetUnlocked(JETS[i].id)) { showBanner(tf('meta.jetLocked', { c: jetCost(JETS[i].id) })); audio.ui(); return; }
-  if (!seeded && !rush && launchBlocked()) { showBanner(t('meta.buyNeeded')); audio.ui(); return; }   // previewing an UNOWNED skin → must BUY it first (weekly uses the seed jet, not the hangar preview)
+  if (!seeded && !jetUnlocked(JETS[i].id)) { showBanner(tf('meta.jetLocked', { c: jetCost(JETS[i].id) })); audio.ui('deny'); return; }
+  if (!seeded && !rush && launchBlocked()) { showBanner(t('meta.buyNeeded')); audio.ui('deny'); return; }   // previewing an UNOWNED skin → must BUY it first (weekly uses the seed jet, not the hangar preview)
   hangarPreview.clear();
   if (mode === 'campaign') { selectedJet = i; openOperationsSelect(); return; }
   setTxt('pilotCallsignTxt', meta?.callsign || '');
@@ -100,6 +100,7 @@ function startGame(i, mode = modeKeyFor({ opMode }), challenge) {
   noDamageWave = false;
   bossRushIndex = 0; bossRushT0 = performance.now();
   showScreen('playing');
+  audio.ui('launch');
   if (training) {
     rangeRun = { pass: 0, elapsed: 0, hits: 0, sweeps: 0 };
     betweenWaves = false;
@@ -217,7 +218,7 @@ function endRun(title, win = false, result) {
 }
 function startBossRush() {
   if (state !== 'hangar') return;
-  if (!meta || (!meta.bossRushUnlocked && !devUnlockAll)) { showBanner(t('bossrush.locked')); audio.ui(); return; }
+  if (!meta || (!meta.bossRushUnlocked && !devUnlockAll)) { showBanner(t('bossrush.locked')); audio.ui('deny'); return; }
   opMode = false;
   startGame(Math.max(0, JETS.findIndex(j => j.id === STARTER_JETS[0])), 'bossRush');
   if (state === 'playing') { spawnBossRushBoss(); showBanner(t('bossrush.title')); }
@@ -278,7 +279,7 @@ function startDaily() {
   if (state !== 'hangar') return;
   const date = new Date();
   const rec = dailyToday(date);
-  if (rec.played) { showBanner(t('daily.locked')); audio.ui(); return; }
+  if (rec.played) { showBanner(t('daily.locked')); audio.ui('deny'); return; }
   const seed = dailySeedFor(date.getFullYear(), date.getMonth() + 1, date.getDate());
   // mark the attempt as consumed up front (one attempt/day, even if the player bails mid-run)
   saveDaily({ date: rec.date, played: true, best: rec.best || 0 });

@@ -329,7 +329,7 @@ function collectLoot(l) {
   if (give.missiles) player.missiles = Math.min(player.maxMissiles, player.missiles + give.missiles);
   if (give.flares)   player.flares   = Math.min(player.maxFlares,   player.flares   + give.flares);
   if (give.hp)       player.hp       = Math.min(player.maxHp,       player.hp       + give.hp);
-  audio.power(); empFlash = 0.4;
+  audio.pickup(l.kind === 'crate'); empFlash = 0.4;
   if (l.kind === 'crate') showBanner(t('banner.supplyCrate'));
 }
 
@@ -739,7 +739,7 @@ function awacsAction(key) {
   } else if (res.effect === 'jam') {
     player.jammer = Math.max(player.jammer, AWACS_JAM_TIME);   // reuses the SPECTRA jam path in updateMissiles
   }
-  showBanner(t(res.banner)); audio.power();
+  showBanner(t(res.banner)); audio.command(res.effect);
   return true;
 }
 function cycleLock() {
@@ -756,7 +756,7 @@ function cycleLock() {
   cand.sort((a, b) => a.ang - b.ang);
   const idx = cand.findIndex(o => o.e === player.lockTarget);
   selectLock(cand.length ? cand[(idx + 1) % cand.length].e : null);
-  audio.ui();
+  audio.ui(cand.length ? 'select' : 'deny');
 }
 function selectLock(target) {
   player.lockTarget = target;
@@ -807,9 +807,9 @@ function hasSpecial(jet) { return !!(jet && jet.ability); }
 // slot 1 = the native jet special (KeyR), slot 2 = the equipped secondary (KeyB); each slot owns its cooldown
 function useSpecial(slot) {
   const st = (slot === 2) ? player.special2 : player.special;
-  if (!st || !st.id) { audio.ui(); return; }
-  if (st.cd > 0) { audio.ui(); return; }
-  st.cd = st.max; audio.power();
+  if (!st?.id || st.cd > 0) { audio.ui('deny'); return; }
+  st.cd = st.max;
+  audio.special(st.id);
   applySpecialEffect(st.id);
 }
 
@@ -856,12 +856,12 @@ function applySpecialEffect(id) {
 
   } else if (id === 'EFT') {   // MISSILE SALVO; SWARM RACK / HYDRA multiply it like a normal launch
     missileBarrage(player, 6 * (1 + player.mslSwarm), 0.4, -0.1, 0.18, 1.4 * player.missileDmgMul);
-    showBanner('MISSILE SALVO'); audio.missile(true);
+    showBanner('MISSILE SALVO');
 
   } else if (id === 'RAFALE') {   // SPECTRA JAMMER: incoming go blind, enemies can't launch
     player.jammer = 6; empFlash = 0.4;
     for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy) { m.decoyed = true; if (m.maxSpeed > 600) m.maxSpeed = 600; } }
-    showBanner('SPECTRA JAMMER'); audio.power();
+    showBanner('SPECTRA JAMMER');
 
   } else if (id === 'TEJAS') {   // HOLO-DECOYS draw fire and pull current missiles off you
     spawnDecoys(3);
@@ -869,12 +869,12 @@ function applySpecialEffect(id) {
     showBanner('HOLO-DECOYS'); empFlash = 0.25;
 
   } else if (id === 'FA18') {   // COMBAT TRANCE: the world drops to 40% speed, you don't
-    player.slow = 4; empFlash = 0.3; showBanner('COMBAT TRANCE'); audio.power();
+    player.slow = 4; empFlash = 0.3; showBanner('COMBAT TRANCE');
 
   } else if (id === 'J-36') {   // ORDNANCE STORM: saturation barrage + ablative over-shield
     missileBarrage(player, 10 * (1 + player.mslSwarm), 0.55, -0.12, 0.22, 1.55 * player.missileDmgMul);
     player.shield = Math.max(player.shield, player.maxShield) + 90; player.shieldT = 6;
-    empFlash = 0.4; showBanner('ORDNANCE STORM'); audio.missile(true);
+    empFlash = 0.4; showBanner('ORDNANCE STORM');
 
   } else if (id === 'F-47') {   // CCA SWARM far ahead; SWARM RACK / HYDRA add ranks (3 / 6 / 9)
     const fwd = fwdOf(player.group, new THREE.Vector3()), right = rightOf(player.group, new THREE.Vector3());
@@ -899,17 +899,21 @@ function applySpecialEffect(id) {
     spawnShockwave(pp);
     explode(pp, false);
     empFlash = Math.max(empFlash, 0.5);
-    audio.power();
     showBanner(tf('banner.ccaSwarm', { n: launched }));
 
   } else if (id === 'J-50') {   // VECTOR SURGE: agility + thrust, missiles lose lock, plasma wake (updatePlayer)
     player.vectorSurge = 6; player.invuln = 0.4; empFlash = 0.3;
     for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy) { m.decoyed = true; if (m.maxSpeed > 640) m.maxSpeed = 640; } }
-    showBanner('VECTOR SURGE'); audio.power();
+    showBanner('VECTOR SURGE');
   }
 }
 
 /* ---------------- player update ---------------- */
+function coolSpecial(special, slot, dt) {
+  if (special.cd <= 0) return;
+  special.cd -= dt;
+  if (special.cd <= 0) audio.specialReady(slot);
+}
 const PLAYER_TIMERS = ['overdrive', 'empBurst', 'stealthField', 'invuln', 'jammer', 'slow', 'vectorSurge', 'damageFlash', 'lockFlash', 'firingT', 'shake'];
 function updatePlayer(dt) {
   const st = player.stats, pos = player.group.position;
@@ -918,8 +922,8 @@ function updatePlayer(dt) {
   if (barrelRollCooldown > 0) barrelRollCooldown -= dt;
   if (barrelRollAnim > 0) barrelRollAnim -= dt;
   if (player.frenzy > 0) player.frenzy = Math.max(0, player.frenzy - dt);
-  if (player.special.cd > 0) player.special.cd -= dt;
-  if (player.special2.cd > 0) player.special2.cd -= dt;
+  coolSpecial(player.special, 1, dt);
+  coolSpecial(player.special2, 2, dt);
   if (player.muzzleT > 0) { player.muzzleT -= dt; if (player.muzzleT <= 0 && player.group.userData.muzzle) player.group.userData.muzzle.visible = false; }
   if (player.comboTimer > 0) { player.comboTimer -= dt; if (player.comboTimer <= 0) player.combo = 0; }
   if (player.shieldT > 0) player.shieldT -= dt;

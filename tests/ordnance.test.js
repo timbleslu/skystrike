@@ -19,7 +19,7 @@ const ctx = vm.createContext({
   THREE, JETS, player, enemies, missiles, flares, run, wingDmgMul: 1.4,
   scene: new THREE.Scene(), ASSET: { flareGeo: new THREE.BoxGeometry(), flareMat: new THREE.MeshBasicMaterial() },
   t1: new V(), t2: new V(), UPV: new V(0, 1, 0), clamp: THREE.MathUtils.clamp,
-  buildMissileMesh: () => new THREE.Group(), audio: { power: noop, flare: noop, missile: noop },
+  buildMissileMesh: () => new THREE.Group(), audio: { special: noop, flare: noop, missile: noop },
   addEventListener: noop, window: { addEventListener: noop }, showBanner: noop
 });
 const source = name => fs.readFileSync(path.join(__dirname, '../js', name + '.js'), 'utf8');

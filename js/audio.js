@@ -14,8 +14,24 @@ const JET_ENG_PARAMS = {
   'F-47':   { baseAdd:-12, ratio: 1.38, lpAdd: -60 },
   'J-50':   { baseAdd:  3, ratio: 1.54, lpAdd:  10 },
 };
-const EFFECT_FILES = ['cannon', 'cannon-alt', 'launch', 'blast', 'flares', 'burner', 'roll', 'shield', 'impact', 'vent', 'ready'];
+const EFFECT_FILES = ['cannon', 'cannon-alt', 'launch', 'blast', 'flares', 'burner', 'roll', 'shield', 'impact', 'vent', 'ready', 'discharge', 'phase', 'plasma', 'servo'];
 const PITCH_VARIATION = [0, -0.04, 0.025, -0.015, 0.04, 0.01];
+
+// Borrowed specials use their own ID and sound the same in either slot.
+// Each texture gets a unique cockpit signal that also works before its sample loads.
+const SPECIAL_SOUNDS = {
+  'F-22':  { clip: 'plasma', rate: 0.87, from: 90, to: 680, duration: 0.49 },       // overdrive
+  'SU-57': { clip: 'roll', rate: 1.45, gain: 0.35, from: 440, to: 55, duration: 0.21 },         // cobra
+  'J-20':  { clip: 'discharge', rate: 0.92, gain: 0.23, from: 1660, to: 65, duration: 0.38 },  // EMP
+  'F-35':  { clip: 'phase', rate: 0.84, from: 940, to: 140, duration: 0.66 },       // cloak
+  EFT:     { clip: 'launch', rate: 1.17, from: 740, to: 310, duration: 0.08, pulses: 3 },  // salvo
+  RAFALE:  { clip: 'discharge', rate: 1.55, from: 510, to: 1280, duration: 0.06, pulses: 5 },
+  TEJAS:   { clip: 'phase', rate: 1.43, gain: 0.33, from: 1140, to: 2020, duration: 0.13, pulses: 3 },
+  FA18:    { clip: 'burner', rate: 0.68, gain: 0.15, from: 310, to: 50, duration: 0.83 },        // combat trance
+  'J-36':  { clip: 'launch', rate: 0.73, gain: 0.24, from: 230, to: 72, duration: 0.12, pulses: 4 },
+  'F-47':  { clip: 'servo', rate: 0.74, gain: 0.37, from: 260, to: 790, duration: 0.15, pulses: 3 },
+  'J-50':  { clip: 'plasma', rate: 1.29, from: 350, to: 1680, duration: 0.21, pulses: 2 },
+};
 
 class AudioEngine {
   constructor() {
@@ -182,12 +198,67 @@ class AudioEngine {
   incoming() { this.blip(900, 0.1, 'square', 0.13); }
   warn()     { this.blip(720, 0.12, 'square', 0.12); }
   hit()      { this.blip(1300, 0.04, 'square', 0.08, 1700); }
-  ui()       { this.blip(560, 0.05, 'square', 0.09, 880); }
+  command(order) {
+    const target = { ENGAGE: 1420, COVER: 960, REGROUP: 470, FREE: 680, strike: 1750, resupply: 1140, jam: 320 };
+    this.radio();
+    this.blip(810, 0.17, 'triangle', 0.085, target[order]);
+  }
+  special(id, position) {
+    if (!this.on || !this.master.gain.value) return;
+    const cue = SPECIAL_SOUNDS[id];
+    if (!cue) return;
+    const { clip, rate, gain = 0.29, from, to, duration, pulses = 1 } = cue;
+    if (position) { // distant specials share one quiet channel without the cockpit signal
+      this.sample(clip, 'externalSpecial', gain * 0.45, rate, 0.24, position);
+      return;
+    }
+    this.sample(clip, id, gain, rate, 0.25);
+    const now = this.ctx.currentTime;
+    for (let i = 0; i < pulses; i++) {
+      const start = now + i * (duration + 0.025);
+      this.tone('triangle', start, from, to, duration * 0.7, 0.12, 0.007, duration, duration + 0.02);
+    }
+  }
+  specialReady(slot) { this.blip(slot === 1 ? 650 : 870, 0.16, 'sine', 0.055, slot === 1 ? 1060 : 1410); }
+
+  // A short tactile click for controls, softer sweeps for navigation. No hover sounds.
+  ui(action = 'select') {
+    if (!this.on || !this.master.gain.value) return;
+    this.resume();
+    const now = this.ctx.currentTime;
+    if (this.lastAction === action && now < this.nextAction) return;
+    this.lastAction = action;
+    this.nextAction = now + (action === 'deny' ? 0.24 : 0.045);
+    const sweep = (from, to, length, delay = 0, gain = 0.075) =>
+      this.tone('sine', now + delay, from, to, length * 0.7, gain, 0.003, length, length + 0.01);
+    const click = rate => this.sample('servo', 'switch', 0.16, rate, 0.04);
+    switch (action) {
+      case 'open':   sweep(360, 940, 0.12); break;
+      case 'back':   sweep(720, 290, 0.11); break;
+      case 'tab':    sweep(1010, 770, 0.055); break;
+      case 'on':     click(1.7); sweep(710, 1210, 0.07); break;
+      case 'off':    click(1.2); sweep(620, 390, 0.08); break;
+      case 'adjust': sweep(880, 920, 0.04, 0, 0.045); break;
+      case 'jet':    click(0.85); sweep(190, 480, 0.17); break;
+      case 'paint':  sweep(1200, 1850, 0.09, 0, 0.05); break;
+      case 'equip':  click(1); sweep(540, 860, 0.12, 0.045); break;
+      case 'buy':    click(1.35); sweep(680, 920, 0.09); sweep(1350, 1610, 0.21, 0.085); break;
+      case 'deny':   sweep(250, 150, 0.09); sweep(210, 120, 0.11, 0.085); break;
+      case 'reroll': for (let i = 0; i < 3; i++) sweep(440 + i * 170, 990, 0.065, i * 0.06); break;
+      case 'map':    sweep(570, 1250, 0.14); sweep(1180, 840, 0.16, 0.11, 0.04); break;
+      case 'launch': click(0.76); sweep(180, 840, 0.29); sweep(860, 1340, 0.15, 0.18); break;
+      default:       sweep(640, 890, 0.065);
+    }
+  }
   flare(position) {
     if (position && this.sample('flares', 'escort', 0.12, 0.88, 0.25, position)) return;
     if (!this.sample('flares', 'flare', 0.32, 1, 0.1)) this.burst(0.3, 0.18, 'highpass', 900, 2200);
   }
-  power()    { this.blip(280, 0.35, 'sawtooth', 0.16, 920); }
+  power()    { this.blip(280, 0.35, 'triangle', 0.14, 920); }
+  pickup(crate) {
+    if (crate) this.sample('servo', 'supply', 0.24, 0.95, 0.12);
+    this.blip(crate ? 420 : 780, 0.18, 'sine', 0.09, crate ? 1100 : 1480);
+  }
   ping()     { this.blip(1046, 0.09, 'sine', 0.12, 1568); }
   radio()    { this.burst(0.07, 0.07, 'bandpass', 2600, 1700); this.blip(1320, 0.05, 'square', 0.035, 1050); }
   stamp(win) { if (win) { this.blip(392, 0.22, 'triangle', 0.14, 392); this.blip(523, 0.5, 'triangle', 0.12, 523); } else { this.blip(220, 0.5, 'sawtooth', 0.10, 110); } }

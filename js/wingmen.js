@@ -67,7 +67,7 @@ function spawnWingman(temp, explicit) {
     name: nm, temp: !!temp, expire: temp ? 15 : 0, cca: !!temp,
     shape: wShape, jetName: jetNameForShape(wShape), flares: 3, specialCd: rand(25, 40),
   }));
-  if (!temp) { showBanner(tf('banner.onStation', { name: wingmen[wingmen.length - 1].name })); audio.ui(); }
+  if (!temp) { showBanner(tf('banner.onStation', { name: wingmen[wingmen.length - 1].name })); audio.radio(); }
 }
 function damageWingman(w, amt) {
   if (!w.alive) return;
@@ -88,7 +88,7 @@ function reviveWingman(w) {
   w.fireCd = rand(0.4, 1); w.missileCd = rand(3, 6); w._spd = player.speed || 320;
   w.vel = fwdOf(player.group, new THREE.Vector3()).multiplyScalar(player.speed || 320);
   w.flares = 3; w.sprintT = 0; w.priorityCd = 0; w.flareCd = 0; w.forced = null; w.defend = 0;
-  showBanner(tf('banner.onStation', { name: w.name })); audio.ui();
+  showBanner(tf('banner.onStation', { name: w.name })); audio.radio();
 }
 function nearestEnemyForWingman(w, cover = false) {
   let best = null, bestScore = Infinity, threat = null, nearestThreat = Infinity;
@@ -104,15 +104,15 @@ function nearestEnemyForWingman(w, cover = false) {
   return threat || best;
 }
 function wingCommand(kind) {
-  if (!firstAliveWingman()) { audio.ui(); showBanner(t('banner.wingNone')); return; }
+  if (!firstAliveWingman()) { audio.ui('deny'); showBanner(t('banner.wingNone')); return; }
   if (kind === 'focus') {
     const tgt = wingPlayerLock() || nearestEnemyInFront(0.4);
-    if (!tgt) { audio.ui(); showBanner(t('banner.wingNoTarget')); return; }
+    if (!tgt) { audio.ui('deny'); showBanner(t('banner.wingNoTarget')); return; }
     for (let i = 0; i < wingmen.length; i++) { const w = wingmen[i]; if (!w.alive) continue; w.forced = tgt; w.target = tgt; w.defend = 0; w.retargetCd = 1.2; }
-    showBanner(t('banner.wingFocus')); audio.power();
+    showBanner(t('banner.wingFocus')); audio.command('ENGAGE');
   } else {
     for (let i = 0; i < wingmen.length; i++) { const w = wingmen[i]; if (!w.alive) continue; w.forced = null; w.target = null; w.defend = 6; }
-    showBanner(t('banner.wingRegroup')); audio.ui();
+    showBanner(t('banner.wingRegroup')); audio.command('REGROUP');
   }
 }
 function wingHoldStation(w, desired, dt) {
@@ -339,7 +339,8 @@ function wingmanSpecial(w) {
     spawnCCA(pt);
   }
   if (count) missileBarrage(w, count, 0.4, -0.08, 0.15, 0.9 * wingDmgMul);
-  audio.power();
+  if (jet?.ability) audio.special(id, pos);
+  else audio.missile(false, pos);
   w.specialCd = rand(30, 45);
 }
 
@@ -369,6 +370,10 @@ function issueWingOrder(cmd) {
   const res = wingmanOrder(cur, cmd);
   player.wingOrder = res.order;
   player.wingTarget = res.order === 'ENGAGE' ? (cmd === 'ENGAGE' ? wingPlayerLock() : player.wingTarget) : null;
-  if (res.banner) { showBanner(t(res.banner)); (cmd === 'targetLost' || cmd === 'lockLost') ? audio.warn() : audio.power(); }
+  if (res.banner) {
+    showBanner(t(res.banner));
+    if (cmd === 'targetLost' || cmd === 'lockLost') audio.warn();
+    else audio.command(res.order);
+  }
   else if (WINGMAN_ORDERS.indexOf(cmd) >= 0) audio.ui();
 }

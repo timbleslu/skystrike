@@ -8,7 +8,7 @@ function buildHangar() {
   const dots = g('jetDots'); dots.innerHTML = '';
   JETS.forEach((j, i) => {
     const d = document.createElement('i'); d.title = jetText(j, 'name');
-    d.addEventListener('click', () => selectJet(i));
+    d.addEventListener('click', () => chooseJet(i));
     dots.appendChild(d);
   });
   g('jetPrev').addEventListener('click', () => cycleJet(-1));
@@ -22,9 +22,9 @@ function buildHangar() {
   g('manualClose').addEventListener('click', closeManual);
   g('manualAbort').addEventListener('click', abortMission);
   const mnav = g('manNav'); if (mnav) mnav.addEventListener('click', e => { const b = e.target.closest('.mnavbtn'); if (b) showManualTab(b.dataset.tab); });
-  const ssn = g('ssetNav'); if (ssn) ssn.addEventListener('click', e => { const b = e.target.closest('.ssetbtn'); if (b) { showSettingsSubtab(b.dataset.sset); audio.ui(); } });
+  const ssn = g('ssetNav'); if (ssn) ssn.addEventListener('click', e => { const b = e.target.closest('.ssetbtn'); if (b) { showSettingsSubtab(b.dataset.sset); audio.ui('tab'); } });
   g('redeploy').addEventListener('click', redeployRun);
-  const goH = g('goHangar'); if (goH) goH.addEventListener('click', returnToHangar);
+  const goH = g('goHangar'); if (goH) goH.addEventListener('click', () => { audio.ui('back'); returnToHangar(); });
   bindTechControls();
   document.querySelectorAll('.dbtn[data-d]').forEach(b => b.addEventListener('click', () => setDifficulty(+b.dataset.d)));
   setDifficulty(difficulty);
@@ -33,11 +33,12 @@ function buildHangar() {
   g('modeRange').addEventListener('click', startRange);
   g('modeEndless').addEventListener('click', () => { opMode = false; saveSettings(); openEndlessSetup(); });
   g('modeOperation').addEventListener('click', () => { opMode = true; saveSettings(); g('modeChoice').classList.remove('show'); openOperationsSelect(); });
-  g('modeBack').addEventListener('click', () => { g('modeChoice').classList.remove('show'); audio.ui(); });
-  g('endlessBack').addEventListener('click', () => { g('endlessSetup').classList.remove('show'); openModeChoice(); });
+  g('modeBack').addEventListener('click', () => { g('modeChoice').classList.remove('show'); audio.ui('back'); });
+  g('endlessBack').addEventListener('click', () => { g('endlessSetup').classList.remove('show'); openModeChoice('back'); });
   g('endlessStart').addEventListener('click', () => { opMode = false; g('endlessSetup').classList.remove('show'); startGame(selectedJet); });
   bindSettings();
   applyLang();
+  audio.init();
   selectJet(selectedJet);
   updateBest();
   // applyLang already refreshed the challenge cards, kill board and SP.
@@ -97,13 +98,14 @@ function onEmblemClick(id) {
   if (emblemUnlocked(id, meta)) {
     setEmblem(id);
     renderPilotPanel();
+    audio.ui('equip');
   } else {
     const def = EMBLEMS.find(e => e.id === id);
     if (def && def.gate === 'sp') {
-      if (buyPatch(id)) { setEmblem(id); updateSpHud(); renderPilotPanel(); audio.ui(); }
-      else showBanner(t('meta.needSp'));
+      if (buyPatch(id)) { setEmblem(id); updateSpHud(); renderPilotPanel(); audio.ui('buy'); }
+      else { audio.ui('deny'); showBanner(t('meta.needSp')); }
     } else if (def && def.gate === 'ach') {
-      showBanner(tf('pilot.needAch', { a: def.ach }));
+      audio.ui('deny'); showBanner(tf('pilot.needAch', { a: def.ach }));
     }
   }
 }
@@ -113,7 +115,7 @@ function initOnboarding() {
   if (lv && vt) { const m = vt.textContent.match(/[\d.]+/); lv.textContent = 'Version: ' + (m ? m[0] : ''); }
   if (langDd) langDd.addEventListener('change', () => {
     if (!langDd.value) return;
-    LANG = langDd.value; saveSettings(); applyLang(); audio.ui();
+    LANG = langDd.value; saveSettings(); applyLang(); audio.ui('select');
     g('langSelect').classList.remove('show');
     g('onboard').classList.add('show');
   });
@@ -122,7 +124,6 @@ function initOnboarding() {
     g('onboard').classList.remove('show');
     onboarding = false;
     store.set('skystrike_onboarded', '1');
-    audio.ui();
     startGame(0);
   });
   if (isReturningPlayer) {
@@ -132,7 +133,8 @@ function initOnboarding() {
   onboarding = true;
   g('langSelect').classList.add('show');
 }
-function cycleJet(dir) { selectJet((selectedJet + dir + JETS.length) % JETS.length); }
+function chooseJet(i) { if (i !== selectedJet) { selectJet(i); audio.ui('jet'); } }
+function cycleJet(dir) { chooseJet((selectedJet + dir + JETS.length) % JETS.length); }
 
 function unlockedJetIds() { return JETS.filter(j => jetUnlocked(j.id)).map(j => j.id); }
 // Cooldown starts ready (cd=0); max is the raw SPECIAL_CD (NO OVERCLOCK/GHOST mods — those are slot-1 only).
@@ -147,7 +149,7 @@ function setSpecial2(id) {
   special2Id = id || null;
   saveSettings();
   renderJetCard(selectedJet);
-  audio.ui();
+  audio.ui('equip');
 }
 
 function renderJetCard(i) {
@@ -204,8 +206,8 @@ function renderSpecial2Picker(i) {
                      '<button id="slot2Unlock" class="segbtn" style="margin-top:6px">' + tf('card.slot2Unlock', { n: SLOT2_COST }) + '</button>';
     const ub = g('slot2Unlock');
     if (ub) ub.addEventListener('click', () => {
-      audio.ui();
-      if (buySlot2()) renderJetCard(selectedJet); else ub.textContent = t('card.slot2NoSP');
+      if (buySlot2()) { renderJetCard(selectedJet); audio.ui('buy'); }
+      else { ub.textContent = t('card.slot2NoSP'); audio.ui('deny'); }
     });
     return;
   }
@@ -232,43 +234,42 @@ function renderSpecial2Picker(i) {
 function refreshLaunchSub() {
   const lb = g('launch'); if (lb) { const sub = g('launchSub'); lb.textContent = tf('hangar.selectJet', { n: jetText(JETS[selectedJet], 'name') }); if (sub) { sub.textContent = ''; lb.appendChild(sub); } }
 }
-function openModeChoice() {
-  if (launchBlocked()) { showBanner(t('meta.buyNeeded')); audio.ui(); return; }
+function openModeChoice(action = 'open') {
+  if (launchBlocked()) { showBanner(t('meta.buyNeeded')); audio.ui('deny'); return; }
   // #modeChoice / #endlessSetup are MODALS over the still-visible hangar (they do NOT hide it), tracked in
   // nav.js SCREENS as entry:'manual' so hideAllScreens() resets them, but entered here by hand — a router
   // showScreen would wrongly hide the hangar underneath. They toggle each other's .show directly. (nav.js)
   const ov = g('modeChoice'); if (!ov) return;
   g('endlessSetup') && g('endlessSetup').classList.remove('show');
   ov.classList.add('show');
-  audio.ui();
+  audio.ui(action);
 }
 function openEndlessSetup() {
   const ov = g('endlessSetup'); if (!ov) return;
   g('modeChoice') && g('modeChoice').classList.remove('show');
   ov.classList.add('show');
-  audio.ui();
+  audio.ui('open');
 }
 function setDifficulty(d) {
+  if (d !== difficulty) audio.ui('select');
   difficulty = clamp(d, 0, 2);
-  bindTechControls();
   document.querySelectorAll('.dbtn[data-d]').forEach(b => b.classList.toggle('on', +b.dataset.d === difficulty));
   setTxt('diffdesc', t('diff.desc' + DIFFS[difficulty].key));
   refreshLaunchSub();
-  audio.ui();
   saveSettings();
 }
 function setTimeOfDay(t) {
+  if (t !== timeOfDay) audio.ui('select');
   applyTimeOfDay(t);
   document.querySelectorAll('.tbtn').forEach(b => b.classList.toggle('on', +b.dataset.t === timeOfDay));
   refreshLaunchSub();
-  audio.ui();
   saveSettings();
 }
-function showManualTab(name) {
+function showManualTab(name, action = 'tab') {
   document.querySelectorAll('#manual .mtab').forEach(t => t.classList.toggle('show', t.dataset.tab === name));
   document.querySelectorAll('#manual .mnavbtn').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   if (name === 'settings') showSettingsSubtab(settingsSubtab);
-  audio.ui();
+  audio.ui(action);
 }
 let settingsSubtab = 'display';
 function showSettingsSubtab(name) {
@@ -286,8 +287,8 @@ function syncManualBtn() {
   const v = g('versionTag');
   if (v) v.classList.toggle('mb-hide', state === 'playing' || state === 'dead');
 }
-function openManual() { g('manual').classList.add('show'); showManualTab('guide'); paused = true; g('touchControls').classList.remove('show'); }
-function closeManual() { g('manual').classList.remove('show'); paused = false; clock.getDelta(); if (isTouchEnabled && state === 'playing') g('touchControls').classList.add('show'); }
+function openManual() { g('manual').classList.add('show'); showManualTab('guide', 'open'); paused = true; g('touchControls').classList.remove('show'); }
+function closeManual() { if (isShown('manual')) audio.ui('back'); g('manual').classList.remove('show'); paused = false; clock.getDelta(); if (isTouchEnabled && state === 'playing') g('touchControls').classList.add('show'); }
 function toggleManual() { if (isShown('manual')) closeManual(); else openManual(); }
 function abortMission() { closeManual(); if (state !== 'hangar') returnToHangar(); }
 function statBar(lbl, v) {
@@ -424,7 +425,6 @@ function selectJet(i) {
   previewJet.rotation.set(hangarPreview.pitch, hangarPreview.yaw, 0);
   if (previewScene) previewScene.add(previewJet);   // → isolated preview scene, NEVER the shared game scene
   refreshLaunchSub();
-  audio.init(); audio.ui();
   saveSettings();
 }
 function renderJetMeta(i) {
@@ -459,12 +459,12 @@ function renderJetMeta(i) {
 }
 function onJetMetaClick(e) {
   const buy = e.target.closest('[data-buyjet]');
-  if (buy) { if (buyJet(buy.dataset.buyjet)) { updateSpHud(); selectJet(selectedJet); audio.ui(); } else showBanner(t('meta.needSp')); return; }
+  if (buy) { if (buyJet(buy.dataset.buyjet)) { updateSpHud(); selectJet(selectedJet); audio.ui('buy'); } else { audio.ui('deny'); showBanner(t('meta.needSp')); } return; }
   const buySk = e.target.closest('[data-buyskin]');
   if (buySk) {
     const jet = buySk.dataset.jet, id = buySk.dataset.buyskin;
-    if (buySkin(jet, id)) { setSkin(jet, id); hangarPreview.skin = id; updateSpHud(); selectJet(selectedJet); audio.ui(); }
-    else showBanner(t('meta.needSp'));
+    if (buySkin(jet, id)) { setSkin(jet, id); hangarPreview.skin = id; updateSpHud(); selectJet(selectedJet); audio.ui('buy'); }
+    else { audio.ui('deny'); showBanner(t('meta.needSp')); }
     return;
   }
   const sk = e.target.closest('.jmskin');
@@ -473,7 +473,7 @@ function onJetMetaClick(e) {
     hangarPreview.skin = id;
     if (skinOwned(jet, id)) setSkin(jet, id);  // owned → also equip (persist); unowned → preview only, NO meta/store write
     selectJet(selectedJet);
-    audio.ui();
+    audio.ui('paint');
   }
 }
 function onJetMetaHover(e) {
@@ -512,9 +512,9 @@ let metaTab = 'perks';
 // #meta is a MODAL over the still-visible hangar (state stays 'hangar'), NOT a screen swap — so it is
 // deliberately NOT routed through nav.js showScreen (which would hide the hangar underneath). Direct
 // .show toggle. Same rationale for #manual / #upgrade / #wingpick below.
-function openMetaScreen() { if (state !== 'hangar') return; metaTab = 'perks'; g('meta').classList.add('show'); renderMetaScreen(); audio.ui(); }
-function closeMetaScreen() { g('meta').classList.remove('show'); audio.ui(); }
-function showMetaTab(name) { metaTab = name; renderMetaScreen(); audio.ui(); }
+function openMetaScreen() { if (state !== 'hangar') return; metaTab = 'perks'; g('meta').classList.add('show'); renderMetaScreen(); audio.ui('open'); }
+function closeMetaScreen() { g('meta').classList.remove('show'); audio.ui('back'); }
+function showMetaTab(name) { metaTab = name; renderMetaScreen(); audio.ui('tab'); }
 function renderMetaScreen() {
   const sp = g('metaSpVal'); if (sp) sp.textContent = spBalance().toLocaleString();
   document.querySelectorAll('#meta .mnavbtn').forEach(b => b.classList.toggle('on', b.dataset.tab === metaTab));
@@ -553,6 +553,6 @@ function renderAchGrid() {
 function onMetaGridClick(e) {
   const b = e.target.closest('[data-perk]');
   if (!b) return;
-  if (buyPerk(b.dataset.perk)) { updateSpHud(); renderMetaScreen(); audio.ui(); }
-  else showBanner(t('meta.needSp'));
+  if (buyPerk(b.dataset.perk)) { updateSpHud(); renderMetaScreen(); audio.ui('buy'); }
+  else { audio.ui('deny'); showBanner(t('meta.needSp')); }
 }
