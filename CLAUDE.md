@@ -12,8 +12,8 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 | | |
 |---|---|
 | `npm test` | Node unit tests (`tests/*.test.js`, plain `assert`, ~5 s) |
-| `npm run verify` | ALL headless browser gates `scripts/verify-*.mjs` (~15 min, retries once) — **merge gate** |
-| `node scripts/verify-<name>.mjs` | one gate |
+| `npm run verify` | ALL headless browser gates `scripts/verify-*.mjs`, four at a time (~1 min, retries a failure once, logs in `.scratch/gates/`) — **merge gate**. `npm run verify -- runs weekly` runs only those two |
+| `node scripts/verify-<name>.mjs` | one gate. `GATE_SHOTS=1` also saves its pictures to `.scratch/gates/` |
 | `node scripts/verify-campaign.mjs [op:idx] [passive]` | campaign bot — all missions, or one (`sarai:2`) |
 | `node scripts/bench-flight.mjs medium --paired` | Seeded 960×540 render benchmark with hull batching off/on/on/off. Each pair of values is median and p95. |
 | `npm run check` | test + verify |
@@ -25,7 +25,8 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 | `npm run serve:https` | LAN HTTPS with Brotli and gzip. Add `-- --www` to serve the packaged game after building. |
 | `npm run build:www && node scripts/bench-download.mjs` | Check cold Chromium downloads against a 50% code budget. An optional prior checkout path supplies the uncompressed baseline. |
 
-Headless flight renders ~2–5 fps (software GL): drive the sim with fixed `dt` steps in `page.evaluate` rather than waiting in real time (call `stepFlight(dt)` as in `verify-campaign.mjs`). New browser scripts MUST boot via `scripts/lib/boot.mjs` (`launchGame`/`bootToHangar`), never copied glue. `node --check` + `npm test` do NOT load most browser files — a refactor isn't verified until the browser gates pass.
+GitHub runs `npm test`, the package build and every gate on each push (`.github/workflows/check.yml`).
+Gates skip WebGL draw calls (software drawing runs at ~2.5 fps) and only `verify-render` checks pixels; pass `launchGame({ draw: true })` when a script needs a picture. Drive the sim with fixed `dt` steps in `page.evaluate` (`stepFlight(dt)` as in `verify-overheat.mjs`) rather than waiting in real time. New browser scripts MUST boot via `scripts/lib/boot.mjs` (`launchGame`/`bootToHangar`), never copied glue. `node --check` + `npm test` do NOT load most browser files — a refactor isn't verified until the browser gates pass.
 
 ## Load order (index.html — defines what exists when)
 `vendor/three → GLTFLoader → DRACOLoader → storage → core → prefs → roster → content-packs → globals → upgrades → i18n → lang/messages → audio → engine → gfx-textures → atmosphere → terrain → sea → clouds-vol → trails → fx-flip → props → airframes → models → entities → rival → meta → opmap → missions → combat → hud → nav → ui-hud → ui-tech → ui-hangar → ui-flow → ui-campaign → ui-settings → controls → range → wingmen → main`

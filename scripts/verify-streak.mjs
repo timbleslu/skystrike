@@ -1,10 +1,10 @@
 /* Dev-only headless verification of the F5 KILL-STREAK momentum surface the Node unit tests can't reach:
    the REAL combat.js killEnemy path (streak steps + score multiplier) and the hud.js streak chip render.
    Boots the game, starts a run, kills 3 enemies rapidly through killEnemy -> asserts count 3 / mult 1.5 /
-   3rd-kill score delta reflects the multiplier; then forces a tier-2+ streak and saves streak-check-chip.png.
+   3rd-kill score delta reflects the multiplier; then forces a tier-2+ streak. Picture: streak-check-chip.png.
    Usage: node scripts/verify-streak.mjs */
 import { launchGame, bootToHangar } from './lib/boot.mjs';
-const { page, port, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
+const { page, port, shoot, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
 const errs = [];
 page.on('pageerror', e => errs.push('PAGEERR ' + e.message));
 page.on('console', m => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()); });
@@ -57,7 +57,7 @@ await page.evaluate(() => {
   player.streak = { count: 8, mult: 2, t: performance.now() / 1000, tierUp: false };
 });
 await page.waitForTimeout(350);
-await page.screenshot({ path: 'streak-check-chip.png' });
+await shoot('streak-check-chip.png');
 
 const chipHasInk = await page.evaluate(() => {
   const cv = document.getElementById('h2d');
@@ -74,7 +74,7 @@ await close();
 
 let fail = 0;
 for (const r of R.out) { console.log((r.pass ? 'ok   - ' : 'FAIL - ') + r.name); if (!r.pass) fail++; }
-console.log((chipHasInk ? 'ok   - ' : 'FAIL - ') + 'streak chip rendered ink in the top-right HUD band (streak-check-chip.png)');
+console.log((chipHasInk ? 'ok   - ' : 'FAIL - ') + 'streak chip rendered ink in the top-right HUD band');
 if (!chipHasInk) fail++;
 console.log('  (kill deltas: ' + JSON.stringify(R.deltas) + ' — expected [base, base, round(base*1.5)])');
 if (errs.length) { console.log('\nconsole/page errors:'); errs.forEach(e => console.log('  ' + e)); }

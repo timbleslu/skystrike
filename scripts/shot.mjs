@@ -6,7 +6,7 @@ import { launchGame, bootToHangar } from './lib/boot.mjs';
 const prefix = process.argv[2] || 'shot';
 const tod = +(process.argv[3] || 0);
 
-const { page, port, close } = await launchGame();
+const { page, port, close } = await launchGame({ draw: true });
 page.on('pageerror', e => console.error('PAGE ERROR:', e.message));
 page.on('console', m => { if (m.type() === 'error') console.error('CONSOLE ERROR:', m.text()); });
 await bootToHangar(page, { port });

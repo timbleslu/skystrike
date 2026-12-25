@@ -4,7 +4,7 @@ import { launchGame, bootToHangar } from './lib/boot.mjs';
 import assert from 'node:assert/strict';
 
 async function measure(directory, compress) {
-  const { page, port, close } = await launchGame({ directory, compress });
+  const { page, port, close } = await launchGame({ draw: true, directory, compress });
   const errors = [], encodings = new Set();
   page.on('pageerror', e => errors.push(e.message));
   page.on('response', r => {

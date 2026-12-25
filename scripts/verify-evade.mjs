@@ -1,14 +1,14 @@
 /* F4 — enemy defensive AI headless verify. Boots the game, forces a threat onto a live enemy
    (a homing PLAYER missile within EVADE.missileDist), and asserts the evade mechanic end-to-end:
      1. FLARE  — a stocked enemy pops a visible owner:'enemy' flare that spoofs player missiles,
-                 and its finite e.flares pool decrements. Saves evade-check-flare.png at the pop.
+                 and its finite e.flares pool decrements. Picture: evade-check-flare.png at the pop.
      2. BREAK  — with the flare pool emptied, the same threat falls back to a break-turn
                  (e._evadeBreakT active) and NO further flare is popped (pool stays 0).
    Exits non-zero on any failure. Usage: node scripts/verify-evade.mjs
    Requires playwright (dev dep). Not part of the shipped game. */
 import { launchGame, bootToHangar } from './lib/boot.mjs';
 
-const { page, port, close } = await launchGame();
+const { page, port, shoot, close } = await launchGame();
 page.on('pageerror', e => console.error('PAGE ERROR:', e.message));
 page.on('console', m => { if (m.type() === 'error') console.error('CONSOLE ERROR:', m.text()); });
 
@@ -78,8 +78,7 @@ ok(flaresLeft < 3, 'the finite flare pool decremented on the pop (3 -> ' + flare
 
 await page.evaluate(() => { window.__pin(); });
 await page.waitForTimeout(60);
-await page.screenshot({ path: 'evade-check-flare.png' });
-console.log('saved evade-check-flare.png');
+await shoot('evade-check-flare.png');
 
 const spoofed = await page.evaluate(() => {
   return new Promise(res => {

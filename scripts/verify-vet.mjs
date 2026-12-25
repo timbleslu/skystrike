@@ -1,7 +1,7 @@
 /* F9 veterancy — headless verification (REQUIRED by SPEC).
    Boots the game headless (shot.mjs pattern), then:
      1. sets meta.veterancy[<flown jet>] to a rank-3 value, re-renders the jet card, and asserts the
-        rank insignia chip (.cvet) exists in the DOM with resolved rank-name text; saves vet-check-chip.png.
+        rank insignia chip (.cvet) exists in the DOM with resolved rank-name text; picture: vet-check-chip.png.
      2. runs applyMetaPerks on a fresh player and asserts the turn-rate multiplier is +3% vs baseline.
    Exits non-zero on any failure. Not part of the shipped game.
    Usage: node scripts/verify-vet.mjs */
@@ -10,7 +10,7 @@ import { launchGame } from './lib/boot.mjs';
 const failures = [];
 function check(cond, msg) { if (cond) { console.log('  ok  - ' + msg); } else { failures.push(msg); console.error('  FAIL- ' + msg); } }
 
-const { page, port, close } = await launchGame({
+const { page, port, shoot, close } = await launchGame({
   viewport: { width: 1280, height: 900 },
   initScript: () => {
     try {
@@ -49,9 +49,8 @@ check(/❯/.test(chip.text), 'chip shows chevron glyphs alongside the rank name'
 
 await page.waitForTimeout(150);
 const card = await page.$('#jetCard');
-if (card) await card.screenshot({ path: 'vet-check-chip.png' });
-else await page.screenshot({ path: 'vet-check-chip.png' });
-console.log('  saved vet-check-chip.png');
+if (card) await shoot('vet-check-chip.png', card);
+else await shoot('vet-check-chip.png');
 
 const perk = await page.evaluate(() => {
   const jetId = JETS[selectedJet].id;

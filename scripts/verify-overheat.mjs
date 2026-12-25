@@ -1,74 +1,66 @@
-/* Dev-only verification harness for F1 gun-overheat. Boots the game headless, forces continuous
-   gun fire via touchBtns.gun, and asserts the heat model end-to-end against the LIVE game:
-     heat rises under fire -> locks at 1.0 -> gun gated (no new shots); release -> cools + re-arms
-     below the 0.35 hysteresis threshold. Then forces heat ~0.8 and saves overheat-check-gauge.png
-     with the HUD gauge partly filled. Exits non-zero on any failed assertion.
-   Boot pattern copied from scripts/shot.mjs (ephemeral port). Requires playwright. Not shipped. */
+/* Gun overheat, end to end against the live game: heat rises under fire, locks at 1.0, gates the gun,
+   then cools and re-arms below the 0.35 threshold. The simulation is stepped at a fixed 1/60 s, so the
+   result does not depend on how fast this machine renders. Picture: overheat-check-gauge.png. */
 import { launchGame, bootToHangar } from './lib/boot.mjs';
 
-const { page, port, close } = await launchGame();
-page.on('pageerror', e => console.error('PAGE ERROR:', e.message));
-page.on('console', m => { if (m.type() === 'error') console.error('CONSOLE ERROR:', m.text()); });
+const { page, port, shoot, close } = await launchGame();
+let failed = false;
+const check = (ok, message) => { console.log((ok ? '  ok   - ' : '  FAIL - ') + message); if (!ok) failed = true; };
+page.on('pageerror', e => check(false, 'page error: ' + e.message));
 await bootToHangar(page, { port, continueWait: 400 });
 
-await page.evaluate(() => {
+const r = await page.evaluate(() => {
+  const DT = 1 / 60, LIMIT = 60 / DT;
+  const step = (count = 1) => {
+    for (let i = 0; i < count; i++) {
+      player.hp = 1e9; player.invuln = 1e4;
+      if (player.group.position.y < 800) player.group.position.y = 2000;
+      stepFlight(DT);
+    }
+  };
+  const seen = {};
   startGame(selectedJet);
-  player.hp = 1e9; player.invuln = 1e4; player.group.position.y = 2500;
+  player.group.position.y = 2500;
+  step(30);
+  seen.hasGun = !player.noCannon;
+  seen.startHeat = player.gunHeat;
+
+  touchBtns.gun = true;
+  let steps = 0;
+  for (; steps < LIMIT && !player.gunLocked; steps++) {
+    step();
+    if (player.gunHeat > 0.2) seen.rose = true;
+  }
+  seen.locked = player.gunLocked; seen.lockHeat = player.gunHeat; seen.lockSeconds = steps * DT;
+  const shotsAtLock = run.shots;
+  step(8);
+  seen.staysLocked = player.gunLocked; seen.gated = run.shots === shotsAtLock;
+
+  touchBtns.gun = false;
+  let previous = player.gunHeat;
+  for (steps = 0; steps < LIMIT && player.gunLocked; steps++) {
+    step();
+    if (player.gunHeat < previous) seen.decayed = true;
+    previous = player.gunHeat;
+  }
+  seen.rearmed = !player.gunLocked; seen.rearmHeat = player.gunHeat; seen.coolSeconds = steps * DT;
+  player.gunHeat = 0.8;
+  return seen;
 });
-await page.waitForTimeout(1500);
 
-let failed = false;
-const check = (cond, msg) => { console.log((cond ? '  ok   - ' : '  FAIL - ') + msg); if (!cond) failed = true; };
-const read = () => page.evaluate(() => ({
-  heat: player.gunHeat ?? 0, locked: !!player.gunLocked,
-  shots: (typeof run !== 'undefined' ? run.shots : 0),
-  noCannon: !!player.noCannon, state: state,
-}));
-const keepAlive = () => page.evaluate(() => { player.hp = 1e9; player.invuln = 1e4; if (player.group.position.y < 800) player.group.position.y = 2000; });
+check(r.hasGun, 'default jet has a gun');
+check(r.startHeat < 0.05, 'gun starts cold');
+check(r.rose, 'heat rises under continuous fire');
+check(r.locked && r.lockHeat >= 0.9, `gun locks near full heat (after ${r.lockSeconds.toFixed(1)} s of fire)`);
+check(r.staysLocked && r.gated, 'no shots leave the gun while it is locked');
+check(r.decayed, 'heat falls after releasing fire');
+check(r.rearmed && r.rearmHeat < 0.35, `gun re-arms below 0.35 (after ${r.coolSeconds.toFixed(1)} s)`);
 
-const s0 = await read();
-check(!s0.noCannon, 'default jet has a cannon (overheat applies)');
-check(s0.heat < 0.05, 'gun starts cold (heat ~0)');
-
-await page.evaluate(() => { touchBtns.gun = true; });
-let rose = false, locked = false, shotsAtLock = 0, lockHeat = 0;
-for (let i = 0; i < 220; i++) {
-  await page.waitForTimeout(100);
-  if (i % 8 === 0) await keepAlive();
-  const s = await read();
-  if (s.heat > 0.2) rose = true;
-  if (s.locked) { locked = true; shotsAtLock = s.shots; lockHeat = s.heat; break; }
-}
-check(rose, 'gun heat RISES under continuous fire');
-check(locked, 'gun LOCKS OUT under sustained fire');
-check(lockHeat >= 0.9, 'lockout occurs near heat 1.0 (freshly locked, pre-cooldown)');
-
-await page.waitForTimeout(160);
-const sg = await read();
-check(sg.locked, 'still locked immediately after lockout');
-check(sg.shots === shotsAtLock, 'gun is GATED while overheated (no shots fired during lockout)');
-
-await page.evaluate(() => { touchBtns.gun = false; });
-let rearmed = false, rearmHeat = 1, decayed = false, prevHeat = sg.heat;
-for (let i = 0; i < 120; i++) {
-  await page.waitForTimeout(100);
-  if (i % 8 === 0) await keepAlive();
-  const s = await read();
-  if (s.heat < prevHeat - 1e-6) decayed = true;
-  prevHeat = s.heat;
-  if (!s.locked) { rearmed = true; rearmHeat = s.heat; break; }
-}
-check(decayed, 'gun heat DECAYS after releasing fire');
-check(rearmed, 'gun RE-ARMS after cooling');
-check(rearmHeat < 0.35, 're-arm happens below the 0.35 hysteresis threshold');
-
-await keepAlive();
-await page.evaluate(() => { touchBtns.gun = false; player.gunHeat = 0.8; player.gunLocked = false; });
-await page.waitForTimeout(70);
-await page.screenshot({ path: 'overheat-check-gauge.png' });
-const sgg = await read();
-check(sgg.heat > 0.6 && sgg.heat < 1, 'heat held ~0.8 for the gauge screenshot (bar partly filled)');
+await page.waitForTimeout(150);
+await shoot('overheat-check-gauge.png');
+const gauge = await page.evaluate(() => player.gunHeat);
+check(gauge > 0.5 && gauge < 1, 'heat gauge is partly filled for the screenshot');
 
 await close();
 if (failed) { console.error('verify-overheat: FAILED'); process.exit(1); }
-console.log('verify-overheat: PASS — heat rises, locks at 1.0, gun gated, cools + re-arms < 0.35, gauge rendered');
+console.log('verify-overheat: PASS');

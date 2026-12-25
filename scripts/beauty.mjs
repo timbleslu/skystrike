@@ -10,7 +10,7 @@ const tod = +(process.argv[4] || 0);
 const zoom = +(process.argv[5] || 1);
 const thr = process.argv[6] != null ? +process.argv[6] : 0.95;
 
-const { page, port, close } = await launchGame();
+const { page, port, close } = await launchGame({ draw: true });
 page.on('pageerror', e => console.error('PAGE ERROR:', e.message));
 page.on('console', m => { if (m.type() === 'error') console.error('CONSOLE ERROR:', m.text()); });
 await page.goto(`http://127.0.0.1:${port}/`);

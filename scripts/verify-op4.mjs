@@ -1,13 +1,13 @@
 /* Dev-only headless verification of ACT IV · LAST LIGHT (campaign act 4, northreach). Boots the game
    (shot.mjs boot pattern), sets the dev unlock bypass, drives operations-select → the act-4 briefing
    (asserting the briefing DOM shows RESOLVED strings — NO raw op.* i18n key leaks anywhere on screen),
-   then launches 3 distinct missions (l1/l3/l4) far enough to render the arctic arena. Saves op4-check-*.png.
+   then launches 3 distinct missions (l1/l3/l4) far enough to render the arctic arena. Pictures: op4-check-*.png.
    Exits non-zero on any failed assertion or page error. Usage: node scripts/verify-op4.mjs [outPrefix] */
 import { launchGame, bootToHangar } from './lib/boot.mjs';
 
 const prefix = process.argv[2] || 'op4-check';
 
-const { page, port, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
+const { page, port, shoot, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
 const errs = [];
 page.on('pageerror', e => errs.push('PAGEERR ' + e.message));
 page.on('console', m => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()); });
@@ -49,7 +49,7 @@ const brief = await page.evaluate(() => {
 });
 brief.asserts.forEach(a => results.push(a));
 await page.waitForTimeout(200);
-await page.screenshot({ path: `${prefix}-briefing.png` });
+await shoot(`${prefix}-briefing.png`);
 
 const LEVELS = [[0, 'l1'], [2, 'l3'], [3, 'l4']];
 for (const [idx, tag] of LEVELS) {
@@ -69,7 +69,7 @@ for (const [idx, tag] of LEVELS) {
   ok('level ' + tag + ' launches to state=playing', r.state === 'playing');
   ok('level ' + tag + ' has a live player + campaignMode', r.playerOk && r.campaignMode);
   await page.waitForTimeout(1900);
-  await page.screenshot({ path: `${prefix}-${tag}.png` });
+  await shoot(`${prefix}-${tag}.png`);
   results.push({ name: 'level ' + tag + ' arena (weather=' + r.weather + ' tod=' + r.tod + ') captured', pass: true });
 }
 

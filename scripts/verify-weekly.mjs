@@ -2,11 +2,11 @@
    (1) the hangar WEEKLY card renders this week's 2 modifier NAMES (resolved strings, not raw keys);
    (2) launching via the real entry path (startWeekly) makes BOTH of this week's modifiers take effect
        in live globals — whichever pair the current ISO-week seed picks (read from weeklyModifiers first).
-   Saves weekly-check-card.png. Exits non-zero on any failure.
+   Picture: weekly-check-card.png. Exits non-zero on any failure.
    Usage: node scripts/verify-weekly.mjs */
 import { launchGame, bootToHangar } from './lib/boot.mjs';
 
-const { page, port, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
+const { page, port, shoot, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
 const pageErrs = [];
 page.on('pageerror', e => pageErrs.push('PAGEERR ' + e.message));
 await bootToHangar(page, { port, gotoWait: 1400, continueWait: 700, returnToHangar: true, returnWait: 400 });
@@ -27,7 +27,7 @@ const card = await page.evaluate(() => {
   ok('note shows modifier NAME 2 (' + names[1] + ')', note && note.textContent.includes(names[1]));
   return { out, weekId: wk.id, mods: wk.mods, names };
 });
-await page.screenshot({ path: 'weekly-check-card.png' });
+await shoot('weekly-check-card.png');
 
 await page.evaluate(() => {
   if (typeof startWeekly === 'function') startWeekly();
@@ -66,4 +66,4 @@ let failed = 0;
 for (const r of all) { console.log((r.pass ? 'PASS' : 'FAIL') + ' - ' + r.name); if (!r.pass) failed++; }
 if (pageErrs.length) console.log('PAGE ERRORS:\n' + pageErrs.join('\n'));
 if (failed || pageErrs.length) { console.log('\nweekly verify FAILED (' + failed + ' assertions, ' + pageErrs.length + ' page errors)'); process.exit(1); }
-console.log('\nweekly verify OK — card renders this week’s modifiers + both took effect live; saved weekly-check-card.png');
+console.log('\nweekly verify OK — card renders this week’s modifiers + both took effect live');

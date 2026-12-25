@@ -4,6 +4,7 @@ import { launchGame, bootToHangar } from './lib/boot.mjs';
 const tier = process.argv[2] || 'medium';
 const paired = process.argv.includes('--paired');
 const { page, port, close } = await launchGame({
+  draw: true,
   viewport: { width: 960, height: 540 },
   initScript: () => {
     window.seedScene = seed => {

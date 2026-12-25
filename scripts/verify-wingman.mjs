@@ -1,13 +1,13 @@
 /* F3 wingman-wheel headless verification (REQUIRED). Boots the game, starts a run, puts one escort on-station
    so the wingman sidebar (and its order badge) renders, then dispatches Digit4/5/6 and asserts BOTH the order
-   STATE (player.wingOrder) and the sidebar BADGE text advance ENGAGE → COVER → REGROUP. Saves
+   STATE (player.wingOrder) and the sidebar BADGE text advance ENGAGE → COVER → REGROUP. Picture:
    wingman-check-sidebar.png. Exit non-zero on any failure. Pattern mirrors scripts/shot.mjs. */
 import { launchGame, bootToHangar } from './lib/boot.mjs';
 
 let failed = false;
 const fail = (msg) => { console.error('FAIL:', msg); failed = true; };
 
-const { page, port, close } = await launchGame();
+const { page, port, shoot, close } = await launchGame();
 page.on('pageerror', e => { console.error('PAGE ERROR:', e.message); failed = true; });
 page.on('console', m => { if (m.type() === 'error') console.error('CONSOLE ERROR:', m.text()); });
 await bootToHangar(page, { port });
@@ -44,7 +44,7 @@ for (const c of checks) {
   if (r.order === c.order && r.badge.includes(c.label)) console.log(`ok  ${c.code} → order=${r.order} badge="${r.badge}"`);
 }
 
-await page.screenshot({ path: 'wingman-check-sidebar.png' });
+await shoot('wingman-check-sidebar.png');
 
 await close();
 if (failed) { console.error('verify-wingman: FAILED'); process.exit(1); }

@@ -3,7 +3,7 @@
    Usage: node scripts/verify-manualbtn.mjs   (requires playwright devDep) */
 import { launchGame, bootToHangar } from './lib/boot.mjs';
 
-const { page, port, close } = await launchGame({ viewport: { width: 480, height: 560 } });
+const { page, port, shoot, close } = await launchGame({ viewport: { width: 480, height: 560 } });
 page.on('pageerror', e => console.error('PAGE ERROR:', e.message));
 page.on('console', m => { if (m.type() === 'error') console.error('CONSOLE ERROR:', m.text()); });
 await bootToHangar(page, { port, continueWait: 500, returnToHangar: true, returnWait: 500 });
@@ -22,7 +22,7 @@ await page.waitForTimeout(200);
 const r2 = await rectOf('manualBtn');
 if (scrolled <= 0) console.log('NOTE: hangar did not scroll at this viewport (content fit); pin check trivial');
 if (r2 && topInHangar != null && Math.abs(r2.top - topInHangar) > 2) fails.push(`manualBtn DRIFTED on hangar scroll: ${topInHangar.toFixed(1)} -> ${r2.top.toFixed(1)} (scrollTop=${scrolled})`);
-await page.screenshot({ path: 'manualbtn-hangar-scrolled.png' });
+await shoot('manualbtn-hangar-scrolled.png');
 
 await page.evaluate(() => { document.getElementById('hangar').scrollTop = 0; if (typeof openOperationsSelect === 'function') { opMode = true; openOperationsSelect(); } });
 await page.waitForTimeout(300);
@@ -30,7 +30,7 @@ const r3 = await rectOf('opsSelect');
 const rb3 = await rectOf('manualBtn');
 if (r3 && !r3.hidden) { if (!rb3 || rb3.hidden) fails.push('manualBtn hidden on operations-select menu'); else if (rb3.top > 40) fails.push(`manualBtn not pinned on ops menu (top=${rb3.top.toFixed(1)})`); }
 else console.log('NOTE: operations-select did not open; skipping menu-persist check');
-await page.screenshot({ path: 'manualbtn-ops-menu.png' });
+await shoot('manualbtn-ops-menu.png');
 
 await page.evaluate(() => { if (typeof openOperationsSelect === 'function') { const ov = document.getElementById('opsSelect'); if (ov) ov.classList.remove('show'); } opMode = false; startGame(selectedJet); });
 await page.waitForTimeout(900);

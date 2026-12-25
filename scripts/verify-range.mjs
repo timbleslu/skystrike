@@ -1,7 +1,7 @@
 // Run the real loop with fixed simulation steps between rendered snapshots.
 import assert from 'node:assert/strict';
 import { launchGame, bootToHangar } from './lib/boot.mjs';
-const { page, port, close } = await launchGame({ viewport: { width: 960, height: 540 } });
+const { page, port, shoot, close } = await launchGame({ viewport: { width: 960, height: 540 } });
 const errors = [];
 page.on('pageerror', e => { errors.push(e.message); console.error(e.message); });
 try {
@@ -13,7 +13,7 @@ try {
     g('launch').click();
   });
   await page.waitForTimeout(450);
-  await page.screenshot({ path: 'range-modes.png' });
+  await shoot('range-modes.png');
   await page.locator('#modeRange').click();
   const start = await page.evaluate(() => {
     const draw = renderFrame;
@@ -48,7 +48,7 @@ try {
     return [rangeRun.pass, enemies.length, wave, player.bullets === player.maxBullets];
   });
   assert.deepEqual(mid, [5, 3, 0, true]);
-  await page.screenshot({ path: 'range-flight.png' });
+  await shoot('range-flight.png');
   const result = await page.evaluate(() => {
     steps(3600 - 1350);
     return [state, rangeRun.pass, g('go_score').textContent, g('go_best').textContent,
@@ -57,7 +57,7 @@ try {
   console.log('Range debrief', result);
   assert.deepEqual(result, ['dead', 12, '400', '400', '1/12', true]);
   await page.waitForTimeout(750);
-  await page.screenshot({ path: 'range-debrief.png' });
+  await shoot('range-debrief.png');
   await page.setViewportSize({ width: 844, height: 390 });
   await page.locator('#redeploy').click();
   assert.deepEqual(await page.evaluate(() => [rangeRun.elapsed, run.kills, enemies.length]), [0, 0, 3]);
@@ -71,7 +71,7 @@ try {
   }), ['400', null, 'playing', 1, false, true]);
   await page.evaluate(() => { abortMission(); g('launch').click(); });
   await page.waitForTimeout(450);
-  await page.screenshot({ path: 'range-phone.png' });
+  await shoot('range-phone.png');
   assert.ok(await page.evaluate(() => ['modeRange', 'modeBack'].every(id => {
     const rect = g(id).getBoundingClientRect();
     return rect.top >= 0 && rect.bottom <= innerHeight;

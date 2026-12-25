@@ -8,7 +8,7 @@ const view = process.argv[3] || '3q';
 const shapesArg = process.argv[4] || '';
 const skinId = process.argv[5] || '';
 
-const { page, port, root, close } = await launchGame({ viewport: { width: 1500, height: 1150 } });
+const { page, port, root, close } = await launchGame({ draw: true, viewport: { width: 1500, height: 1150 } });
 page.on('pageerror', e => console.error('PAGEERR', e.message));
 await page.goto(`http://127.0.0.1:${port}/`);
 await page.waitForFunction(() => typeof jetGLTF !== 'undefined' && Object.keys(jetGLTF).length >= 13, { timeout: 20000 }).catch(() => {});

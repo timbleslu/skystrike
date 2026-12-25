@@ -12,7 +12,7 @@ await mkdir(out, { recursive: true });
 const vps = [{ n: 'desk', width: 1280, height: 800 }, { n: 'mob', width: 390, height: 844 }, { n: 'land', width: 844, height: 390 }];
 for (const vp of vps) {
   if (which === 'flight' && vp.n === 'mob') continue;
-  const { page, port, close } = await launchGame({ viewport: { width: vp.width, height: vp.height } });
+  const { page, port, close } = await launchGame({ draw: true, viewport: { width: vp.width, height: vp.height } });
   const errs = [];
   page.on('pageerror', e => errs.push('PAGEERR ' + e.message));
   page.on('console', m => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()); });
