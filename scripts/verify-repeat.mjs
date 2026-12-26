@@ -40,6 +40,15 @@ await page.evaluate(() => {
     return { log, met, shots: run.shots, hits: run.hits, kills: run.kills };
   };
 });
+// A device that is a little too slow shows every second picture late. The game's clock must make even steps of that.
+const uneven = await page.evaluate(() => {
+  const steps = [];
+  let time = performance.now();
+  performance.now = () => time;
+  for (let i = 0; i < 120; i++) { time += i % 2 ? 1000 / 60 : 1000 / 30; steps.push(clock.getDelta()); }
+  delete performance.now;
+  return Math.max(...steps.slice(61).map((step, i) => Math.abs(step / steps[i + 60] - 1))) * 100;
+});
 const fly = (...how) => page.evaluate(how => flyDaily(...how), how);
 const first = await fly(4242, 30, SECONDS);
 const other = await fly(99, 20, 10);
@@ -72,5 +81,6 @@ report('repeat', [
   same('a slow screen with low graphics and easier settings', slow),
   ['both flew long enough to tell', fast.log.length === SECONDS / 2 && slow.log.length === SECONDS],
   [`movement is smooth between two steps: usually ${jerk.toFixed(2)}% faster or slower from one picture to the next`, jerk < 1],
+  [`uneven pictures, even steps: ${uneven.toFixed(1)}% longer or shorter from one to the next`, uneven < 5],
   ['a pilot who never shoots meets the same enemies', met > 20 && peaceful.met.join() === first.met.slice(0, met).join()],
 ]);

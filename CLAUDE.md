@@ -68,7 +68,7 @@ GitHub runs the tests, the package build and every gate on each push (`.github/w
 | `opmap.js` · `missions.js` | The campaign as data, `OPERATIONS` (4 acts, 18 missions) · mission types, the way from beat to beat (`planPhase`), `allies`, raids, radio `say`, set pieces, checkpoints |
 | `meta.js` · `upgrades.js` | What stays: SP, jets, skins, perks, achievements, stars, campaign saves · tech and armory of one run |
 | `range.js` · `ui-range.js` | Training range: passes, targets, scoring · its screens and records |
-| `main.js` · `smooth.js` · `view.js` | Loop `animate` · movement between two steps · the model of everything in the fight: one row of `SHOWN` per sort of thing, `lookOf(thing)` for gates |
+| `main.js` · `pace.js` · `smooth.js` · `view.js` | Loop `animate` · a clock with even steps, and how sharp a slow device draws · movement between two steps · the model of everything in the fight: one row of `SHOWN` per sort of thing, `lookOf(thing)` for gates |
 | `controls.js` | `readPilot`: fills `pilot` from keys, mouse, stick or tilt before each step · touch buttons, haptics |
 | `hud.js` | Flight screen, what moves with the world, on a canvas: markers, ladder, sights, edge arrows |
 | `readouts.js` · `ui-hud.js` | Flight screen, what has a fixed place: `#column` (task, stars, weather, streak) · health, speed, warnings, radio, banners (`updateDom`), mission card, camera, `hudViewState` |

@@ -4,7 +4,7 @@ import { game, player } from './state.js';
 import { fadeFeedback } from './feedback.js';
 import { audio } from './audio.js';
 import { tickMusic } from './music.js';
-import { camera, clock, drawWeather, drawWeatherOverlay, h2d, platform, renderFrame, seaMat, updatePlayerShadow, updateSunRig } from './engine.js';
+import { camera, clock, drawWeather, drawWeatherOverlay, fitSharpness, h2d, platform, renderFrame, seaMat, updatePlayerShadow, updateSunRig } from './engine.js';
 import { updateParticles } from './effects.js';
 import { updateRibbons } from './trails.js';
 import { drawAhead, rememberPoses } from './smooth.js';
@@ -35,7 +35,7 @@ let hangarCoverT = 0;
 export function animate() {
   requestAnimationFrame(animate);
   syncManualBtn();
-  const dt = Math.min(clock.getDelta(), 0.05); game.lastDt = dt;
+  const passed = clock.getDelta(), dt = Math.min(passed, 0.05); game.lastDt = dt;
   audio.tickAmbience();  // fade out the engine and rain before paused or covered frames return
   tickMusic();
   // the hangar is an opaque full-viewport panel — once its 0.5s fade-in is done nothing behind it is visible,
@@ -46,7 +46,7 @@ export function animate() {
   if (!covered) hangarCoverT = 0; else if (!hangarCoverT) hangarCoverT = performance.now();
   if (covered && performance.now() - hangarCoverT > 600) return;
   const paused = game.paused;
-  if (game.state === 'playing' && !paused) fly(dt);
+  if (game.state === 'playing' && !paused) { fly(dt); fitSharpness(passed); }
   drawAhead(ahead / STEP, () => {
     if (seaMat) seaMat.uniforms.time.value = clock.elapsedTime;
     updateSunRig();

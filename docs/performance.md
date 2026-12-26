@@ -14,6 +14,18 @@ Each measurement opens a fresh browser and loads the game up to the hangar. Chro
 
 The baseline uses the repository's original server behavior. The new HTTPS server negotiates Brotli, gzip or identity. Run `npm run serve:https -- --www` after building to test the packaged site. A separate static host must enable HTTP compression itself. An already compressed deployment will see a smaller change. All game code decoded byte-for-byte with each encoding. The uncompressed package occupies 21,803,113 bytes, down from 21,829,203. Editable game source went from 19,463 to 18,029 lines.
 
+## Fewer pixels on a slow device
+
+No quality level says how many pixels to draw. `sharpness` in `js/pace.js` does, by the time between pictures in flight: 80, 65, then 50% of the width and height, but only where that makes the pictures come faster. One picture in software drawing, `renderFrame()` with a read of one pixel, compared with every pixel drawn:
+
+| Share of the width | Phone 844×390 ×2, Medium | Phone, Low | Computer 1280×720, High |
+|---|---:|---:|---:|
+| 80% | 75% of the time | 74% | 76% |
+| 65% | 58% | 56% | 60% |
+| 50% | 43% | 41% | 44% |
+
+A real phone has not been measured.
+
 ## Fighter rendering
 
 Run `node scripts/bench-flight.mjs medium --paired`. The test disables and enables hull batching in off/on/on/off order with shared assets. Each trial warms up for 20 frames and samples 100. A moving camera views 24 fighters, 400 exhaust puffs, 120 missile smoke puffs and 180 tracers at 960×540. The simulation is frozen. The separate zero-step bullet test measures misses.

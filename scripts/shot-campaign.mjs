@@ -27,7 +27,8 @@ for (const vp of vps) {
       }
     };
   });
-  if (which === 'flight') await page.evaluate(() => changeSetting('gfxQuality', 'low'));
+  // The effects of Low, but every pixel: drawing is so slow here that the game would soon draw fewer (engine.js fitSharpness).
+  if (which === 'flight') await page.evaluate(() => { changeSetting('gfxQuality', 'low'); settings.gfxQuality = 'high'; });
   const shot = async (name, fn, wait) => { await page.evaluate(fn); await page.waitForTimeout(wait || 700); await page.screenshot({ path: out + vp.n + '-' + name + '.png' }); };
   if (which !== 'flight') {
     await shot('opsSelect', () => { settings.opMode = true; openOperationsSelect(); });

@@ -18,6 +18,7 @@ import { bakeTerrainSun, buildTerrain, paintTerrain, retuneTerrain, terrainMesh,
 import { buildSeaMat } from './sea.js';
 import { cloudVolSupported, renderCloudVol, sizeCloudVol } from './clouds-vol.js';
 import { loadFlipbooks } from './fx-flip.js';
+import { evenClock, sharpness } from './pace.js';
 import { BIOME_BLDS, BIOME_TREES, loadProps, loadUnitModels, PROP_WORLD_SCALE, propBuckets, PROPS, UNIT_MODELS } from './props.js';
 import { OPERATIONS } from './opmap.js';
 import { g } from './ui-hud.js';
@@ -30,7 +31,7 @@ export const scene = Object.assign(new THREE.Scene(), { background: new THREE.Co
 export const camera = new THREE.PerspectiveCamera(72, 1, 1, 40000);
 /** @type {import('three').WebGLRenderer} */
 export let renderer;
-/** @type {import('three').Clock} */
+/** @type {ReturnType<typeof evenClock>} */
 export let clock;
 export let sun, ambientLight, hemiLight, rimLight, starsMat;
 export let platform = null;          // what the jet stands on in the hangar
@@ -47,6 +48,17 @@ export let gfxTier = 'high';
 export function refreshGfxTier() {
   const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
   gfxTier = resolveQuality(settings.gfxQuality, devicePixelRatio || 1, touch);
+  sharp = sharpness();        // another quality, another chance
+}
+
+let sharp = sharpness(), share = 1;    // of the full width and height
+/** Once per picture in flight: a device that is too slow draws fewer pixels. Whoever chose High always gets all of them. */
+export function fitSharpness(passed) {
+  const now = settings.gfxQuality === 'high' ? 1 : sharp(passed);
+  if (now === share) return;
+  share = now;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * share);
+  if (postFX) sizePostFX();
 }
 
 export function initThree() {
@@ -85,7 +97,7 @@ export function initThree() {
   const rim = new THREE.DirectionalLight(0x77a8ff, 0.55);
   rim.position.set(-0.5, 0.35, -0.9).multiplyScalar(2000); scene.add(rim); rimLight = rim;
 
-  clock = new THREE.Clock();
+  clock = evenClock();
   buildSky(); buildTerrain(); buildClouds(); buildAssets(); buildScenery();
   syncEffects = buildEffectRenderer();
   applyTimeOfDay(settings.timeOfDay);
