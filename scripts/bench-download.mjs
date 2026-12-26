@@ -1,4 +1,5 @@
-// Cold browser load. Resource Timing reports encoded response bodies without HTTP headers.
+// Cold browser load of the packaged game (npm run build:www first): the code must arrive in half its size.
+// Resource Timing reports encoded response bodies without HTTP headers.
 // Optional argument: a clean prior checkout served with its original identity encoding.
 import { launchGame } from './lib/boot.mjs';
 import assert from 'node:assert/strict';

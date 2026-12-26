@@ -1,5 +1,7 @@
 #!/bin/sh
 # Package only assets used by the browser. Blender source exports stay in the repository.
+# For a local iOS wrapper: npm install --no-save @capacitor/cli@8 @capacitor/core@8 @capacitor/ios@8, initialize
+# Capacitor with the web directory www, then npx cap add ios.
 set -e
 cd "$(dirname "$0")/.."
 rm -rf www

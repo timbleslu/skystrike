@@ -1,4 +1,5 @@
-// Seeded render stress test. Fixed formations isolate submission from AI and HUD work.
+// Seeded render stress test at 960×540. Fixed formations isolate submission from AI and HUD work.
+// usage: node scripts/bench-flight.mjs medium --paired   hull batching off, on, on, off; each pair of values is median and p95
 import { launchGame } from './lib/boot.mjs';
 
 const tier = process.argv[2] || 'medium';
