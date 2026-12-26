@@ -1,11 +1,10 @@
-'use strict';
 // Wave/boss cadence + density + tech-screen cadence cores (balance pass 2026-06). These pure helpers
-const assert = require('assert');
-const {
+import assert from 'node:assert';
+import {
   shouldOpenTechScreen,
   BOSS_WINDOW_MIN, BOSS_WINDOW_MAX, WAVE_COUNT_CAP,
-  nextBossOffset, isBossWave, waveCount, isWildcardWave,
-} = require('../js/core.js');
+  nextBossOffset, isBossWave, waveCount, isWildcardWave
+} from '../js/core.js';
 
 assert.strictEqual(shouldOpenTechScreen(1, false), false, 'wave 1 is pure flight — no shop');
 assert.strictEqual(shouldOpenTechScreen(1, true), false, 'even a wave-1 boss does not open the shop (opener stays clean)');

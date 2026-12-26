@@ -1,0 +1,53 @@
+# Runs on every push: unit tests and packaging, then the browser gates split across two machines.
+# The machine is named, not ubuntu-latest: Playwright installs a browser only on versions it knows.
+name: Check
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code:
+    name: Unit tests and packaging
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run build:www
+
+  gates:
+    name: Browser gates ${{ matrix.shard }} of 2
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps --only-shell chromium
+      - run: npm run verify -- --shard ${{ matrix.shard }}/2
+      - uses: actions/upload-artifact@v6
+        if: failure()
+        with:
+          name: gate-logs-${{ matrix.shard }}
+          path: .scratch/gates
+          include-hidden-files: true

@@ -1,35 +1,29 @@
-/* Dev-only screenshot harness: boots the game headless and captures gameplay frames.
-   Usage: node scripts/shot.mjs <outPrefix> [timeOfDay 0|1|2]
-   Requires playwright (npx playwright). Not part of the shipped game. */
-import { launchGame, bootToHangar } from './lib/boot.mjs';
+/* Dev-only screenshots: hangar, flight, explosion, terrain and debrief.
+   Usage: node scripts/shot.mjs <outPrefix> [timeOfDay 0|1|2] */
+import { launchGame, settleScreen } from './lib/boot.mjs';
 
 const prefix = process.argv[2] || 'shot';
 const tod = +(process.argv[3] || 0);
+const { page, boot, close } = await launchGame({ draw: true });
+await boot();
+await page.waitForLoadState('networkidle');   // hero models
 
-const { page, port, close } = await launchGame();
-page.on('pageerror', e => console.error('PAGE ERROR:', e.message));
-page.on('console', m => { if (m.type() === 'error') console.error('CONSOLE ERROR:', m.text()); });
-await bootToHangar(page, { port });
-
-await page.screenshot({ path: `${prefix}-hangar.png` });
-
-await page.evaluate((t) => { applyTimeOfDay(t); startGame(selectedJet); }, tod);
-await page.waitForTimeout(4000);
-await page.screenshot({ path: `${prefix}-flight.png` });
-
-await page.evaluate(() => { player.missiles = 99; fireMissile(); });
-await page.waitForTimeout(450);
-await page.evaluate(() => { explode(player.group.position.clone().add(new THREE.Vector3(25, 8, -70)), true); });
-await page.waitForTimeout(180);
-await page.screenshot({ path: `${prefix}-fx.png` });
-
-await page.evaluate(() => { player.group.position.y = 900; player.group.rotation.x = -0.5; });
-await page.waitForTimeout(400);
-await page.screenshot({ path: `${prefix}-terrain.png` });
-
-await page.evaluate(() => { if (typeof gameOver === 'function') gameOver(); });
-await page.waitForTimeout(700);
-await page.screenshot({ path: `${prefix}-debrief.png` });
+const shot = async (name, setUp, arg) => {
+  await page.evaluate(setUp, arg);
+  await settleScreen(page);
+  await page.screenshot({ path: `.scratch/shots/${prefix}-${name}.png` });
+};
+await shot('hangar', () => stepFrames(2));
+await shot('flight', tod => { applyTimeOfDay(tod); startGame(settings.selectedJet); stepFrames(240); }, tod);
+await shot('fx', () => {
+  player.missiles = 99;
+  fireMissile();
+  stepFrames(25);
+  explode(player.group.position.clone().add(new THREE.Vector3(25, 8, -70)), true);
+  stepFrames(10);
+});
+await shot('terrain', () => { player.group.position.y = 900; player.group.rotation.x = -0.5; stepFrames(20); });
+await shot('debrief', () => { gameOver(); stepFrames(2); });
 
 await close();
-console.log('done:', prefix);
+console.log(`saved .scratch/shots/${prefix}-*.png`);

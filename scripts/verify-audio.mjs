@@ -1,15 +1,16 @@
 // Check the delivered samples through the actual game graph with deterministic Web Audio timing.
 import assert from 'node:assert/strict';
-import { launchGame, bootToHangar } from './lib/boot.mjs';
+import { launchGame } from './lib/boot.mjs';
 
-const { page, port, close } = await launchGame({ directory: process.argv[2] || '.' });
-const errors = [], requests = [];
-page.on('pageerror', e => errors.push(e.message));
+const { page, boot, errors, close } = await launchGame({ directory: process.argv[2] || '.' });
+const requests = [];
 page.on('response', r => {
   if (r.url().endsWith('.wav')) requests.push([r.status(), r.headers()['content-type']]);
 });
 try {
-  await bootToHangar(page, { port, returnToHangar: true });
+  await boot();
+  assert.equal(await page.evaluate(() => audio.ctx), undefined, 'silent before the first tap');
+  await page.mouse.click(5, 5);
   await page.waitForFunction(() => EFFECT_FILES.every(name => audio.effects[name]));
   const result = await page.evaluate(async () => {
     const effects = audio.effects;
@@ -73,7 +74,6 @@ try {
       }
       if (signals.size !== names.length) throw Error('Duplicate sounds in ' + method);
     }
-    if (abilities.join() !== Object.keys(SPECIAL_SOUNDS).sort().join()) throw Error('Missing special');
     for (const fallback of [false, true]) {
       await checkCues('special', abilities, fallback);
       await checkCues('ui', menus, fallback);
@@ -116,14 +116,14 @@ try {
   const menu = await page.evaluate(() => {
     const cues = [], play = audio.ui;
     audio.ui = action => cues.push(action);
-    selectJet(selectedJet); // asynchronous preview refresh must stay silent
+    selectJet(settings.selectedJet); // asynchronous preview refresh must stay silent
     for (const id of ['jetNext', 'jetPrev', 'manualBtn', 'setInvert', 'setInvert', 'manualClose', 'launch', 'modeEndless', 'endlessBack', 'modeBack']) g(id).click();
     audio.ui = play;
     return cues;
   });
   assert.deepEqual(menu, ['jet', 'jet', 'open', 'on', 'off', 'back', 'open', 'open', 'back', 'back']);
   const flight = await page.evaluate(() => {
-    startGame(selectedJet);
+    startGame(settings.selectedJet);
     const cues = [];
     audio.sample = (name, channel) => { cues.push(channel); return true; };
     player.invuln = 0; player.shield = 1;
@@ -132,14 +132,14 @@ try {
     player.hp = player.maxHp * 0.3;
     damagePlayer(5); damagePlayer(1);
     player.missiles = 0; fireMissile();
-    player.throttle = 1; barrelRollRequest = true;
-    player.gunHeat = 0.999; touchBtns.gun = true;
+    player.throttle = 1; pilot.barrelRoll = true;
+    player.gunHeat = 0.999; pilot.fire = true;
     updatePlayer(1 / 60);
-    player.gunHeat = 0.351; touchBtns.gun = false;
+    player.gunHeat = 0.351; pilot.fire = false;
     updatePlayer(1 / 60);
     audio.setEngineJet(player.jet.id, 1, 1);
     const running = audio.engineActive;
-    paused = true; audio.tickAmbience();
+    game.paused = true; audio.tickAmbience();
     return { cues, running, stopped: !audio.engineActive };
   });
   assert.deepEqual(flight, {

@@ -1,51 +1,15 @@
-'use strict';
-const assert = require('assert');
-const { CAMSHAKE_RATE, CAMSHAKE_K, decayShake } = require('../js/core.js');
+import assert from 'node:assert';
+import { decayShake } from '../js/core.js';
 
-function shakeCamLogic(current, amt) { return Math.max(current, amt); }
-
-{
-  let v = 1.0;
-  const dt = 1 / 60;
-  let prev = v;
-  for (let i = 0; i < 600; i++) {
-    const next = decayShake(v, dt);
-    assert.ok(next <= prev, 'decayShake must be monotonically non-increasing');
-    assert.ok(next >= 0,    'decayShake must never go negative');
-    prev = next;
-    v = next;
-  }
-  assert.strictEqual(v, 0, 'decayShake must reach exactly 0 after sufficient frames');
+let shake = 1;
+for (let i = 0; i < 600; i++) {
+  const next = decayShake(shake, 1 / 60);
+  assert.ok(next <= shake && next >= 0, 'shake only falls and never goes negative');
+  shake = next;
 }
+assert.strictEqual(shake, 0, 'shake settles at exactly 0');
+assert.strictEqual(decayShake(0, 100), 0, 'no shake stays at 0 after a long frame');
+assert.strictEqual(decayShake(-1, 0.1), 0, 'negative input clamps to 0');
+assert.ok(Math.abs(decayShake(1, 0.1) - 0.4) < 1e-10, 'full shake falls to 0.4 in 0.1 s');
 
-{
-  assert.strictEqual(decayShake(0, 1),     0, 'decayShake(0, 1) === 0');
-  assert.strictEqual(decayShake(0, 100),   0, 'decayShake(0, 100) === 0 (large dt)');
-  assert.strictEqual(decayShake(-1, 0.1),  0, 'decayShake of negative input clamps to 0');
-}
-
-{
-  const result = decayShake(1.0, 0.1);
-  assert.ok(Math.abs(result - 0.4) < 1e-10, `decayShake(1.0, 0.1) should be 0.4, got ${result}`);
-}
-
-{
-  assert.strictEqual(shakeCamLogic(0,    0.5),  0.5,  'shakeCam raises from 0');
-  assert.strictEqual(shakeCamLogic(0.8,  0.5),  0.8,  'shakeCam keeps larger existing value');
-  assert.strictEqual(shakeCamLogic(0.5,  0.8),  0.8,  'shakeCam takes larger new value');
-  assert.strictEqual(shakeCamLogic(0.5,  0.5),  0.5,  'shakeCam equal values is a no-op');
-  assert.strictEqual(shakeCamLogic(1.0,  0.25), 1.0,  'shakeCam does not accumulate — max only');
-}
-
-{
-  const vals = [0, 0.1, 0.25, 0.5, 0.8, 1.0, 2.0];
-  for (const a of vals) {
-    for (const b of vals) {
-      const r = shakeCamLogic(a, b);
-      assert.ok(r >= 0,              `shakeCamLogic(${a},${b}) must be >= 0`);
-      assert.ok(r === Math.max(a,b), `shakeCamLogic(${a},${b}) must equal max(a,b)`);
-    }
-  }
-}
-
-console.log('ok - camshake: decayShake decays monotonically to 0, clamps at >=0, shakeCam takes max');
+console.log('ok - camera shake decay');

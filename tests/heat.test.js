@@ -1,7 +1,6 @@
-'use strict';
 // Gun-overheat thermal model (F1). Firing builds heat 0->1; at 1.0 the cannon LOCKS OUT and stays
-const assert = require('assert');
-const { HEAT, heatStep } = require('../js/core.js');
+import assert from 'node:assert';
+import { HEAT, heatStep } from '../js/core.js';
 
 let n = 0;
 function ok(cond, msg) { assert.ok(cond, msg); n++; }

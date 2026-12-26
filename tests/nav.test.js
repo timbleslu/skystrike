@@ -1,7 +1,6 @@
-'use strict';
 // Screen router (js/nav.js) — asserts SCREENS table integrity + the pure navPlan transition logic.
-const assert = require('assert');
-const { SCREENS, navPlan, MENU_BACK, menuBackTarget } = require('../js/nav.js');
+import assert from 'node:assert';
+import { SCREENS, navPlan, MENU_BACK, menuBackTarget } from '../js/nav.js';
 
 const STATES = new Set(['hangar', 'playing', 'dead']);
 const TOUCH = new Set(['show', 'hide']);

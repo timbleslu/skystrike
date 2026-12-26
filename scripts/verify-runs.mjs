@@ -1,36 +1,29 @@
 // Cross-mode transitions in one isolated browser save, with no real-time simulation.
 import assert from 'node:assert/strict';
-import { launchGame, bootToHangar } from './lib/boot.mjs';
+import { launchGame } from './lib/boot.mjs';
 
-const { page, port, close } = await launchGame({
-  initScript: () => {
-    const raf = requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = fn => fn.name === 'animate' ? 0 : raf(fn);
-  }
-});
-const errors = [];
-page.on('pageerror', e => errors.push(e.message));
+const { page, boot, errors, close } = await launchGame();
 try {
-  await bootToHangar(page, { port, returnToHangar: true });
+  await boot();
   const result = await page.evaluate(() => {
     const records = {};
     const saved = () => JSON.parse(store.get('skystrike_meta'));
-    const panel = () => [state, document.activeElement.id, g('go_acc').textContent,
+    const panel = () => [game.state, document.activeElement.id, g('go_acc').textContent,
       g('redeploy').style.display, g('goHangar').classList.contains('go-solo')];
-    opMode = false;
+    settings.opMode = false;
     meta.sp = 123;
     meta.bossRushUnlocked = true;
     saveMeta();
     store.set('skystrike_best', '501');
     loadBest();
-    startGame(selectedJet);
+    startGame(settings.selectedJet);
     run.shots = 3;
     run.hits = 2;
     player.score = 450;
     gameOver();
     records.endless = [...panel(), store.get('skystrike_best'), saved().sp >= 123];
     g('redeploy').click();
-    records.retry = [state, player.score, run.shots, wave, rangeRun];
+    records.retry = [game.state, player.score, run.shots, game.wave, rangeRun];
     returnToHangar();
 
     startDaily();
@@ -40,21 +33,42 @@ try {
     records.daily = [...panel(), dailyToday().best, store.get('skystrike_best')];
     returnToHangar();
     startDaily();
-    records.locked = state;
+    records.locked = game.state;
     startWeekly();
     player.score = 718;
     gameOver();
     records.weekly = [...panel(), weeklyBest(saved(), weeklyThisWeek().id)];
     returnToHangar();
 
+    const own = settings.selectedJet = 2;
     startBossRush();
     records.rush = [run.mode, player._weeklyMods == null, player.jet.id === STARTER_JETS[0]];
-    bossRushT0 = performance.now() - 21000;
-    bossRushComplete();
-    records.victory = [state, player.score, saved().bossRushBest, document.activeElement.id];
+    // A minute in the pause menu must not count: not for the run time, a cooldown or a kill streak.
+    run.time = 18;
+    awacsAction('jam');
+    player.streak = streakStep(player.streak, 'kill', run.time);
+    const now = performance.now.bind(performance), wait = () => { updateDom(0, hudViewState()); return g('awacsCostJam').textContent; };
+    stepFrames(130);
+    const cooldown = wait();
+    openManual();
+    stepFrames(60);
+    performance.now = () => now() + 60000;
+    closeManual();
+    records.pause = [cooldown, wait(), streakStep(player.streak, 'kill', run.time).count];
+    stepFrames(60);
+    performance.now = now;
+    // The last boss is down: the clock stops at once, the debrief follows. Its button starts the next attempt.
+    beginEnding('win');
+    stepFrames(180);
+    records.victory = [game.state, player.score, saved().bossRushTime, g('gameover').querySelector('h1').textContent,
+      g('go_wave').textContent, g('go_best').textContent, document.activeElement.id];
+    g('redeploy').click();
+    records.again = [game.state, run.mode, Math.round(run.time)];
     returnToHangar();
+    records.ownJet = settings.selectedJet === own;
+    settings.selectedJet = 0;
 
-    opMode = true;
+    settings.opMode = true;
     const op = OPERATIONS[0].id;
     launchLevel(op, 0);
     const before = store.get('skystrike_meta');
@@ -63,17 +77,17 @@ try {
     player.score += 777;
     run.kills++;
     gameOver();
-    records.down = [state, campaignEnd.reason, campaignEnd.frozen, player.group.visible];
-    tickCampaignEnd(3);
-    records.failure = [state, player.score, run.kills, before === store.get('skystrike_meta')];
+    records.down = [game.state, game.ending.reason, game.ending.frozen, player.group.visible];
+    tickEnding(3);
+    records.failure = [game.state, player.score, run.kills, before === store.get('skystrike_meta')];
     launchLevel(op, 0, checkpoint);
-    records.resume = [state, sortie.elapsed, sortie.startPhase, sortie.noSupport, sortie.squadronNext, run.kills];
+    records.resume = [game.state, sortie.elapsed, sortie.startPhase, sortie.noSupport, sortie.squadronNext, run.kills];
     campaignLevelComplete();
-    records.clear = [state, campaignLevelState(op, 0), saved().sp === JSON.parse(before).sp];
+    records.clear = [game.state, campaignLevelState(op, 0), saved().sp === JSON.parse(before).sp];
     returnToHangar();
 
     // A final level earns two stars. Earlier kills cannot satisfy its six-kill goal.
-    opMode = true;
+    settings.opMode = true;
     launchLevel(op, 0);
     run.kills = 8;
     campaignLevelComplete();
@@ -96,7 +110,7 @@ try {
     g('redeploy').click();
     player.score = 99999;
     gameOver();
-    records.rangeDeath = [state, JSON.stringify(prior) === JSON.stringify(progress())];
+    records.rangeDeath = [game.state, JSON.stringify(prior) === JSON.stringify(progress())];
     return records;
   });
   assert.deepEqual(result, {
@@ -107,7 +121,10 @@ try {
     locked: 'hangar',
     weekly: ['dead', 'goHangar', '0%', 'none', true, 718],
     rush: ['bossRush', true, true],
-    victory: ['dead', 8000, 21, 'goHangar'],
+    pause: ['16s', '16s', 2],
+    victory: ['dead', 8000, 22, 'GAUNTLET CLEARED — 0:22', '0/4', '0:22', 'redeploy'],
+    again: ['playing', 'bossRush', 0],
+    ownJet: true,
     down: ['playing', 'shotDown', true, false],
     failure: ['dead', 0, 0, true],
     resume: ['playing', 19, 1, true, 3, 2],

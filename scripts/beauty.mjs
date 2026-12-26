@@ -10,12 +10,10 @@ const tod = +(process.argv[4] || 0);
 const zoom = +(process.argv[5] || 1);
 const thr = process.argv[6] != null ? +process.argv[6] : 0.95;
 
-const { page, port, close } = await launchGame();
-page.on('pageerror', e => console.error('PAGE ERROR:', e.message));
-page.on('console', m => { if (m.type() === 'error') console.error('CONSOLE ERROR:', m.text()); });
-await page.goto(`http://127.0.0.1:${port}/`);
-await page.waitForTimeout(1200);
-await page.waitForFunction(() => typeof jetGLTF !== 'undefined' && jetGLTF.F22, { timeout: 7000 }).catch(() => {});
+const { page, boot, close } = await launchGame({ draw: true, live: true });
+await boot();
+await page.evaluate(j => new Promise(done => loadJetModel(JETS[j].shape, done)), jetIdx);
+await page.waitForLoadState('networkidle');
 
 await page.addStyleTag({ content: 'body > *:not(canvas){display:none!important}' });
 await page.evaluate(({ j, t, thr, zoom }) => {
@@ -43,7 +41,7 @@ for (const [name, yaw] of frames) {
     hangarPreview.yaw = yaw;
   }, { yaw, thr });
   await page.waitForTimeout(150);
-  await page.screenshot({ path: `${prefix}-jet-${name}.png` });
+  await page.screenshot({ path: `.scratch/shots/${prefix}-jet-${name}.png` });
 }
 
 await page.evaluate(() => {
@@ -57,7 +55,7 @@ await page.evaluate(() => {
   camera.position.set(-3, 7, -20); camera.lookAt(0, 5.5, 0);
 });
 await page.waitForTimeout(150);
-await page.screenshot({ path: `${prefix}-ordnance.png` });
+await page.screenshot({ path: `.scratch/shots/${prefix}-ordnance.png` });
 
 await close();
-console.log('done:', prefix);
+console.log(`saved .scratch/shots/${prefix}-*.png`);

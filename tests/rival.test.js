@@ -1,9 +1,5 @@
-'use strict';
-const assert = require('assert');
-
-global.store = { get: () => null, set: () => {} };
-
-const { rivalDue, rivalHpFor, rivalPayout, pickTrait, validRival, rivalSpecialFor } = require('../js/rival.js');
+import assert from 'node:assert';
+import { rivalDue, rivalHpFor, rivalPayout, pickTrait, validRival, rivalSpecialFor } from '../js/enemies/rival.js';
 
 assert.strictEqual(rivalDue(5, 0, true), true, 'first rival at wave 5');
 assert.strictEqual(rivalDue(4, 0, true), false, 'not before wave 5');

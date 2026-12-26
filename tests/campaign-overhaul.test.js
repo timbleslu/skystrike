@@ -1,10 +1,7 @@
-'use strict';
 // Campaign overhaul (2026-09) pure cores: convoy routing, raider attack-run state machine, escort /
-let _kv = {};
-global.store = { get(k) { return k in _kv ? _kv[k] : null; }, set(k, v) { _kv[k] = String(v); } };
-const assert = require('assert');
-const { convoyStep, RAID, raidMode, escortOutcome, interceptDoomed } = require('../js/core.js');
-const { starExpectedKills, starCondLive, starCondMet } = require('../js/meta.js');
+import assert from 'node:assert';
+import { convoyStep, RAID, raidMode, escortOutcome, interceptDoomed } from '../js/core.js';
+import { starExpectedKills, starCondLive, starCondMet } from '../js/meta.js';
 
 let n = 0;
 function ok(cond, msg) { assert.ok(cond, msg); n++; }

@@ -1,16 +1,12 @@
-'use strict';
-// ---- stateful in-memory storage seam so meta.js persistence fns run under Node ----
-let _kv = {};
-global.store = { get(k) { return k in _kv ? _kv[k] : null; }, set(k, v) { _kv[k] = String(v); } };
-
-const assert = require('assert');
-const {
+import assert from 'node:assert';
+import { saved } from './lib/browser-storage.js';
+import {
   evalStars, evalStarsFor, starCondMet, STAR_DEFAULT_CONDS,
   bestStars, freshMeta, validMeta, loadMeta, saveMeta, META_KEY, META_VERSION,
-  starsForType, levelConds, snapshotRunCounters, levelRunDelta,
-} = require('../js/meta.js');
+  starsForType, levelConds, snapshotRunCounters, levelRunDelta
+} from '../js/meta.js';
 
-const loadedMeta = () => { saveMeta(); return JSON.parse(_kv[META_KEY]); };
+const loadedMeta = () => { saveMeta(); return JSON.parse(saved[META_KEY]); };
 
 assert.strictEqual(evalStars({ waveReached: 5 }, { score: 0 }), 0, 'a do-nothing run earns 0 stars');
 assert.strictEqual(evalStars(null, null), 0, 'null run -> 0 stars');
@@ -77,7 +73,7 @@ const legacy = { v: META_VERSION, sp: 0, jets: {}, skins: {}, perks: {}, ach: {}
 assert.strictEqual(bestStars(legacy, 'J-20', 2), 2, 'bestStars lazy-creates stars on a legacy meta');
 assert.strictEqual(legacy.stars['J-20'], 2, 'stars map created on demand');
 
-_kv = {}; _kv[META_KEY] = JSON.stringify(Object.assign(freshMeta(), { stars: { 'F-22': 3, 'SU-57': 2 } }));
+saved[META_KEY] = JSON.stringify(Object.assign(freshMeta(), { stars: { 'F-22': 3, 'SU-57': 2 } }));
 loadMeta();
 const rt = loadedMeta();
 assert.strictEqual(rt.stars['F-22'], 3, 'F-22 star best persisted across load');
@@ -87,7 +83,7 @@ console.log('ok - bestStars: per-jet best is monotonic and persists across save/
 assert.ok(validMeta(freshMeta()), 'fresh meta (with stars) validates');
 assert.ok(validMeta(JSON.parse(JSON.stringify(freshMeta()))), 'round-trips through JSON');
 assert.ok(validMeta({ v: 1, sp: 0, jets: {}, skins: {}, perks: {}, ach: {} }), 'a meta missing stars still validates (back-compat — no progression wipe)');
-_kv = {}; _kv[META_KEY] = JSON.stringify({ v: 1, sp: 5, jets: {}, skins: {}, perks: {}, ach: {} });
+saved[META_KEY] = JSON.stringify({ v: 1, sp: 5, jets: {}, skins: {}, perks: {}, ach: {} });
 loadMeta();
 const healed = loadedMeta();
 assert.strictEqual(healed.sp, 5, 'legacy save loads as-is — SP/progression preserved, NOT reset to a fresh meta');
@@ -133,4 +129,4 @@ assert.strictEqual(starCondMet({ type: 'gunOnly' }, dlt), true, 'gunOnly met on 
 assert.strictEqual(levelRunDelta({ kills: 1 }, { kills: 5 }).kills, 0, 'delta floors at 0');
 console.log('ok - levelRunDelta: per-level deltas floor at 0, keep stars per-mission');
 
-console.log('ok - meta.js star mirrors (evalStars/bestStars/validMeta/freshMeta) match source');
+console.log('ok - star evaluation, best stars and save repair');

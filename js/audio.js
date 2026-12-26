@@ -1,3 +1,11 @@
+/* SKYSTRIKE — audio.js: the sound engine: cannon, engine, warnings, menu cues, and the samples in assets/audio. */
+import { clamp } from './core.js';
+import { vary } from './random.js';
+import { settings } from './prefs.js';
+import { game, weather } from './state.js';
+import { camera } from './engine.js';
+import { SPECIALS } from './specials.js';
+
 // Per-jet engine timbre table: baseAdd shifts the idle pitch, ratio scales the 2nd oscillator,
 // lpAdd opens/closes the filter for brighter vs throatier tones.
 const JET_ENG_PARAMS = {
@@ -14,44 +22,32 @@ const JET_ENG_PARAMS = {
   'F-47':   { baseAdd:-12, ratio: 1.38, lpAdd: -60 },
   'J-50':   { baseAdd:  3, ratio: 1.54, lpAdd:  10 },
 };
-const EFFECT_FILES = ['cannon', 'cannon-alt', 'launch', 'blast', 'flares', 'burner', 'roll', 'shield', 'impact', 'vent', 'ready', 'discharge', 'phase', 'plasma', 'servo'];
+export const EFFECT_FILES = ['cannon', 'cannon-alt', 'launch', 'blast', 'flares', 'burner', 'roll', 'shield', 'impact', 'vent', 'ready', 'discharge', 'phase', 'plasma', 'servo'];
 const PITCH_VARIATION = [0, -0.04, 0.025, -0.015, 0.04, 0.01];
 
-// Borrowed specials use their own ID and sound the same in either slot.
-// Each texture gets a unique cockpit signal that also works before its sample loads.
-const SPECIAL_SOUNDS = {
-  'F-22':  { clip: 'plasma', rate: 0.87, from: 90, to: 680, duration: 0.49 },       // overdrive
-  'SU-57': { clip: 'roll', rate: 1.45, gain: 0.35, from: 440, to: 55, duration: 0.21 },         // cobra
-  'J-20':  { clip: 'discharge', rate: 0.92, gain: 0.23, from: 1660, to: 65, duration: 0.38 },  // EMP
-  'F-35':  { clip: 'phase', rate: 0.84, from: 940, to: 140, duration: 0.66 },       // cloak
-  EFT:     { clip: 'launch', rate: 1.17, from: 740, to: 310, duration: 0.08, pulses: 3 },  // salvo
-  RAFALE:  { clip: 'discharge', rate: 1.55, from: 510, to: 1280, duration: 0.06, pulses: 5 },
-  TEJAS:   { clip: 'phase', rate: 1.43, gain: 0.33, from: 1140, to: 2020, duration: 0.13, pulses: 3 },
-  FA18:    { clip: 'burner', rate: 0.68, gain: 0.15, from: 310, to: 50, duration: 0.83 },        // combat trance
-  'J-36':  { clip: 'launch', rate: 0.73, gain: 0.24, from: 230, to: 72, duration: 0.12, pulses: 4 },
-  'F-47':  { clip: 'servo', rate: 0.74, gain: 0.37, from: 260, to: 790, duration: 0.15, pulses: 3 },
-  'J-50':  { clip: 'plasma', rate: 1.29, from: 350, to: 1680, duration: 0.21, pulses: 2 },
-};
-
-class AudioEngine {
+export class AudioEngine {
   constructor() {
     this.on = false;
+    /** What each channel played last, and when it may play again. @type {Record<string, { next: number, take: number }>} */
     this.voices = {};
   }
+  /* Called at every tap and key: the first one starts the sound, a later one wakes it if the browser has stopped it. */
   init() {
     if (this.ctx) { this.resume(); return; }
     const C = window.AudioContext || window.webkitAudioContext;
     if (!C) return;
     this.ctx = new C();
     this.master = this.ctx.createGain();
-    this.master.gain.value = muted ? 0 : volume;
+    this.master.gain.value = settings.muted ? 0 : settings.volume;
     this.master.connect(this.ctx.destination);
     const b = this.ctx.createBuffer(1, this.ctx.sampleRate * 2, this.ctx.sampleRate);
     const d = b.getChannelData(0);
-    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    for (let i = 0; i < d.length; i++) d[i] = vary(-1, 1);
     this.noiseBuf = b;
     this.on = true;
+    document.addEventListener('visibilitychange', () => document.hidden ? this.ctx.suspend() : this.resume());   // a hidden tab must not go on playing
     this.startEngine();
+    /** @type {Record<string, AudioBuffer>} */
     this.effects = {};
     for (const name of EFFECT_FILES) this.loadEffect(name);
     this.resume();
@@ -81,6 +77,7 @@ class AudioEngine {
     source.connect(level);
     // Keep cockpit cues centered. Pan external events along the camera's right
     // axis and retain a quiet floor for distant threats, even on mono speakers.
+    /** @type {AudioNode} */
     let output = level;
     if (position && camera) {
       const dx = position.x - camera.position.x, dy = position.y - camera.position.y, dz = position.z - camera.position.z;
@@ -88,8 +85,9 @@ class AudioEngine {
       gain *= 0.25 + 0.75 / (1 + distance / 1000);
       if (distance && this.ctx.createStereoPanner) {
         const right = camera.matrixWorld.elements;
-        output = level.connect(this.ctx.createStereoPanner());
-        output.pan.value = 0.85 * (dx * right[0] + dy * right[1] + dz * right[2]) / distance;
+        const panner = this.ctx.createStereoPanner();
+        output = level.connect(panner);
+        panner.pan.value = 0.85 * (dx * right[0] + dy * right[1] + dz * right[2]) / distance;
       }
     }
     level.gain.value = gain;
@@ -97,7 +95,7 @@ class AudioEngine {
     source.start();
     return true;
   }
-  resume() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
+  resume() { if (this.ctx && this.ctx.state !== 'running') this.ctx.resume(); }
   setMaster(v) { if (this.master) this.master.gain.value = v; }
   noise() { const s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf; s.loop = true; s.start(); return s; }
   startEngine() {
@@ -124,7 +122,7 @@ class AudioEngine {
     this.engGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.12);
   }
   setEngineJet(jetId, thr, sf) {
-    if (!this.on || paused || state !== 'playing') return;
+    if (!this.on || game.paused || game.state !== 'playing') return;
     this.engineActive = true;
     const p = JET_ENG_PARAMS[jetId] || JET_ENG_PARAMS['FT-1'];
     const t = this.ctx.currentTime;
@@ -178,6 +176,10 @@ class AudioEngine {
   enemyGun(position) {
     if (!this.sample('cannon', 'enemy', 0.085, 0.78, 0.065, position)) this.blip(440, 0.05, 'sawtooth', 0.05, 280);
   }
+  wingGun()     { if (vary() < 0.5) this.blip(900, 0.035, 'square', 0.04, 560); }
+  wingMissile() { this.blip(320, 0.4, 'sawtooth', 0.06, 80); }
+  /** Point defense shot a missile down: the pilot's own or, a little lower, a wingman's. */
+  pointDefense(escort = false) { if (escort) this.blip(1400, 0.05, 'square', 0.06, 850); else this.blip(1500, 0.05, 'square', 0.07, 900); }
   missile(own = false, position) {
     if (this.sample('launch', own ? 'release' : 'incoming', own ? 0.36 : 0.14, own ? 1 : 0.82, 0.12, position)) return;
     this.burst(0.5, 0.22, 'lowpass', 1300, 220);
@@ -198,6 +200,13 @@ class AudioEngine {
   incoming() { this.blip(900, 0.1, 'square', 0.13); }
   warn()     { this.blip(720, 0.12, 'square', 0.12); }
   hit()      { this.blip(1300, 0.04, 'square', 0.08, 1700); }
+  crit()     { this.blip(1700, 0.05, 'sine', 0.09, 1250); }
+  /** Rises while the seeker locks on. */
+  locking(progress) { this.blip(820 + progress * 700, 0.04, 'square', 0.05); }
+  drone()    { this.warn(); this.blip(360, 0.18, 'sawtooth', 0.12, 140); }
+  bossCharge()    { this.warn(); this.blip(300, 0.2, 'sawtooth', 0.13, 90); }
+  bossVolley(pos) { this.missile(false, pos); this.blip(220, 0.3, 'sawtooth', 0.12, 70); }
+  bossPulse(pos)  { this.explode(true, pos); this.blip(120, 0.5, 'sine', 0.16, 40); }
   command(order) {
     const target = { ENGAGE: 1420, COVER: 960, REGROUP: 470, FREE: 680, strike: 1750, resupply: 1140, jam: 320 };
     this.radio();
@@ -205,9 +214,7 @@ class AudioEngine {
   }
   special(id, position) {
     if (!this.on || !this.master.gain.value) return;
-    const cue = SPECIAL_SOUNDS[id];
-    if (!cue) return;
-    const { clip, rate, gain = 0.29, from, to, duration, pulses = 1 } = cue;
+    const { clip, rate, gain = 0.29, from, to, duration, pulses = 1 } = SPECIALS[id].sound;
     if (position) { // distant specials share one quiet channel without the cockpit signal
       this.sample(clip, 'externalSpecial', gain * 0.45, rate, 0.24, position);
       return;
@@ -297,7 +304,7 @@ class AudioEngine {
   }
   tickAmbience() {
     if (!this.on) return;
-    const flying = state === 'playing' && !paused;
+    const flying = game.state === 'playing' && !game.paused;
     if (!flying) this.stopEngine();
     this.setRain(flying && weather.type === 'storm');
   }
@@ -327,4 +334,4 @@ class AudioEngine {
     cs.stop(cStart + 0.5);
   }
 }
-const audio = new AudioEngine();
+export const audio = new AudioEngine();

@@ -1,19 +1,26 @@
-// The range uses the live flight model, weapons and hit detection. Only the targets,
-// scoring and the clock are independent of the regular sortie and its rewards.
-function startRange() {
-  if (state !== 'hangar' || launchBlocked()) return;
-  g('modeChoice').classList.remove('show');
-  opMode = false;
-  startGame(selectedJet, 'range');
+/* SKYSTRIKE — range.js: the training range. It uses the live flight model, weapons and hits; targets, score and clock are its own.
+   What it shows is in ui-range.js. */
+import { clamp, RANGE_PASS_SECONDS, RANGE_SECONDS, rangeScore, rangeStage, terrainH } from './core.js';
+import { enemies, game, player, run } from './state.js';
+import { fwdOf, UPV } from './vec.js';
+import { cue, sound } from './cues.js';
+import { removeEnemy } from './enemies/common.js';
+import { droneKind } from './enemies/drone.js';
+import { createEnemy } from './enemies/index.js';
+
+/** The training flight, or null in every other mode. @type {{ pass: number, elapsed: number, hits: number, sweeps: number } | null} */
+export let rangeRun = null;
+export function beginRange() {
+  rangeRun = { pass: 0, elapsed: 0, hits: 0, sweeps: 0 };
+  game.betweenWaves = false;
+  player.group.position.y = 2000;
+  startRangePass();
 }
+export function endRange() { rangeRun = null; }
 
 function startRangePass() {
   // Remove expired contacts without crediting a kill or letting old locks follow a new target.
-  for (const e of enemies) {
-    e.alive = false;
-    clearLocks(e);
-    despawnEnemy(e);
-  }
+  enemies.forEach(removeEnemy);
   enemies.length = 0;
   const r = rangeRun;
   r.hits = 0;
@@ -27,19 +34,30 @@ function startRangePass() {
   for (const lane of [0, -1, 1]) {
     const base = origin.clone().addScaledVector(right, lane * 185);
     base.y += lane * 40;
-    const e = createEnemy('drone', base);
-    e.hp = e.maxHp = 1;
-    e.group.scale.setScalar(2);
-    e.track = { base, lane, right, forward };
-    moveRangeTarget(e, 0);
+    createEnemy('rangeTarget', base, { base, lane, right, forward });
   }
   player.bullets = player.maxBullets;
   player.missiles = player.maxMissiles;
-  if (r.pass % 4 === 1) showBanner(t('range.stage' + rangeStage(r.pass)));
+  if (r.pass % 4 === 1) cue.banner('range.stage' + rangeStage(r.pass));
 }
 
+/* The target is a drone that follows a drawn path and pays no usual reward. */
+/** @returns {KindSpec} */
+export function rangeTargetKind() {
+  return {
+    ...droneKind(), hp: () => 1, speed: 0, turnRate: 0, bracket: 'arcs',
+    size: 2, trail: undefined, draw(e, model, dt) { model.rotation.y += dt * 2; },
+    setup(e, path) {
+      e.path = path;
+      moveRangeTarget(e, 0);
+    },
+    update: moveRangeTarget,
+    scoreKill: scoreRangeTarget,
+  };
+}
+/** @param {Enemy} e */
 function moveRangeTarget(e, dt) {
-  const { base, lane, right, forward } = e.track;
+  const { base, lane, right, forward } = e.path;
   const stage = rangeStage(rangeRun.pass);
   const age = rangeRun.elapsed - (rangeRun.pass - 1) * RANGE_PASS_SECONDS;
   const pos = e.group.position;
@@ -51,93 +69,22 @@ function moveRangeTarget(e, dt) {
   pos.y = Math.max(pos.y + rise, terrainH(pos.x, pos.z) + 180);
   if (dt > 0) e.vel.subVectors(pos, e.vel).divideScalar(dt);
   else e.vel.copy(forward).multiplyScalar(150);
-  e.group.rotation.y += dt * 2;
 }
 
+/** @param {Enemy} e */
 function scoreRangeTarget(e) {
   const r = rangeRun;
   r.hits++;
   run.kills++;
-  if (r.hits === 3) { r.sweeps++; audio.power(); }
+  if (r.hits === 3) { r.sweeps++; sound.power(); }
   player.score = rangeScore(run.kills, r.sweeps);
-  despawnEnemy(e);
-  clearLocks(e);
+  removeEnemy(e);
 }
 
 // Advance only with active simulation time, including the final frame's impacts.
-function tickRange(dt) {
+export function tickRange(dt) {
   const r = rangeRun;
   r.elapsed += dt;
-  if (r.elapsed + 1e-8 >= RANGE_SECONDS) {
-    finishRange();
-    return;
-  }
-  if (r.elapsed + 1e-8 >= r.pass * RANGE_PASS_SECONDS) startRangePass();
-}
-
-function finishRange() {
-  const r = rangeRun;
-  const key = 'skystrike_range_' + player.jet.id;
-  const best = Number(store.get(key)) || 0;
-  const score = rangeScore(run.kills, r.sweeps);
-  if (score > best) store.set(key, String(score));
-  el.banner.classList.remove('show');
-  audio.stopEngine();
-  h2d.clearRect(0, 0, W, H);
-  g('gameover').querySelector('.gowrap').classList.add('range-result');
-  setTxt('go_pilot', jetText(player.jet, 'name'));
-  setTxt('go_score', score.toLocaleString());
-  setTxt('go_best', Math.max(score, best).toLocaleString());
-  setTxt('goLblWave', t('range.sweeps'));
-  setTxt('go_wave', r.sweeps + '/' + RANGE_PASSES);
-  setTxt('goLblKills', t('range.targets'));
-  setTxt('go_kills', run.kills + '/' + RANGE_PASSES * 3);
-  setTxt('goLblAcc', t('range.accuracy'));
-  showDebrief(t(score > best ? 'range.record' : 'range.complete'), true, true, RANGE_SECONDS);
-}
-
-function leaveRange() {
-  rangeRun = null;
-  g('gameover').querySelector('.gowrap').classList.remove('range-result', 'win');
-  setTxt('goLblWave', t('go.wave'));
-  setTxt('goLblKills', t('go.kills'));
-  setTxt('goLblAcc', t('go.accuracy'));
-  setTxt('lblRd', t('hud.rd'));
-}
-
-function drawRangeHud(ctx, cx, k) {
-  const r = rangeRun, left = RANGE_SECONDS - r.elapsed;
-  const width = Math.min(260 * k, W * 0.36);
-  ctx.save();
-  ctx.translate(cx, H < 450 ? 55 : 63);
-  ctx.fillStyle = 'rgba(4,12,18,.82)';
-  ctx.fillRect(-width / 2, -17, width, 36);
-  ctx.font = 'bold ' + Math.min(14, width / 15) + 'px ' + HUDFONT;
-  ctx.textAlign = 'center';
-  ctx.fillStyle = rgba(left <= 10 ? HUD.warn : HUD.ink, 1);
-  const label = r.hits === 3 ? t('range.bonus') : t('range.stage' + rangeStage(r.pass));
-  ctx.fillText(label + '   ' + fmtClock(left), 0, -4, width - 10);
-  const progress = clamp(r.pass - r.elapsed / RANGE_PASS_SECONDS, 0, 1);
-  ctx.fillStyle = rgba(r.hits === 3 ? HUD.ok : HUD.primary, 1);
-  ctx.fillRect(-width / 2, 16, width * progress, 3);
-  for (let i = 0; i < 3; i++) {
-    ctx.fillStyle = rgba(i < r.hits ? HUD.ok : HUD.ink, i < r.hits ? 1 : 0.32);
-    ctx.fillRect((i - 1) * 21 - 8, 7, 16, 4);
-  }
-  ctx.restore();
-}
-
-// Open arcs keep the target and the gun lead cue visible through the sight.
-function drawRangeSight(ctx, p, dist, k, locked) {
-  hudScaleAt(ctx, p.x, p.y, k);
-  const radius = clamp(16000 / Math.max(1, dist), 10, 23);
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = rgba(locked ? HUD.ok : HUD.reward, 0.95);
-  for (let i = 0; i < 4; i++) {
-    const angle = i * Math.PI / 2;
-    ctx.beginPath();
-    ctx.arc(p.x, p.y, radius, angle + 0.19, angle + Math.PI / 2 - 0.19);
-    ctx.stroke();
-  }
-  ctx.restore();
+  if (r.elapsed + 1e-8 >= RANGE_SECONDS) cue.rangeOver();
+  else if (r.elapsed + 1e-8 >= r.pass * RANGE_PASS_SECONDS) startRangePass();
 }

@@ -4,8 +4,8 @@
 //   modifiers  [{ id, effects }] — effects: lockWeather('fog'|'storm') / flares / missiles / extraAces / turnMul;
 //              name lives in i18n weekly.mod.<id> (+ '.d').
 //   waves      [{ id, pattern: [{n, formation?}…] }] — row i drives weekly wave i's fighter count.
-// New pack → `node scripts/validate-packs.mjs` + `npm test`.
-var CONTENT_PACKS = [
+// New pack → `npm test -- content-packs` lists what is wrong with it.
+export var CONTENT_PACKS = [
   {
     id: 'vanguard-geometry',
     version: 1,
@@ -43,4 +43,8 @@ var CONTENT_PACKS = [
     ],
   },
 ];
-if (typeof module !== 'undefined' && module.exports) module.exports = { CONTENT_PACKS };
+// Adds the packs' formations to FORMATIONS and collects their modifiers and wave plans.
+// A pack that fails its checks contributes nothing and never stops the game from loading.
+export const packRuntime = applyContentPacks(CONTENT_PACKS, FORMATIONS, WEEKLY_MODIFIERS);
+if (packRuntime.rejected.length) console.warn('[content-packs] rejected:', packRuntime.rejected);
+import { applyContentPacks, FORMATIONS, WEEKLY_MODIFIERS } from './core.js';

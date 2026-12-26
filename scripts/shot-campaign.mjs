@@ -3,7 +3,7 @@
    outro stamp) and both debriefs. Headless flight renders ~2-5 fps, so flight shots force Low gfx and
    fast-forward the sim with __ff(seconds).
    Usage: node scripts/shot-campaign.mjs [label] [all|menus|flight]   → .scratch/shots/<label>/<vp>-<screen>.png */
-import { launchGame, bootToHangar } from './lib/boot.mjs';
+import { launchGame } from './lib/boot.mjs';
 import { mkdir } from 'fs/promises';
 const label = process.argv[2] || 'after';
 const which = process.argv[3] || 'all';
@@ -12,27 +12,26 @@ await mkdir(out, { recursive: true });
 const vps = [{ n: 'desk', width: 1280, height: 800 }, { n: 'mob', width: 390, height: 844 }, { n: 'land', width: 844, height: 390 }];
 for (const vp of vps) {
   if (which === 'flight' && vp.n === 'mob') continue;
-  const { page, port, close } = await launchGame({ viewport: { width: vp.width, height: vp.height } });
-  const errs = [];
-  page.on('pageerror', e => errs.push('PAGEERR ' + e.message));
-  page.on('console', m => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()); });
-  await bootToHangar(page, { port, returnToHangar: true });
+  const { page, boot, errors: errs, close } = await launchGame({ draw: true, live: true, viewport: { width: vp.width, height: vp.height } });
+  await boot();
   await page.evaluate(() => {
     OPERATIONS[0].levels.forEach((l, i) => campaignClearLevel('sarai', i, l.id, 12000, 3));
     const op = OPERATIONS[1];
     [3, 2].forEach((st, i) => campaignClearLevel('kessel', i, op.levels[i].id, 12000, st));
     window.__ff = seconds => {
       const dt = 1 / 30;
-      for (let t = 0; t < seconds && state === 'playing' && player; t += dt) {
+      for (let t = 0; t < seconds && game.state === 'playing' && player; t += dt) {
         stepFlight(dt);
+        tickEnding(dt);
         updateDom(dt, hudViewState());
       }
     };
   });
-  if (which === 'flight') await page.evaluate(() => { if (typeof applySetting === 'function') applySetting('gfx', 'low'); });
+  // The effects of Low, but every pixel: drawing is so slow here that the game would soon draw fewer (engine.js fitSharpness).
+  if (which === 'flight') await page.evaluate(() => { changeSetting('gfxQuality', 'low'); settings.gfxQuality = 'high'; });
   const shot = async (name, fn, wait) => { await page.evaluate(fn); await page.waitForTimeout(wait || 700); await page.screenshot({ path: out + vp.n + '-' + name + '.png' }); };
   if (which !== 'flight') {
-    await shot('opsSelect', () => { opMode = true; openOperationsSelect(); });
+    await shot('opsSelect', () => { settings.opMode = true; openOperationsSelect(); });
     await shot('opLore', () => openOperationLore('kessel'));
     await shot('levelMap', () => openLevelMap('kessel'));
     await shot('levelMapSel', () => { const n = document.querySelector('.cw-node[data-idx="1"]'); n && n.click(); });
@@ -40,13 +39,12 @@ for (const vp of vps) {
     await shot('briefingBoss', () => openBriefing('kessel', 4));
   }
   if (vp.n !== 'mob' && which !== 'menus') {
-    await page.evaluate(() => { try { localStorage.setItem('skystrike_seenMissionType_sweep', '1'); } catch (e) {} opMode = true; openBriefing('kessel', 3); launchLevel('kessel', 3); });
-    await page.evaluate(() => { tutorial.active = false; tutorial.done = true; if (el.tut) el.tut.classList.remove('show'); });
+    await page.evaluate(() => { try { localStorage.setItem('skystrike_seenMissionType_sweep', '1'); } catch (e) {} settings.opMode = true; openBriefing('kessel', 3); launchLevel('kessel', 3); });
     await page.evaluate(() => __ff(1.2)); await page.waitForTimeout(1500); await page.screenshot({ path: out + vp.n + '-flight-intro.png' });
     await page.evaluate(() => __ff(3)); await page.waitForTimeout(1500); await page.screenshot({ path: out + vp.n + '-flight-comms.png' });
     await page.evaluate(() => { __ff(1); enemies.filter(e => e.alive).forEach(e => killEnemy(e, true)); __ff(16); });
     await page.waitForTimeout(1500); await page.screenshot({ path: out + vp.n + '-flight-escort.png' });
-    await page.evaluate(() => { beginCampaignEnd('fail', 'convoyLost'); __ff(0.6); });
+    await page.evaluate(() => { beginEnding('fail', 'convoyLost'); __ff(0.6); });
     await page.waitForTimeout(1200); await page.screenshot({ path: out + vp.n + '-flight-outro.png' });
     await page.evaluate(() => __ff(2.4)); await page.waitForTimeout(900); await page.screenshot({ path: out + vp.n + '-levelFailed.png' });
     await page.evaluate(() => { openBriefing('kessel', 3); launchLevel('kessel', 3); __ff(3); enemies.filter(e => e.alive).forEach(e => killEnemy(e, true)); mission.timer = 0.3; __ff(1); enemies.filter(e => e.alive).forEach(e => killEnemy(e, true)); __ff(1); enemies.filter(e => e.alive).forEach(e => killEnemy(e, true)); __ff(4); });

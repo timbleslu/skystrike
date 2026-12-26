@@ -1,6 +1,6 @@
 # ADR-0003 — Staged ESM + GameState migration (deferred)
 
-**Status:** Proposed / Deferred → scheduled after deployment (see [ADR-0004](./0004-web-stack-confirmed.md))
+**Status:** Done by [ADR-0007](./0007-es-modules-without-a-build.md) (2026-12-25)
 
 > **Update (2026-06-20):** [ADR-0004](./0004-web-stack-confirmed.md) confirmed the web stack and identified this migration as the real lever behind "won't limit functionality" + the on-ramp to multiplayer. Deferral rationale #3 below ("live game shipping to iOS → a regression reaches production") is now **weaker**: iOS/App Store is no longer a goal, and the Vercel web deploy is trivially revertible. The incremental, screenshot-gated approach under "If revisited later" still stands.
 

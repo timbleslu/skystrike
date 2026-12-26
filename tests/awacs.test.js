@@ -1,7 +1,6 @@
-'use strict';
 // AWACS support calls (F10) are COOLDOWN-GATED, not RP-costed (balance pass 2026-06): they used to draw
-const assert = require('assert');
-const { awacsCall, AWACS_COOLDOWNS, AWACS_USES_MAX } = require('../js/core.js');
+import assert from 'node:assert';
+import { awacsCall, AWACS_COOLDOWNS, AWACS_USES_MAX } from '../js/core.js';
 
 const fresh = () => ({ uses: { strike: 0, resupply: 0, jam: 0 }, last: { strike: 0, resupply: 0, jam: 0 } });
 

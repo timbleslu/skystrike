@@ -1,15 +1,13 @@
-'use strict';
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
-global.store = { get() { return null; }, set() {} };
-const { SKINS } = require('../js/meta.js');
-const { JETS } = require('../js/roster.js');
+import assert from 'node:assert';
+import fs from 'node:fs';
+import path from 'node:path';
+import { SKINS } from '../js/meta.js';
+import { JETS } from '../js/roster.js';
 
 const models = [...JETS, { id: 'BOMBER', shape: 'BOMBER' }];
 const zones = ['hull', 'hull_lower', 'panel', 'canopy', 'radome', 'intake', 'nozzle', 'accent'];
 for (const { id, shape } of models) {
-  const bytes = fs.readFileSync(path.join(__dirname, '../assets/jets', shape.toLowerCase() + '.glb'));
+  const bytes = fs.readFileSync(path.join(import.meta.dirname, '../assets/jets', shape.toLowerCase() + '.glb'));
   const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + bytes.readUInt32LE(12)));
   const names = new Set(gltf.materials.map(material => material.name));
   for (const skin of SKINS[id] || []) {

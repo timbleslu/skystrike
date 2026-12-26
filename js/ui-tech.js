@@ -1,8 +1,21 @@
 /* SKYSTRIKE — tech-tree screen, frontier draft, armory, wing picker, deploy. */
+import { DRAFT_OFFER_N, draftOffer, frontierEligible, prereqPath, reqSatisfied, routesToWingPicker } from './core.js';
+import { makeRng } from './random.js';
+import { JETS } from './roster.js';
+import { game, player, run } from './state.js';
+import { FAM_C, TECH_BY_ID, TECH_TAB_NODES, TECH_TREE } from './upgrades.js';
+import { react } from './feedback.js';
+import { jetText, t, techText, tf } from './i18n.js';
+import { audio } from './audio.js';
+import { clock } from './engine.js';
+import { g, showBanner } from './ui-hud.js';
+import { capWeeklyAmmo } from './player.js';
+import { openLevelMap } from './ui-campaign.js';
+import { isTouchEnabled } from './controls.js';
+
 let techPanMoved = false;     // set while dragging to pan the tree (suppresses the click)
 const TECH_COLW = 160, TECH_ROWH = 130, TECH_NODEW = 152, TECH_NODEH = 104, TECH_PAD = 28;
-const TECH_TAB_NODES = TECH_TREE.filter(n => !n.tab || n.tab === 'tech');
-let techTab = 'tech';
+export let techTab = 'tech';
 function owns(id) { return player.tech.indexOf(id) >= 0; }
 function repeatCount(node) { return player.techRepeat[node.id] || 0; }
 function nodeCost(node) { return node.repeat ? node.cost + (node.costStep || 0) * repeatCount(node) : node.cost; }
@@ -11,14 +24,14 @@ function nodeCost(node) { return node.repeat ? node.cost + (node.costStep || 0) 
    per visit. PIN biases the offer toward a goal's prereq path; REROLL once per visit; PITY force-includes a
    long-skipped node. Pure logic in core.js (frontierEligible/prereqPath/draftOffer). Reset in startGame(). */
 let draftState = { seed: 0, visit: 0, offer: [], rerollUsed: false, pin: null, pity: {} };
-function resetDraftState() {
-  draftState = { seed: (Math.random() * 0x7fffffff) | 0, visit: 0, offer: [], rerollUsed: false, pin: null, pity: {} };
+export function resetDraftState() {
+  draftState = { seed: run.seed, visit: 0, offer: [], rerollUsed: false, pin: null, pity: {} };
 }
 function inOffer(id) { return draftState.offer.indexOf(id) >= 0; }
 function draftFrontier() {
   return frontierEligible(TECH_TAB_NODES, {
     owns,
-    reqSatisfied: (n) => reqSatisfied(n, owns, TECH_BY_ID, groundWar),
+    reqSatisfied: (n) => reqSatisfied(n, owns, TECH_BY_ID, run.rules.groundWar),
     applicable: (n) => { const s = nodeState(n); return s !== 'hidden' && s !== 'na' && s !== 'bought'; },
   });
 }
@@ -38,16 +51,17 @@ function nextDraftVisit() {
 }
 function inFrontierOf(frontier) { const s = new Set(frontier); return (id) => s.has(id); }
 function nodeState(node) {
-  if (node.ground && !groundWar) return 'hidden';
+  if (node.ground && !run.rules.groundWar) return 'hidden';
   if (!node.repeat && owns(node.id)) return 'bought';
   if (node.ok && !node.ok(player)) return 'na';
-  if (!reqSatisfied(node, owns, TECH_BY_ID, groundWar)) return 'locked';
+  if (!reqSatisfied(node, owns, TECH_BY_ID, run.rules.groundWar)) return 'locked';
   return player.tp >= nodeCost(node) ? 'avail' : 'cantafford';
 }
-function bindTechControls() {
+export function bindTechControls() {
   g('wpCancel').addEventListener('click', () => { closeWingPicker(); audio.ui('back'); });
   const td = g('techDeploy'); if (td) td.addEventListener('click', deployFromTech);
   const trr = g('techReroll'); if (trr) trr.addEventListener('click', rerollDraft);
+  document.querySelectorAll('.tech-tab').forEach(tab => tab.addEventListener('click', () => switchTechTab(tab.dataset.tab)));
   const tg = g('techgrid');
   if (tg) {
     let panning = false, sx = 0, sy = 0, sl = 0, stp = 0;
@@ -58,18 +72,16 @@ function bindTechControls() {
   }
 }
 
-function openTechScreen() {
+export function openTechScreen() {
   if (!player) return;
-  techTab = 'tech';
   audio.ui('open');
   nextDraftVisit();
-  document.querySelectorAll('.tech-tab').forEach(b => { b.classList.toggle('active', b.dataset.tab === 'tech'); b.onclick = () => switchTechTab(b.dataset.tab); });
-  renderTechTree(true);
-  choosingUpgrade = true; paused = true;
+  game.choosingUpgrade = true; game.paused = true;
   // #upgrade is a MODAL over play or the level map with context-dependent teardown (deployFromTech), so it
   // stays outside the nav.js router's "hide current + show new" model.
   g('touchControls').classList.remove('show');
   g('upgrade').classList.add('show');
+  showTechTab('tech');   // once it is on the screen: before that it cannot scroll to the offers
 }
 function nodeXY(node) { return { left: TECH_PAD + node.x * TECH_COLW, top: TECH_PAD + node.y * TECH_ROWH }; }
 function nodeBody(n, costTxt) {
@@ -79,7 +91,7 @@ function nodeBody(n, costTxt) {
     '<span class="tn-cost">' + costTxt + '</span>';
 }
 function repeatBadge(n) { return n.repeat ? '<span class="tn-rep">×' + repeatCount(n) + '</span>' : ''; }
-function renderTechTree(recenter) {
+export function renderTechTree(recenter) {
   const rv = g('rpval'); if (rv) rv.textContent = Math.floor(player.tp).toLocaleString();
   const grid = g('techgrid'); if (!grid) return;
   let maxX = 0, maxY = 0; for (const n of TECH_TAB_NODES) { if (n.x > maxX) maxX = n.x; if (n.y > maxY) maxY = n.y; }
@@ -128,22 +140,29 @@ function renderTechTree(recenter) {
   cv.querySelectorAll('.tnode.avail.offered').forEach(el => el.addEventListener('click', () => { if (techPanMoved) { techPanMoved = false; return; } buyNode(TECH_BY_ID[el.dataset.id]); }));
   cv.querySelectorAll('.tnode:not(.offered):not(.bought)').forEach(el => el.addEventListener('click', () => { if (techPanMoved) { techPanMoved = false; return; } togglePin(el.dataset.id); }));
   renderDraftBar();
-  if (recenter) {
-    const rootCX = TECH_PAD + 3 * TECH_COLW + TECH_NODEW / 2;
-    grid.scrollLeft = Math.max(0, rootCX - grid.clientWidth / 2);
-    grid.scrollTop = 0;
-  }
+  if (recenter) showOffers(grid);
 }
-function renderDraftBar() {
-  const hint = g('techhint');
-  if (hint && techTab === 'tech') hint.textContent = t('tech.hintTree');
+/* Scrolls to where most offers are whole in sight: the middle of two of them, or of one. Of equal places the one nearest to the middle of all. */
+function showOffers(grid) {
+  const cards = [...grid.querySelectorAll('.offered')].map(c => ({ x: c.offsetLeft + c.offsetWidth / 2, y: c.offsetTop + c.offsetHeight / 2, w: c.offsetWidth / 2, h: c.offsetHeight / 2 }));
+  if (!cards.length) return;
+  const halfW = grid.clientWidth / 2, halfH = grid.clientHeight / 2;
+  const mean = axis => cards.reduce((sum, c) => sum + c[axis], 0) / cards.length, midX = mean('x'), midY = mean('y');
+  const whole = spot => cards.filter(c => Math.abs(c.x - spot.x) + c.w <= halfW && Math.abs(c.y - spot.y) + c.h <= halfH).length;
+  const off = spot => Math.hypot(spot.x - midX, spot.y - midY);
+  const [best] = cards.flatMap(a => cards.map(b => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }))).sort((a, b) => whole(b) - whole(a) || off(a) - off(b));
+  grid.scrollLeft = best.x - halfW;
+  grid.scrollTop = best.y - halfH;
+}
+export function renderDraftBar() {
+  g('techhint').textContent = t(techTab === 'armory' ? 'tech.hintArmory' : 'tech.hintTree');
+  g('draftBar').style.display = techTab === 'armory' ? 'none' : '';
   const pinEl = g('draftPin');
   if (pinEl) {
     pinEl.textContent = draftState.pin ? tf('tech.pinned', { name: techText(TECH_BY_ID[draftState.pin], 'name') }) : t('tech.pinHint');
     pinEl.classList.toggle('active', !!draftState.pin);
   }
-  const dep = g('techDeploy');
-  if (dep) dep.textContent = t('tech.deployBank');
+  g('techDeploy').textContent = fromLevelMap() ? '◀ ' + t('campaign.map') : t('tech.deploy');
   const rr = g('techReroll');
   if (rr) { rr.disabled = draftState.rerollUsed; rr.textContent = t('tech.reroll'); }
 }
@@ -159,14 +178,13 @@ function rerollDraft() {
   draftState.rerollUsed = true;
   rollDraftOffer(draftState.visit * 7 + 1);
   audio.ui('reroll');
-  if (techTab === 'tech') renderTechTree(false);
+  if (techTab === 'tech') renderTechTree(true);
 }
-function renderArmory() {
+export function renderArmory() {
   if (!player) return;
   const rv = g('rpval'); if (rv) rv.textContent = Math.floor(player.tp).toLocaleString();
   const grid = g('techgrid'); if (!grid) return;
-  const hint = g('techhint');
-  if (hint) hint.textContent = t('tech.hintArmory');
+  renderDraftBar();
   let html = '<div class="armory-grid">';
   for (const n of TECH_TREE) {
     if (n.tab !== 'armory') continue;
@@ -182,17 +200,21 @@ function renderArmory() {
 }
 function switchTechTab(tab) {
   if (tab !== techTab) audio.ui('tab');
+  showTechTab(tab);
+}
+function showTechTab(tab) {
   techTab = tab;
   document.querySelectorAll('.tech-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-  if (tab === 'armory') renderArmory();
-  else renderTechTree(true);
+  if (tab === 'tech') { renderTechTree(true); return; }
+  renderArmory();
+  g('techgrid').scrollTop = 0;
 }
 let pendingWingNode = null;
 
 // ARMORY buys freely; TECH buys only offered nodes, then re-rolls a fresh offer so RP can keep being spent.
 // Wing nodes (core.js WING_NODES) go through the jet picker first.
 function buyNode(node) {
-  if (!choosingUpgrade || !player || !node) return;
+  if (!game.choosingUpgrade || !player || !node) return;
   if (nodeState(node) !== 'avail' || (techTab === 'tech' && !inOffer(node.id))) { audio.ui('deny'); return; }
   if (routesToWingPicker(node.id)) { openWingPicker(node); return; }
   commitNode(node);
@@ -200,16 +222,16 @@ function buyNode(node) {
 }
 function rerollAfterPick() {
   nextDraftVisit();
-  renderTechTree(false);
+  renderTechTree(true);
 }
 
-function commitNode(node) {
+function commitNode(node, wingShape) {
   player.tp -= nodeCost(node);
-  node.apply(player);
+  node.apply(player, wingShape);
   capWeeklyAmmo(player);
   if (node.repeat) { player.techRepeat[node.id] = repeatCount(node) + 1; }
   else { player.tech.push(node.id); player.upgrades.push(node.id); }
-  audio.ui('buy'); empFlash = 0.26;
+  audio.ui('buy'); react('flash', 0.26);
   showBanner(tf('banner.researched', { name: techText(node, 'name') }));
   if (techTab === 'tech') { draftState.pity[node.id] = 0; return; }
   renderArmory();
@@ -231,23 +253,24 @@ function confirmWingPick(i) {
   const node = pendingWingNode;
   closeWingPicker();
   if (!node) return;
-  pendingWingShape = JETS[i].shape;
-  commitNode(node);
-  if (choosingUpgrade && techTab === 'tech') rerollAfterPick();
+  commitNode(node, JETS[i].shape);
+  if (game.choosingUpgrade && techTab === 'tech') rerollAfterPick();
 }
 
 function closeWingPicker() {
   pendingWingNode = null;
   g('wingpick').classList.remove('show');
 }
-function deployFromTech() {
-  if (!choosingUpgrade) return;
+/* The shop also opens from the campaign's map, between two missions. */
+function fromLevelMap() { return game.campaignPlayerOpId && !game.campaignMode; }
+export function deployFromTech() {
+  if (!game.choosingUpgrade) return;
   g('upgrade').classList.remove('show');
-  choosingUpgrade = false; paused = false;
+  game.choosingUpgrade = false; game.paused = false;
   clock.getDelta();   // swallow the paused interval so dt doesn't spike
-  if (isTouchEnabled && state === 'playing') g('touchControls').classList.add('show');
-  if (campaignPlayerOpId && !campaignMode) { openLevelMap(campaignOpId); return; }   // opened from the level map → return to it
-  betweenWaves = true; waveTimer = 1.4;
-  showBanner(tf('banner.waveInbound', { n: wave + 1 }));
+  if (isTouchEnabled && game.state === 'playing') g('touchControls').classList.add('show');
+  if (fromLevelMap()) { openLevelMap(game.campaignOpId); return; }
+  game.betweenWaves = true; game.waveTimer = 1.4;
+  showBanner(tf('banner.waveInbound', { n: game.wave + 1 }));
   audio.ui('launch');
 }

@@ -1,6 +1,5 @@
-'use strict';
-const assert = require('assert');
-const { MISSIONS, missionForSector, startMission, missionKill, tickMission } = require('../js/missions.js');
+import assert from 'node:assert';
+import { MISSIONS, missionForSector, startMission, missionKill, tickMission } from '../js/missions.js';
 
 assert.strictEqual(missionForSector('FURBALL'), 'sweep');
 assert.strictEqual(missionForSector('SWEEP'), 'sweep');

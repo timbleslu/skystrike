@@ -1,23 +1,22 @@
 // CF content-factory — validatePack / applyContentPacks / weeklyEffectsFor / weeklyWavePattern /
-const assert = require('assert');
-const {
+import assert from 'node:assert';
+import {
   FORMATIONS, formationSlots, WEEKLY_MODIFIERS, weeklyModifiers,
-  validatePack, applyContentPacks, weeklyEffectsFor, weeklyWavePattern,
-} = require('../js/core.js');
-const { CONTENT_PACKS } = require('../js/content-packs.js');
+  validatePack, applyContentPacks, weeklyEffectsFor, weeklyWavePattern
+} from '../js/core.js';
+import { CONTENT_PACKS, packRuntime } from '../js/content-packs.js';
+import { I18N } from '../js/lang/messages.js';
 
 const baseIds = WEEKLY_MODIFIERS.map(m => m.id);
 const freshForms = () => JSON.parse(JSON.stringify(FORMATIONS));
 
 {
-  const forms = freshForms();
-  const rt = applyContentPacks(CONTENT_PACKS, forms, WEEKLY_MODIFIERS);
-  assert.strictEqual(rt.rejected.length, 0, 'no shipped pack is rejected: ' + JSON.stringify(rt.rejected));
-  assert.strictEqual(rt.applied.length, CONTENT_PACKS.length, 'every shipped pack applies');
-  assert.ok(forms.diamond && forms.spear && forms.phalanx && forms.column, 'pack formations merged');
-  assert.ok(FORMATIONS.vee && !FORMATIONS.diamond, 'merge mutates only the passed table, not the base');
-  assert.strictEqual(rt.modPool.length, WEEKLY_MODIFIERS.length + 4, 'weekly pool extended by the 4 iron-skies modifiers');
-  assert.strictEqual(rt.wavePatterns.length, 2, 'both wave patterns collected');
+  // content-packs.js merges the shipped packs into the game's own tables when it loads
+  assert.deepStrictEqual(packRuntime.rejected, [], 'no shipped pack is rejected');
+  assert.strictEqual(packRuntime.applied.length, CONTENT_PACKS.length, 'every shipped pack applies');
+  assert.ok(FORMATIONS.vee && FORMATIONS.diamond && FORMATIONS.spear && FORMATIONS.phalanx && FORMATIONS.column, 'pack formations merged');
+  assert.strictEqual(packRuntime.modPool.length, WEEKLY_MODIFIERS.length + 4, 'weekly pool extended by the 4 iron-skies modifiers');
+  assert.strictEqual(packRuntime.wavePatterns.length, 2, 'both wave patterns collected');
 }
 
 {
@@ -99,7 +98,6 @@ const freshForms = () => JSON.parse(JSON.stringify(FORMATIONS));
 }
 
 {
-  const I18N = require('./lib/i18n.js').loadI18N();
   for (const pk of CONTENT_PACKS) for (const m of (pk.modifiers || [])) {
     for (const suffix of ['', '.d']) {
       const key = 'weekly.mod.' + m.id + suffix;

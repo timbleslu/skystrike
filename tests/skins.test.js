@@ -1,16 +1,12 @@
-'use strict';
 // Guards the per-jet skin set (plain default + 2 designed liveries) + the paint resolver.
-let _kv = {};
-global.store = { get(k) { return k in _kv ? _kv[k] : null; }, set(k, v) { _kv[k] = String(v); } };
-global.devUnlockAll = false;
-
-const assert = require('assert');
-const {
+import assert from 'node:assert';
+import { saved } from './lib/browser-storage.js';
+import {
   SKINS, resolveSkin, jetPaint, selectedSkin, setSkin, skinOwned,
-  freshMeta, loadMeta, saveMeta, META_KEY,
-} = require('../js/meta.js');
+  freshMeta, loadMeta, saveMeta, META_KEY
+} from '../js/meta.js';
 
-function setMeta(obj) { _kv[META_KEY] = JSON.stringify(obj); loadMeta(); }
+function setMeta(obj) { saved[META_KEY] = JSON.stringify(obj); loadMeta(); }
 
 const TEXTURELESS = ['FT-1', 'F-47', 'J-20', 'J-36', 'J-50', 'EFT', 'FA18'];
 

@@ -1,84 +1,71 @@
-/* SKYSTRIKE — prefs.js: player-settings registry + generic save-heal. Require-safe: the setting globals
-   (globals.js), apply fns, clamp and store are only referenced inside functions, resolved at call time. */
+/* SKYSTRIKE — prefs.js: the player's saved choices. SETTINGS gives each one a default and the values it accepts;
+   `settings` holds the current ones. ui-settings.js binds the controls and refreshes the screen after a change. */
+import { store } from './storage.js';
+import { clamp } from './core.js';
+import { JETS } from './roster.js';
 
-// Loading a save only parses and assigns. Changes from the UI also run the
-// ordered hooks (graphics tier before quality) and persist the resulting state.
-function boolSetting(id, def, set) {
-  return { id, key: id, def, set, accept: v => typeof v === 'boolean', parse: Boolean, apply: null };
-}
-function numberSetting(id, def, parse, set, apply = null) {
-  return { id, key: id, def, set, parse, accept: v => typeof v === 'number', apply };
-}
-function choiceSetting(id, choices, set, apply = null, key = id) {
-  return { id, key, def: choices[0], set, accept: v => choices.includes(v), parse: v => v, apply };
-}
+const KEY = 'skystrike_settings';
+const toggle = def => ({ def, accept: v => typeof v === 'boolean', clean: Boolean });
+const number = (def, min, max) => ({ def, accept: v => typeof v === 'number', clean: v => clamp(v, min, max) });
+const whole = (def, min, max) => ({ def, accept: v => typeof v === 'number', clean: v => clamp(v | 0, min, max) });
+const choice = (...options) => ({ def: options[0], accept: v => options.includes(v), clean: v => v });
+const touch = 'ontouchstart' in globalThis;   // phones start with a smaller HUD and denser menus
 
-// First choice is the default. Language, device scales and slot two load in ui-settings.js.
-const SETTINGS = [
-  boolSetting('muted', false, v => muted = v),
-  boolSetting('invertY', false, v => invertY = v),
-  boolSetting('autoLock', false, v => autoLock = v),
-  boolSetting('startWingman', true, v => startWingman = v),
-  boolSetting('devUnlockAll', false, v => devUnlockAll = v),
-  boolSetting('devUnlockLevels', false, v => devUnlockLevels = v),
-  boolSetting('devUnlocked', false, v => devUnlocked = v),
-  boolSetting('mouseFlight', false, v => mouseFlight = v),
-  boolSetting('rivalEnabled', true, v => rivalEnabled = v),
-  boolSetting('groundWar', true, v => groundWar = v),
-  boolSetting('opMode', false, v => opMode = v),
-  boolSetting('gunLead', true, v => gunLead = v),
-  boolSetting('aimAssist', true, v => aimAssist = v),
-  boolSetting('haptics', true, v => haptics = v),
-  numberSetting('volume', 0.55, v => clamp(v, 0, 1), v => volume = v),
-  numberSetting('aimStrength', 3, v => clamp(v | 0, 1, 5), v => aimStrength = v),
-  numberSetting('controlSensitivity', 1.0, v => clamp(v, 0.5, 2.0), v => controlSensitivity = v),
-  numberSetting('buttonOpacity', 0.8, v => clamp(v, 0.4, 1.0), v => buttonOpacity = v, ['applyButtonStyle']),
-  numberSetting('difficulty', 1, v => clamp(v | 0, 0, 2), v => difficulty = v),
-  numberSetting('timeOfDay', 0, v => clamp(v | 0, 0, 2), v => timeOfDay = v),
-  numberSetting('selectedJet', 0, v => clamp(v | 0, 0, JETS.length - 1), v => selectedJet = v),
-  choiceSetting('controlScheme', ['auto', 'pointer', 'rate'], v => controlScheme = v),
-  choiceSetting('mobileControl', ['touch', 'motion'], v => mobileControl = v),
-  choiceSetting('motionAggression', ['balanced', 'casual', 'direct'], v => motionAggression = v),
-  choiceSetting('buttonLayout', ['right', 'left', 'compact'], v => buttonLayout = v, ['applyButtonStyle']),
-  choiceSetting('unitSystem', ['imperial', 'metric'], v => unitSystem = v, ['applyUnitLabels']),
-  choiceSetting('gfx', ['auto', 'low', 'medium', 'high'], v => gfxQuality = v, ['refreshGfxTier', 'applyGfxQuality'], 'gfxQuality'),
+export const SETTINGS = {
+  lang: choice('EN', 'ZH', 'KO'),
+  // sound
+  volume: number(0.55, 0, 1),
+  musicVolume: number(0.6, 0, 1),                 // under the master volume; 0 also stops the downloads
+  muted: toggle(false),
+  // screen
+  hudScale: number(touch ? 0.8 : 1, 0.6, 1.6),    // in-flight HUD
+  uiScale: number(touch ? 0.65 : 1, 0.5, 1.6),    // menus
+  gfxQuality: choice('auto', 'low', 'medium', 'high'),
+  unitSystem: choice('imperial', 'metric'),
+  // steering
+  controlScheme: choice('auto', 'pointer', 'rate'),
+  controlSensitivity: number(1, 0.5, 2),
+  invertY: toggle(false),
+  mouseFlight: toggle(false),
+  mobileControl: choice('touch', 'motion'),
+  motionAggression: choice('balanced', 'casual', 'direct'),
+  haptics: toggle(true),
+  buttonOpacity: number(0.8, 0.4, 1),
+  buttonLayout: choice('right', 'left', 'compact'),
+  // flying
+  difficulty: whole(1, 0, 2),                     // index into DIFFS
+  gunLead: toggle(true),
+  aimAssist: toggle(true),
+  aimStrength: whole(3, 1, 5),                    // 5 = forcing
+  autoLock: toggle(false),
+  startWingman: toggle(true),
+  rivalEnabled: toggle(true),
+  groundWar: toggle(true),
+  // hangar
+  selectedJet: whole(0, 0, JETS.length - 1),      // index into JETS
+  special2Id: { def: /** @type {string | null} */ (null), accept: v => v === null || typeof v === 'string', clean: v => v },
+  timeOfDay: whole(0, 0, 2),                      // index into TODS; campaign levels choose their own
+  opMode: toggle(false),                          // the last mode chosen was Operations, not Endless
+  devUnlocked: toggle(false),
+  devUnlockAll: toggle(false),
+  devUnlockLevels: toggle(false),
+};
+/** @type {{ [id in keyof typeof SETTINGS]: (typeof SETTINGS)[id]['def'] }} */
+export const settings = /** @type {any} */ (Object.fromEntries(Object.entries(SETTINGS).map(([id, row]) => [id, row.def])));
+
+// '0' until the first flight has begun. Saves from before that mark existed have settings only.
+const onboarded = store.get('skystrike_onboarded');
+export const isReturningPlayer = onboarded ? onboarded === '1' : !!store.get(KEY);
+
+export function loadSettings() {
+  let saved;
+  try { saved = JSON.parse(store.get(KEY)); } catch (e) {}
+  for (const id in SETTINGS) if (SETTINGS[id].accept(saved?.[id])) settings[id] = SETTINGS[id].clean(saved[id]);
+}
+export function saveSettings() { store.set(KEY, JSON.stringify(settings)); }
+
+export const DIFFS = [
+  { key: 'ROOKIE',  dmg: 0.6, fire: 1.35, missile: 1.5, count: -1, hp: 1.3 },
+  { key: 'VETERAN', dmg: 1.0, fire: 1.0,  missile: 1.0, count: 0,  hp: 1.0 },
+  { key: 'ACE',     dmg: 1.5, fire: 0.72, missile: 0.7, count: 1,  hp: 0.85 },
 ];
-
-function settingById(id) {
-  return SETTINGS.find(row => row.id === id) || null;
-}
-function runSettingApply(id) {
-  for (const name of settingById(id)?.apply || []) globalThis[name]?.();
-}
-function applySetting(id, value) {
-  const row = settingById(id);
-  if (!row) return;
-  row.set(row.parse(value));
-  runSettingApply(id);
-  if (typeof saveSettings === 'function') saveSettings();
-}
-function loadSettingsFold(saved) {
-  for (const row of SETTINGS) {
-    const raw = saved?.[row.key];
-    if (row.accept(raw)) row.set(row.parse(raw));
-  }
-}
-
-/* Read a flat JSON blob; if it passes opts.valid (default: any object), fill every top-level key that is
-   null or typeof-mismatched vs freshFn(), else return fresh wholesale. Never wipes un-modeled keys. */
-function loadHealed(key, freshFn, opts) {
-  opts = opts || {};
-  var fresh = freshFn();
-  var parsed;
-  try { parsed = JSON.parse(store.get(key) || 'null'); } catch (e) { parsed = null; }
-  var valid = opts.valid || function (o) { return !!(o && typeof o === 'object'); };
-  if (!valid(parsed)) return fresh;
-  for (var k in fresh) {
-    if (parsed[k] == null || typeof parsed[k] !== typeof fresh[k]) parsed[k] = fresh[k];
-  }
-  return parsed;
-}
-
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { SETTINGS, settingById, loadHealed };
-}

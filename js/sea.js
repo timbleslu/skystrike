@@ -5,6 +5,11 @@
    (and its overcast lid), so the sea mirrors the real sky; GGX sun glitter whose roughness widens with
    distance (a long glitter path at dusk); shelf colour from the coast mask, shoreline surf and storm
    whitecaps from the map's foam channel. */
+import * as THREE from '../vendor/three.module.min.js';
+import { clamp, SEA_LEVEL_Y, terrainH } from './core.js';
+import { renderer, TERRAIN_SIZE } from './engine.js';
+import { bakeTexture } from './gfx-textures.js';
+import { atmoUniforms, SKY_SCALE, skyMat } from './atmosphere.js';
 // Coast mask: R = land coverage (blurred, for surf), G = shelf depth (1 = shore, 0 = ≥170 m deep). Built on the
 // CPU once; cached + userData.shared so disposeGroup and tier swaps never free it.
 let FOAMMASK = null;
@@ -70,7 +75,7 @@ function waterNormalTex() {
 }
 
 // The fragment MUST end with #include <tonemapping_fragment> then #include <colorspace_fragment>.
-function buildSeaMat(cfg) {
+export function buildSeaMat(cfg) {
   const waveOct = cfg.waveOct, normOct = cfg.normOct, foam = cfg.foam, reflect = cfg.reflect;
   const waves = SEA_WAVES.slice(0, waveOct <= 3 ? 3 : waveOct === 4 ? 4 : 6);
   const f = (v) => v.toFixed(5);

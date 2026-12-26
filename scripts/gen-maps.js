@@ -10,10 +10,10 @@
    Self-contained — no network, no external map/tile API. Run:  node scripts/gen-maps.js
    Output is committed by the integrator; this script just guarantees the files exist on disk. */
 
-const fs = require('fs');
-const path = require('path');
+import fs from 'node:fs';
+import path from 'node:path';
 
-const OUT_DIR = path.join(__dirname, '..', 'assets', 'maps');
+const OUT_DIR = path.join(import.meta.dirname, '..', 'assets', 'maps');
 
 const PAL = {
   sea0: '#06121d', sea1: '#0a1b2a',

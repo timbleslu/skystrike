@@ -1,28 +1,16 @@
 /* Dev-only: headless assertion of the buy-to-preview skin state machine (Feature 3) — the browser-only
    bits the Node unit tests can't reach (previewSkin / launchBlocked / #launch gate / no gameplay leak).
    Drives the REAL hangar DOM (chip clicks via the delegated handler). Usage: node scripts/verify-skin-gate.mjs */
-import { launchGame, bootToHangar } from './lib/boot.mjs';
-const { page, port, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
-const errs = [];
-page.on('pageerror', e => errs.push('PAGEERR ' + e.message));
-page.on('console', m => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()); });
-await bootToHangar(page, { port, gotoWait: 1400, mode: 'langOnly', langSelector: '[data-lang="en"]', wait: 200 });
-await page.evaluate(() => { const c = document.querySelector('#onboard .btn-primary, #onboard button'); if (c) c.click(); });
-await page.waitForTimeout(300);
-await page.evaluate(() => {
-  ['langSelect', 'onboard', 'manual', 'touchControls'].forEach(id => { const e = document.getElementById(id); if (e) { e.classList.add('hide'); e.style.display = 'none'; } });
-  if (typeof returnToHangar === 'function') returnToHangar();
-  const h = document.getElementById('hangar'); if (h) { h.classList.remove('hide'); h.style.removeProperty('display'); }
-  if (typeof state !== 'undefined') state = 'hangar';
-  if (typeof meta !== 'undefined') { meta.sp = 9999; if (typeof saveMeta === 'function') saveMeta(); }
-  selectJet(0);
-});
-await page.waitForTimeout(700);
+import { launchGame, report } from './lib/boot.mjs';
+const { page, boot, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
+await boot();
+await page.waitForFunction(() => jetGLTF[JETS[0].shape]);   // the drag test needs the real model
+await page.evaluate(() => { meta.sp = 9999; saveMeta(); selectJet(0); stepFrames(1); });
 
 const R = await page.evaluate(async () => {
   const out = [];
   const ok = (name, cond) => out.push({ name, pass: !!cond });
-  const jetId = JETS[selectedJet].id;
+  const jetId = JETS[settings.selectedJet].id;
   const store0 = JSON.parse(store.get('skystrike_meta') || '{}');
 
   const lockedChip = document.querySelector('#jetMeta .jmskin.locked');
@@ -35,7 +23,7 @@ const R = await page.evaluate(async () => {
   ok('#launch disabled + .gated', launch && launch.disabled && launch.classList.contains('gated'));
   ok('inline #jetMetaBuy shown', !!document.getElementById('jetMetaBuy'));
   ok('previewing chip has .preview state', !!document.querySelector('#jetMeta .jmskin.preview'));
-  ok('GAMEPLAY paint stays owned-only (jetPaint zones null, no preview leak)', jetPaint(JETS[selectedJet]).zones === null);
+  ok('GAMEPLAY paint stays owned-only (jetPaint zones null, no preview leak)', jetPaint(JETS[settings.selectedJet]).zones === null);
   ok('skin NOT yet owned (preview did not buy)', skinOwned(jetId, previewId) === false);
   const storeAfterPreview = JSON.parse(store.get('skystrike_meta') || '{}');
   ok('NO meta/store write on mere preview (sel unchanged)', JSON.stringify(storeAfterPreview.sel || {}) === JSON.stringify(store0.sel || {}));
@@ -68,7 +56,7 @@ const R = await page.evaluate(async () => {
 const D = await page.evaluate(async () => {
   const out = []; const ok = (name, cond) => out.push({ name, pass: !!cond });
   returnToHangar(); selectJet(0);
-  await new Promise(r => setTimeout(r, 300));
+  stepFrames(2);
   const rect = renderer.domElement.getBoundingClientRect();
   const wp = new THREE.Vector3(); previewJet.getWorldPosition(wp);
   const v = wp.clone().project(camera);
@@ -97,9 +85,5 @@ const D = await page.evaluate(async () => {
   return out;
 });
 
-let fail = 0;
-for (const r of R.concat(D)) { console.log((r.pass ? 'ok   ' : 'FAIL ') + r.name); if (!r.pass) fail++; }
-if (errs.length) { console.log('\nPAGE ERRORS:\n' + errs.join('\n')); fail += errs.length; }
-console.log(fail ? `\n${fail} FAILURE(S)` : '\nALL SKIN-GATE CHECKS PASS');
 await close();
-process.exit(fail ? 1 : 0);
+report('skin-gate', R.concat(D).map(r => [r.name, r.pass]));

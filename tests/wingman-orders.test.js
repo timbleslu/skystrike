@@ -1,7 +1,6 @@
-'use strict';
 // F3 wingman command-wheel state machine — pure core in js/core.js (no clock, no DOM). Imported from the
-const assert = require('assert');
-const { WINGMAN_ORDERS, wingmanOrder } = require('../js/core.js');
+import assert from 'node:assert';
+import { WINGMAN_ORDERS, wingmanOrder } from '../js/core.js';
 
 assert.deepStrictEqual(WINGMAN_ORDERS, ['FREE', 'ENGAGE', 'COVER', 'REGROUP'], 'four orders, FREE first');
 

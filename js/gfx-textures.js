@@ -3,6 +3,8 @@
    sampled like ordinary textures. Every generator is periodic (noise lattices wrap with mod P), so the
    maps tile seamlessly; consumers break up repetition by sampling at two scales.
    Browser-only (needs `renderer`); the results are tagged userData.shared so disposeGroup never frees them. */
+import * as THREE from '../vendor/three.module.min.js';
+import { renderer } from './engine.js';
 
 // periodic hash / value noise / fbm / worley — the shared GLSL prelude of every bake
 const GFX_NOISE_GLSL = [
@@ -69,7 +71,7 @@ const GFX_TERRAIN_GLSL = [
 ].join('\n');
 
 // opts: { h: height (default square), clampT: clamp-to-edge vertically, mip: false = no mipmaps }
-function bakeTexture(size, frag, uniforms, opts) {
+export function bakeTexture(size, frag, uniforms, opts) {
   const o = opts || {}, mip = o.mip !== false;
   const rt = new THREE.WebGLRenderTarget(size, o.h || size, {
     wrapS: THREE.RepeatWrapping, wrapT: o.clampT ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping,
@@ -103,7 +105,7 @@ let TERRAIN_TEX = null;
    layout as the procedural bake). Loads async; the bake stands in until it arrives, and stays
    if the fetch fails (file:// or offline). cb(set) receives { detail, norm1, norm2 }. */
 let _photoTex = null;
-function loadTerrainPhotos(cb) {
+export function loadTerrainPhotos(cb) {
   if (_photoTex) { if (_photoTex.detail) cb(_photoTex); return; }
   _photoTex = {};
   const L = new THREE.TextureLoader(), names = ['detail', 'norm1', 'norm2'];
@@ -116,7 +118,7 @@ function loadTerrainPhotos(cb) {
     if (--left === 0) { names.forEach(k => { _photoTex[k] = _photoTex['_' + k]; }); cb(_photoTex); }
   }, undefined, () => { left = -1; }));
 }
-function terrainTextures() {
+export function terrainTextures() {
   if (TERRAIN_TEX) return TERRAIN_TEX;
   const S = 1024;
   const lum = GFX_TERRAIN_GLSL + [

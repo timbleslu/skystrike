@@ -6,6 +6,11 @@
    Light: a per-vertex bake (aShade) of horizon ambient occlusion (valleys and gullies darken) and
    long-range sun visibility (ridges cast shadows kilometres long, far past the shadow map's reach).
    The sun term is re-baked when the time of day moves the sun (bakeTerrainSun). */
+import * as THREE from '../vendor/three.module.min.js';
+import { biomeFor, clamp, GROUNDOBJ_WATER_MARGIN, SEA_LEVEL_Y, TERRAIN_MAX_H, TERRAIN_TIER, terrainDetailH, terrainH, valueNoise2 } from './core.js';
+import { arenaBiome, gfxTier, scene, TERRAIN_SIZE, timeOfDay } from './engine.js';
+import { loadTerrainPhotos, terrainTextures } from './gfx-textures.js';
+import { atmoUniforms, TODS } from './atmosphere.js';
 
 // Build the displaced+coloured terrain geometry for a tier cfg. Returns a fresh BufferGeometry.
 function buildTerrainGeo(cfg) {
@@ -91,7 +96,7 @@ function bakeTerrainAO(geo) {
 }
 
 // sun visibility: march toward the sun over the grid; soft penumbra from the closest angular miss
-function bakeTerrainSun(geo) {
+export function bakeTerrainSun(geo) {
   if (!geo || !geo.userData.grid) return;
   const G = geo.userData.grid, N = G.N, h = G.h, sh = geo.attributes.aShade.array;
   const T = TODS[timeOfDay];
@@ -120,7 +125,7 @@ const terrainU = {
   sandCol: { value: new THREE.Color() }, rockCol: { value: new THREE.Color() }, snowCol: { value: new THREE.Color() }, snowLine: { value: 99999 }, canopyCol: { value: new THREE.Color() },
   tDetail: { value: null }, tNorm1: { value: null }, tNorm2: { value: null }, tErode: { value: null },
 };
-function paintTerrain(geo, B) {
+export function paintTerrain(geo, B) {
   const pos = geo.attributes.position;
   bakeTerrainShape(geo, B);
   terrainU.canopyCol.value.setHex(B.canopy);
@@ -252,10 +257,12 @@ const TERRAIN_FRAG_LIGHT = [
   'reflectedLight.directSpecular *= vShade.y;',
 ].join('\n');
 
-let terrainTierBuilt = null;
+/** @type {THREE.Mesh | null} */
+export let terrainMesh = null;
+export let terrainTierBuilt = null;
 function terrainCfg() { return TERRAIN_TIER[gfxTier] || TERRAIN_TIER.low; }
 function terrainUsesTex() { return gfxTier !== 'low'; }
-function buildTerrain() {
+export function buildTerrain() {
   const geo = buildTerrainGeo(terrainCfg());
   terrainTierBuilt = gfxTier;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0, roughness: 0.93 });
@@ -288,7 +295,7 @@ function setTerrainTexDefine(mat) {
   mat.defines = on ? { TERRAIN_TEX: '' } : {};
   if (had !== on) mat.needsUpdate = true;
 }
-function retuneTerrain() {
+export function retuneTerrain() {
   if (!terrainMesh) return;
   setTerrainTexDefine(terrainMesh.material);
   if (terrainTierBuilt === gfxTier) return;

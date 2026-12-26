@@ -2,16 +2,22 @@
    campaign saves). SP is persistent and separate from in-run RP (player.tp); meta perks apply at run
    start, BEFORE the in-run tech tree. Pure scorers expect callers to stamp run.waveReached / timeSecs /
    rivalLevel first. */
+import { loadHealed, store } from './storage.js';
+import { isOpUnlocked, levelState, markLevelCleared, pruneCampaign, vetRank } from './core.js';
+import { JETS } from './roster.js';
+import { settings } from './prefs.js';
+import { OPERATIONS } from './opmap.js';
 
-const META_KEY = 'skystrike_meta';
-const META_VERSION = 1;
-let meta = null;
+export const META_KEY = 'skystrike_meta';
+export const META_VERSION = 1;
+/** @type {Meta | null} */
+export let meta = null;
 
-const STARTER_JETS = ['FT-1'];
+export const STARTER_JETS = ['FT-1'];
 
-function runKills(run) { return (run.kills || 0) + (run.ground || 0) + (run.boss || 0); }
+export function runKills(run) { return (run.kills || 0) + (run.ground || 0) + (run.boss || 0); }
 
-function spAward(run, player) {
+export function spAward(run, player) {
   if (!run) return 0;
   const score = (player && player.score) || 0;
   const sp =
@@ -26,7 +32,7 @@ function spAward(run, player) {
 }
 
 // { letter S/A/B/C, mult = SP bonus multiplier, score }.
-function gradeRun(run, player) {
+export function gradeRun(run, player) {
   if (!run) return { letter: 'C', mult: 1.0, score: 0 };
   var waves = Math.max(1, run.waveReached || 1);
   var killScore = Math.min(1, runKills(run) / (waves * 4));
@@ -47,8 +53,8 @@ function gradeRun(run, player) {
 }
 
 // Endless: 0..3 stars (kill efficiency vs 4/wave, a no-damage wave, an objective).
-const STAR_KILL_FRAC = 0.6;
-function evalStars(run, player) {
+export const STAR_KILL_FRAC = 0.6;
+export function evalStars(run, player) {
   if (!run) return 0;
   var stars = 0;
   var waves = Math.max(1, run.waveReached || 1);
@@ -59,8 +65,8 @@ function evalStars(run, player) {
 }
 /* Campaign star conditions { type, n? }, each over one real `run` stat. Unlike evalStars, 'kills'
    measures against run.expectedKills when stamped (starExpectedKills). */
-const STAR_DEFAULT_CONDS = [{ type: 'kills' }, { type: 'clean' }, { type: 'objective' }];
-function starCondMet(cond, run) {
+export const STAR_DEFAULT_CONDS = [{ type: 'kills' }, { type: 'clean' }, { type: 'objective' }];
+export function starCondMet(cond, run) {
   if (!cond || !run) return false;
   var kills = runKills(run);
   switch (cond.type) {
@@ -82,14 +88,14 @@ function starCondMet(cond, run) {
   }
 }
 // What the level actually spawned (run.expectedKills); 4/wave for Endless/legacy.
-function starExpectedKills(run) {
+export function starExpectedKills(run) {
   if (run && run.expectedKills > 0) return run.expectedKills;
   return Math.max(1, (run && run.waveReached) || 1) * 4;
 }
 /* Mid-flight readout of a star condition over the per-level delta `lr`; ctx = { elapsed } seconds.
    state: 'met' (locked in) | 'track' (met if nothing changes) | 'fail' (lost) | 'pending' (undecided).
    cur/need are what the HUD prints ("4/6", "58%", "1:12"). */
-function starCondLive(cond, lr, ctx) {
+export function starCondLive(cond, lr, ctx) {
   lr = lr || {}; ctx = ctx || {};
   var kills = runKills(lr);
   switch (cond && cond.type) {
@@ -132,11 +138,12 @@ var STAR_TYPE_CONDS = {
   DEFEND:    [{ type: 'objective' }, { type: 'alliesIntact' }],
   FINAL:     [{ type: 'noDamage' },  { type: 'objective' }],
 };
-function starsForType(type) {
+export function starsForType(type) {
   var c = STAR_TYPE_CONDS[type];
   return c ? [c[0], c[1]] : [{ type: 'kills' }, { type: 'clean' }];
 }
-function levelConds(lvl) {
+/** @param {Level} lvl */
+export function levelConds(lvl) {
   if (!lvl) return STAR_DEFAULT_CONDS;
   if (Array.isArray(lvl.stars) && lvl.stars.length) return lvl.stars.slice(0, 3);
   var base = starsForType(lvl.type);
@@ -146,20 +153,22 @@ function levelConds(lvl) {
    snapshot counters at level start and diff here. */
 var RUN_DELTA_KEYS = ['shots', 'hits', 'missiles', 'kills', 'ground', 'boss', 'missions',
   'escortKills', 'pMissiles', 'pGunKills', 'pFlares', 'damageTaken', 'cleanWaves', 'allyLosses', 'spawned', 'spotted', 'barrageHits', 'coverBlown'];
-function snapshotRunCounters(run) {
+export function snapshotRunCounters(run) {
   var s = {}; run = run || {};
   for (var i = 0; i < RUN_DELTA_KEYS.length; i++) s[RUN_DELTA_KEYS[i]] = run[RUN_DELTA_KEYS[i]] || 0;
   return s;
 }
-function levelRunDelta(run, base) {
+/** What one level added to the run. @returns {LevelResult} */
+export function levelRunDelta(run, base) {
   run = run || {}; base = base || {};
+  /** @type {LevelResult} */
   var d = {};
   for (var i = 0; i < RUN_DELTA_KEYS.length; i++) {
     d[RUN_DELTA_KEYS[i]] = Math.max(0, (run[RUN_DELTA_KEYS[i]] || 0) - (base[RUN_DELTA_KEYS[i]] || 0));
   }
   return d;
 }
-function evalStarsFor(run, player, conds) {
+export function evalStarsFor(run, player, conds) {
   if (!run) return 0;
   if (!Array.isArray(conds) || !conds.length) return evalStars(run, player);
   var stars = 0;
@@ -175,16 +184,16 @@ function _recordBest(m, field, key, value) {
   m[field][key] = best;
   return best;
 }
-function bestStars(m, jetId, stars) { return _recordBest(m, 'stars', jetId, stars); }
+export function bestStars(m, jetId, stars) { return _recordBest(m, 'stars', jetId, stars); }
 // Weekly-challenge best score, keyed by ISO week id.
-function weeklyBest(m, weekId) {
+export function weeklyBest(m, weekId) {
   if (!m || !m.weekly || !weekId) return 0;
   return m.weekly[weekId] || 0;
 }
-function recordWeeklyBest(m, weekId, score) { return _recordBest(m, 'weekly', weekId, score); }
+export function recordWeeklyBest(m, weekId, score) { return _recordBest(m, 'weekly', weekId, score); }
 
 // Adds a run's kills to the flown airframe's lifetime tally; returns the new tally.
-function stampVeterancy(jetId, kills) {
+export function stampVeterancy(jetId, kills) {
   if (!meta || !jetId) return 0;
   if (!meta.veterancy) meta.veterancy = {};
   var add = kills > 0 ? Math.floor(kills) : 0;
@@ -194,7 +203,7 @@ function stampVeterancy(jetId, kills) {
 }
 
 // apply(p, lvl) mutates the freshly spawned player; cost of level L is base * 1.6^L.
-const META_PERKS = [
+export const META_PERKS = [
   { id: 'hull',    x: 0, y: 0, base: 40, max: 5,
     apply: function (p, lvl) { if (lvl > 0) { p.maxHp = Math.round(p.maxHp * (1 + 0.06 * lvl)); p.hp = p.maxHp; } } },
   { id: 'plating', x: 0, y: 1, base: 50, max: 5, req: 'hull',
@@ -210,26 +219,26 @@ const META_PERKS = [
   { id: 'bounty',  x: 3, y: 0, base: 70, max: 1,
     apply: function (p, lvl) { if (lvl > 0) p.scoreMul *= 1.15; } },
 ];
-const META_BY_ID = {};
+export const META_BY_ID = {};
 for (var _i = 0; _i < META_PERKS.length; _i++) META_BY_ID[META_PERKS[_i].id] = META_PERKS[_i];
 
 // Cost of the NEXT level (level = levels already owned).
-function perkCost(perkId, level) {
+export function perkCost(perkId, level) {
   const def = META_BY_ID[perkId];
   if (!def) return Infinity;
   return Math.round(def.base * Math.pow(1.6, level));
 }
 
-function applyMetaPerks(player) {
+export function applyMetaPerks(player) {
   if (!player || !meta || !meta.perks) return;
   for (var k = 0; k < META_PERKS.length; k++) {
     var def = META_PERKS[k];
     var lvl = meta.perks[def.id] || 0;
     if (lvl > 0) def.apply(player, lvl);
   }
-  // Veterancy: +1% turn rate per rank of the flown airframe. vetRank (core.js) may be absent in Node tests.
+  // Veterancy: +1% turn rate per rank of the flown airframe.
   var vetJet = player.jet && player.jet.id;
-  if (vetJet && meta.veterancy && typeof vetRank === 'function') {
+  if (vetJet && meta.veterancy) {
     var vr = vetRank(meta.veterancy[vetJet] || 0);
     if (vr > 0) player.turnMul = (player.turnMul || 1) * (1 + 0.01 * vr);
   }
@@ -238,7 +247,7 @@ function applyMetaPerks(player) {
 /* Paint skins for glTF jets with flat base colours. 'default' is plain and
    always owned; designed skins colour-block by material name via `zones`,
    `color` is the fallback for unnamed materials, `accent` drives the afterburner. Material names: `npx @gltf-transform/cli inspect <glb>`. */
-const SKINS = {
+export const SKINS = {
   'FT-1': [
     { id: 'default', color: 0x9aa3ad, accent: 0xffd23f },
     { id: 'splinter', accent: 0x4fd1ff, color: 0x394d74, zones: { panel: 0x5b73a4, hull_lower: 0x222d44, radome: 0x141b29, intake: 0x141b29, accent: 0x4fd1ff } },
@@ -301,7 +310,7 @@ const SKINS = {
 };
 
 // test(run, player) is pure; sp is paid once.
-const ACHIEVEMENTS = [
+export const ACHIEVEMENTS = [
   { id: 'firstBlood', test: function (run, player) { return runKills(run) >= 1; }, sp: 5 },
   { id: 'acePilot',   test: function (run, player) { return (run.kills || 0) >= 25; }, sp: 25 },
   { id: 'bossSlayer', test: function (run, player) { return (run.boss || 0) >= 1; }, sp: 30 },
@@ -312,7 +321,7 @@ const ACHIEVEMENTS = [
 ];
 
 // Emblem gate: 'free' | 'sp' (bought for cost) | 'ach' (earned achievement id).
-const EMBLEMS = [
+export const EMBLEMS = [
   { id: 'wings',    gate: 'free' },
   { id: 'skull',    gate: 'sp',  cost: 80 },
   { id: 'star',     gate: 'sp',  cost: 80 },
@@ -320,12 +329,12 @@ const EMBLEMS = [
   { id: 'ace',      gate: 'ach', ach: 'acePilot' },
 ];
 // Uppercase A-Z0-9, max 8 chars; '' is valid (anonymous).
-function sanitizeCallsign(str) {
+export function sanitizeCallsign(str) {
   if (!str) return '';
   return String(str).toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 }
-function emblemUnlocked(id, m) {
-  if (devUnlockAll) return true;
+export function emblemUnlocked(id, m) {
+  if (settings.devUnlockAll) return true;
   if (!m) return false;
   for (var j = 0; j < EMBLEMS.length; j++) {
     var e = EMBLEMS[j];
@@ -337,7 +346,7 @@ function emblemUnlocked(id, m) {
   }
   return false;
 }
-function buyPatch(id) {
+export function buyPatch(id) {
   if (!meta) return false;
   var def = EMBLEMS.find(function (e) { return e.id === id; });
   if (!def || def.gate !== 'sp') return false;
@@ -347,43 +356,41 @@ function buyPatch(id) {
   saveMeta();
   return true;
 }
-function setEmblem(id) {
+export function setEmblem(id) {
   if (!meta || !emblemUnlocked(id, meta)) return false;
   meta.emblem = id;
   saveMeta();
   return true;
 }
-function setCallsign(str) {
+export function setCallsign(str) {
   if (!meta) return;
   meta.callsign = sanitizeCallsign(str);
   saveMeta();
 }
 
-// Node tests require meta.js without prefs.js; in the browser loadHealed is already a global.
-if (typeof loadHealed === 'undefined' && typeof require === 'function') {
-  try { loadHealed = require('./prefs.js').loadHealed; } catch (e) {}
-}
-function freshMeta() {
+/** @returns {Meta} */
+export function freshMeta() {
+  /** @type {Meta['jets']} */
   const jets = {};
   for (var i = 0; i < STARTER_JETS.length; i++) jets[STARTER_JETS[i]] = true;
-  return { v: META_VERSION, sp: 0, jets: jets, skins: {}, perks: {}, ach: {}, stars: {}, campaign: {}, veterancy: {}, weekly: {}, callsign: '', emblem: 'wings', patches: {}, slot2: false, bossRushUnlocked: false, bossRushBest: 0 };
+  return { v: META_VERSION, sp: 0, jets: jets, skins: {}, perks: {}, ach: {}, stars: {}, campaign: {}, veterancy: {}, weekly: {}, callsign: '', emblem: 'wings', patches: {}, slot2: false, bossRushUnlocked: false, bossRushTime: 0 };
 }
-function validMeta(m) {
+export function validMeta(m) {
   return !!(m && typeof m === 'object' && typeof m.v === 'number' && typeof m.sp === 'number' && m.sp >= 0 &&
     m.jets && typeof m.jets === 'object' && m.skins && typeof m.skins === 'object' &&
     m.perks && typeof m.perks === 'object' && m.ach && typeof m.ach === 'object');
 }
-function loadMeta() {
+export function loadMeta() {
   meta = loadHealed(META_KEY, freshMeta, { valid: validMeta });
   for (var i = 0; i < STARTER_JETS.length; i++) if (!meta.jets[STARTER_JETS[i]]) meta.jets[STARTER_JETS[i]] = true;
   // campaign redesign 2026-12: records for operations that no longer exist (the pre-redesign 33-level
   // campaign) are dropped, so campaign progress starts fresh; SP/jets/unlocks are untouched.
-  if (typeof OPERATIONS !== 'undefined' && meta.campaign) meta.campaign = pruneCampaign(meta.campaign, OPERATIONS);
+  if (meta.campaign) meta.campaign = pruneCampaign(meta.campaign, OPERATIONS);
 }
-function saveMeta() { try { store.set(META_KEY, JSON.stringify(meta)); } catch (e) {} }
+export function saveMeta() { try { store.set(META_KEY, JSON.stringify(meta)); } catch (e) {} }
 
-function spBalance() { return meta ? meta.sp : 0; }
-function bankSP(amount) { if (meta && amount > 0) { meta.sp += amount; saveMeta(); } return meta ? meta.sp : 0; }
+export function spBalance() { return meta ? meta.sp : 0; }
+export function bankSP(amount) { if (meta && amount > 0) { meta.sp += amount; saveMeta(); } return meta ? meta.sp : 0; }
 // Deducts cost if affordable; callers have already checked `meta`.
 function _spend(cost) {
   if (meta.sp < cost) return false;
@@ -391,13 +398,13 @@ function _spend(cost) {
   return true;
 }
 
-function perkLevel(id) { return (meta && meta.perks[id]) || 0; }
-function perkMaxed(id) { const d = META_BY_ID[id]; return !!d && perkLevel(id) >= d.max; }
-function perkUnlocked(id) {
+export function perkLevel(id) { return (meta && meta.perks[id]) || 0; }
+export function perkMaxed(id) { const d = META_BY_ID[id]; return !!d && perkLevel(id) >= d.max; }
+export function perkUnlocked(id) {
   const d = META_BY_ID[id];
   return !!d && (!d.req || perkLevel(d.req) > 0);
 }
-function buyPerk(id) {
+export function buyPerk(id) {
   if (!META_BY_ID[id] || !meta || perkMaxed(id) || !perkUnlocked(id)) return false;
   if (!_spend(perkCost(id, perkLevel(id)))) return false;
   meta.perks[id] = perkLevel(id) + 1;
@@ -406,9 +413,10 @@ function buyPerk(id) {
 }
 
 const JET_LOCK_COST = 250;
-function jetUnlocked(key) { return devUnlockAll || !!(meta && meta.jets[key]); }
-function jetCost(key) { return JET_LOCK_COST; }
-function buyJet(key) {
+export function unlockedJetIds() { return JETS.filter(jet => jetUnlocked(jet.id)).map(jet => jet.id); }
+export function jetUnlocked(key) { return settings.devUnlockAll || !!(meta && meta.jets[key]); }
+export function jetCost(key) { return JET_LOCK_COST; }
+export function buyJet(key) {
   if (!meta || jetUnlocked(key) || !_spend(jetCost(key))) return false;
   meta.jets[key] = true;
   saveMeta();
@@ -416,32 +424,32 @@ function buyJet(key) {
 }
 
 const SKIN_COST = 120;
-function skinOwned(key, id) {
+export function skinOwned(key, id) {
   if (id === 'default') return true;
-  return devUnlockAll || !!(meta && meta.skins[key] && meta.skins[key].indexOf(id) !== -1);
+  return settings.devUnlockAll || !!(meta && meta.skins[key] && meta.skins[key].indexOf(id) !== -1);
 }
-function skinCost(key, id) { return SKIN_COST; }
-function buySkin(key, id) {
+export function skinCost(key, id) { return SKIN_COST; }
+export function buySkin(key, id) {
   if (!meta || id === 'default' || skinOwned(key, id) || !_spend(skinCost(key, id))) return false;
   if (!meta.skins[key]) meta.skins[key] = [];
   meta.skins[key].push(id);
   saveMeta();
   return true;
 }
-const SLOT2_COST = 300;               // one-time unlock of the second special slot
-function slot2Unlocked() { return devUnlockAll || !!(meta && meta.slot2); }
-function buySlot2() {
+export const SLOT2_COST = 300;               // one-time unlock of the second special slot
+export function slot2Unlocked() { return settings.devUnlockAll || !!(meta && meta.slot2); }
+export function buySlot2() {
   if (!meta || slot2Unlocked() || !_spend(SLOT2_COST)) return false;
   meta.slot2 = true;
   saveMeta();
   return true;
 }
-function selectedSkin(key) {
+export function selectedSkin(key) {
   const sel = meta && meta.sel && meta.sel[key];
   if (sel && skinOwned(key, sel)) return sel;
   return 'default';
 }
-function setSkin(key, id) {
+export function setSkin(key, id) {
   if (!meta || !skinOwned(key, id)) return false;
   if (!meta.sel) meta.sel = {};
   meta.sel[key] = id;
@@ -450,7 +458,7 @@ function setSkin(key, id) {
 }
 /* The single skin resolver: paint {color, accent, zones} for an explicit skin id, ownership-agnostic;
    unknown ids fall back to the jet's stock paint. */
-function resolveSkin(jet, skinId) {
+export function resolveSkin(jet, skinId) {
   const list = SKINS[jet.id];
   if (list) {
     for (var i = 0; i < list.length; i++) {
@@ -461,27 +469,27 @@ function resolveSkin(jet, skinId) {
   return { color: jet.color, accent: jet.accent, zones: null };
 }
 // Owned paint for gameplay — never the transient hangar preview, so an unowned preview can't launch.
-function jetPaint(jet) { return resolveSkin(jet, selectedSkin(jet.id)); }
+export function jetPaint(jet) { return resolveSkin(jet, selectedSkin(jet.id)); }
 
 // Store-touching wrappers over the pure campaign cores in core.js.
-function campaignOpUnlocked(opId) {
-  if (typeof devUnlockLevels !== 'undefined' && devUnlockLevels) return true;
+export function campaignOpUnlocked(opId) {
+  if (typeof settings.devUnlockLevels !== 'undefined' && settings.devUnlockLevels) return true;
   return isOpUnlocked((meta && meta.campaign) || {}, OPERATIONS, opId);
 }
-function campaignLevelState(opId, levelIndex) {
+export function campaignLevelState(opId, levelIndex) {
   var st = levelState((meta && meta.campaign) || {}, OPERATIONS, opId, levelIndex);
   // dev unlock promotes only 'locked', so a genuine 'cleared' keeps its star pips
-  if (st === 'locked' && typeof devUnlockLevels !== 'undefined' && devUnlockLevels) return 'unlocked';
+  if (st === 'locked' && typeof settings.devUnlockLevels !== 'undefined' && settings.devUnlockLevels) return 'unlocked';
   return st;
 }
-function campaignClearLevel(opId, levelIndex, levelId, score, stars, mask) {
+export function campaignClearLevel(opId, levelIndex, levelId, score, stars, mask) {
   if (!meta) return;
   meta.campaign = markLevelCleared(meta.campaign || {}, OPERATIONS, opId, levelIndex, score, stars, levelId, mask);
   saveMeta();
 }
 
-function achEarned(id) { return !!(meta && meta.ach[id]); }
-function grantAch(id) {
+export function achEarned(id) { return !!(meta && meta.ach[id]); }
+export function grantAch(id) {
   const def = ACHIEVEMENTS.find(function (a) { return a.id === id; });
   if (!def || !meta || achEarned(id)) return 0;
   meta.ach[id] = true;
@@ -490,31 +498,11 @@ function grantAch(id) {
   return def.sp || 0;
 }
 // Run end: grant newly earned achievements; returns { sp paid, ids unlocked }.
-function checkAchievements(run, player) {
+export function checkAchievements(run, player) {
   var paid = 0; var unlocked = [];
   for (var i = 0; i < ACHIEVEMENTS.length; i++) {
     var a = ACHIEVEMENTS[i];
     if (!achEarned(a.id) && a.test(run, player)) { paid += grantAch(a.id); unlocked.push(a.id); }
   }
   return { sp: paid, unlocked: unlocked };
-}
-
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = {
-    spAward, gradeRun, evalStars, evalStarsFor, starCondMet, STAR_DEFAULT_CONDS, bestStars, perkCost,
-    starsForType, levelConds, STAR_TYPE_CONDS, snapshotRunCounters, levelRunDelta,
-    applyMetaPerks, stampVeterancy, sanitizeCallsign, emblemUnlocked,
-    freshMeta, validMeta, loadMeta, saveMeta,
-    perkLevel, perkMaxed, perkUnlocked, buyPerk,
-    jetUnlocked, jetCost, buyJet, skinOwned, skinCost, buySkin,
-    selectedSkin, setSkin, jetPaint, resolveSkin,
-    slot2Unlocked, buySlot2, SLOT2_COST,
-    achEarned, grantAch, checkAchievements,
-    campaignOpUnlocked, campaignLevelState, campaignClearLevel,
-    META_KEY, META_VERSION, STARTER_JETS, STAR_KILL_FRAC,
-    META_PERKS, META_BY_ID, SKINS, ACHIEVEMENTS, EMBLEMS,
-    JET_LOCK_COST, SKIN_COST,
-    weeklyBest, recordWeeklyBest,
-    starExpectedKills, starCondLive,
-  };
 }

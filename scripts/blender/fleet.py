@@ -1,4 +1,9 @@
-"""Build a Skystrike roster GLB from its game planform and individual loft."""
+"""Build a Skystrike roster GLB, and preview pictures, from its game planform (js/airframes.js, read through Node) and individual loft.
+
+    B=/Applications/Blender.app/Contents/MacOS/Blender
+    "$B" -b --factory-startup --python-exit-code 1 -P scripts/blender/fleet.py -- f22
+
+The name is that of the GLB in lower case. j20.py, j36.py, f47.py and j50.py build their own jet and take no name."""
 
 from pathlib import Path
 from dataclasses import dataclass
@@ -359,7 +364,13 @@ if __name__ == "__main__":
     stem = sys.argv.pop(sys.argv.index("--") + 1)
     shapes = json.loads(
         subprocess.check_output(
-            ["node", "-p", "JSON.stringify(require('./js/airframes.js').SHAPES)"], cwd=common.ROOT
+            [
+                "node",
+                "--input-type=module",
+                "-e",
+                "import { SHAPES } from './js/airframes.js'; console.log(JSON.stringify(SHAPES))",
+            ],
+            cwd=common.ROOT,
         )
     )
     build(stem, shapes[stem.upper()])

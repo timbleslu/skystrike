@@ -1,7 +1,6 @@
-'use strict';
 // F2 enemy formations — pure geometry + break logic (js/core.js). Non-boss fighter waves of >=3 spawn as
-const assert = require('assert');
-const { FORMATIONS, formationSlots, formationBreak } = require('../js/core.js');
+import assert from 'node:assert';
+import { FORMATIONS, formationSlots, formationBreak } from '../js/core.js';
 
 const TYPES = ['vee', 'wall', 'echelon', 'pincer'];
 const EPS = 1e-9;

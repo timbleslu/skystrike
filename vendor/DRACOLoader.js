@@ -1,9 +1,13 @@
-/* Vendored Three.js r159 DRACOLoader adapted to a browser GLOBAL (no ES modules).
-   Source: three@0.159.0 examples/jsm/loaders/DRACOLoader.js; 'three' imports rewired to the
-   global THREE; exposes THREE.DRACOLoader. Load AFTER vendor/GLTFLoader.js. Decoder binaries
-   vendored in vendor/draco/ (draco_wasm_wrapper.js + draco_decoder.wasm). Regenerate if three bumps. */
-(function () {
-const { BufferAttribute, BufferGeometry, Color, FileLoader, Loader, LinearSRGBColorSpace, SRGBColorSpace } = THREE;
+/* three@0.159.0 examples/jsm/loaders/DRACOLoader.js, with 'three' changed to ./three.module.min.js. Its decoder is in vendor/draco/. */
+import {
+	BufferAttribute,
+	BufferGeometry,
+	Color,
+	FileLoader,
+	Loader,
+	LinearSRGBColorSpace,
+	SRGBColorSpace
+} from './three.module.min.js';
 
 const _taskCache = new WeakMap();
 
@@ -606,5 +610,4 @@ function DRACOWorker() {
 
 }
 
-THREE.DRACOLoader = DRACOLoader;
-})();
+export { DRACOLoader };

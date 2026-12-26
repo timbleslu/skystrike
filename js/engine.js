@@ -1,17 +1,75 @@
-const terrainH = terrainHeight;
+/* SKYSTRIKE — engine.js: the renderer: scene, camera, light, weather, glow, ground scatter, and the particle and effect pools. */
+import * as THREE from '../vendor/three.module.min.js';
+import {
+  biomeFor, clamp, floorH, fogDeckMul, fogDensityFor, GROUNDOBJ_WATER_MARGIN, lerp, planGroundObjects, precipFor, resolveQuality, SEA_LEVEL_Y, SEA_TIER,
+  TERRAIN_TIER, terrainDetailH, terrainH, TWO_PI
+} from './core.js';
+import { vary, varyInt } from './random.js';
+import { settings } from './prefs.js';
+import { game, player, run, weather } from './state.js';
+import { t1, UPV } from './vec.js';
+import { prefersReducedMotion } from './theme.js';
+import { react } from './feedback.js';
+import { audio } from './audio.js';
+import { clouds, gustAtPlayer } from './weather.js';
+import { buildEffectRenderer, makePuff } from './effects.js';
+import { applyAtmosphere, buildSky, deriveTodColors, installAtmosphereFog, skyMat, TODS } from './atmosphere.js';
+import { bakeTerrainSun, buildTerrain, paintTerrain, retuneTerrain, terrainMesh, terrainTierBuilt } from './terrain.js';
+import { buildSeaMat } from './sea.js';
+import { cloudVolSupported, renderCloudVol, sizeCloudVol } from './clouds-vol.js';
+import { loadFlipbooks } from './fx-flip.js';
+import { evenClock, sharpness } from './pace.js';
+import { BIOME_BLDS, BIOME_TREES, loadProps, loadUnitModels, PROP_WORLD_SCALE, propBuckets, PROPS, UNIT_MODELS } from './props.js';
+import { OPERATIONS } from './opmap.js';
+import { g } from './ui-hud.js';
+import { initTouchControls, isTouchEnabled } from './controls.js';
 
-function initThree() {
+
+const FOG_BASE = 0.000058;    // FogExp2 density in clear weather; weather.fogMul scales it
+/** @type {import('three').Scene & { fog: import('three').FogExp2, background: import('three').Color }} */
+export const scene = Object.assign(new THREE.Scene(), { background: new THREE.Color(0x070d18), fog: new THREE.FogExp2(0x0a1424, FOG_BASE) });
+export const camera = new THREE.PerspectiveCamera(72, 1, 1, 40000);
+/** @type {import('three').WebGLRenderer} */
+export let renderer;
+/** @type {ReturnType<typeof evenClock>} */
+export let clock;
+export let sun, ambientLight, hemiLight, rimLight, starsMat;
+export let platform = null;          // what the jet stands on in the hangar
+export let timeOfDay = 0;            // the light now; settings.timeOfDay is the player's choice
+export let W = 0, H = 0;             // canvas size in CSS pixels
+/** @type {CanvasRenderingContext2D} */
+export let h2d;
+/** @type {CanvasRenderingContext2D} */
+export let radarCtx;
+export let radarCanvas;
+
+// What the device draws: 'low', 'medium' or 'high'. Controls shadows, effects and distance culling.
+export let gfxTier = 'high';
+export function refreshGfxTier() {
+  const touch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
+  gfxTier = resolveQuality(settings.gfxQuality, devicePixelRatio || 1, touch);
+  sharp = sharpness();        // another quality, another chance
+}
+
+let sharp = sharpness(), share = 1;    // of the full width and height
+/** Once per picture in flight: a device that is too slow draws fewer pixels. Whoever chose High always gets all of them. */
+export function fitSharpness(passed) {
+  const now = settings.gfxQuality === 'high' ? 1 : sharp(passed);
+  if (now === share) return;
+  share = now;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2) * share);
+  if (postFX) sizePostFX();
+}
+
+export function initThree() {
+  W = innerWidth; H = innerHeight;
   installAtmosphereFog();   // before any material compiles
   deriveTodColors();
   loadFlipbooks();
   loadUnitModels();
   THREE.ColorManagement.enabled = true;
 
-  scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x070d18);
-  scene.fog = new THREE.FogExp2(0x0a1424, FOG_BASE);
-
-  camera = new THREE.PerspectiveCamera(72, W / H, 1, 40000);
+  camera.aspect = W / H; camera.updateProjectionMatrix();
   camera.position.set(0, 6, 42); camera.lookAt(0, 2, 0);
 
   renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('gl'), antialias: true });
@@ -33,22 +91,23 @@ function initThree() {
   sun.shadow.camera.right = sun.shadow.camera.top = 650;
   sun.shadow.camera.near = 50; sun.shadow.camera.far = 6000;
   sun.shadow.bias = -0.0001; sun.shadow.normalBias = 2.5;
-  runSettingApply('gfx');
+  refreshGfxTier();
+  applyGfxQuality();
   scene.add(sun.target);
   const rim = new THREE.DirectionalLight(0x77a8ff, 0.55);
   rim.position.set(-0.5, 0.35, -0.9).multiplyScalar(2000); scene.add(rim); rimLight = rim;
 
-  clock = new THREE.Clock();
+  clock = evenClock();
   buildSky(); buildTerrain(); buildClouds(); buildAssets(); buildScenery();
   syncEffects = buildEffectRenderer();
-  applyTimeOfDay(timeOfDay);
+  applyTimeOfDay(settings.timeOfDay);
 
   makePlatform();
   buildGroundObjects();
 
-  const hc = document.getElementById('h2d');
+  const hc = g('h2d');
   h2d = hc.getContext('2d'); hc.width = W; hc.height = H;
-  radarCanvas = document.getElementById('radar'); radarCtx = radarCanvas.getContext('2d');
+  radarCanvas = g('radar'); radarCtx = radarCanvas.getContext('2d');
 
   addEventListener('resize', onResize);
 }
@@ -58,13 +117,13 @@ function onResize() {
   camera.aspect = W / H; camera.updateProjectionMatrix();
   renderer.setSize(W, H);
   if (postFX) sizePostFX();
-  const c = document.getElementById('h2d'); c.width = W; c.height = H;
+  const c = g('h2d'); c.width = W; c.height = H;
   if(isTouchEnabled) initTouchControls();
 }
 
 let postFX = null;
 const BLOOM = { threshold: 0.92, knee: 0.45, strength: 0.62, levels: 5 };
-function makePostPass(frag, uniforms) {
+export function makePostPass(frag, uniforms) {
   return new THREE.ShaderMaterial({
     uniforms, depthTest: false, depthWrite: false,
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
@@ -73,7 +132,7 @@ function makePostPass(frag, uniforms) {
 }
 function buildPostFX() {
   const rtOpts = { type: THREE.HalfFloatType, depthBuffer: false };
-  const P = { mips: [], tmps: [], quad: null, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), scene: new THREE.Scene() };
+  const P = { rt: null, bright: null, blur: null, composite: null, mips: [], tmps: [], quad: null, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), scene: new THREE.Scene() };
   P.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
   if (renderer.capabilities.isWebGL2) P.rt.depthTexture = new THREE.DepthTexture(1, 1);   // volumetric clouds stop at the scene
   for (let i = 0; i < BLOOM.levels; i++) { P.mips.push(new THREE.WebGLRenderTarget(1, 1, rtOpts)); P.tmps.push(new THREE.WebGLRenderTarget(1, 1, rtOpts)); }
@@ -135,7 +194,7 @@ function buildPostFX() {
   postFX = P;
   sizePostFX();
 }
-const _pfxSize = new THREE.Vector2();
+export const _pfxSize = new THREE.Vector2();
 function sizePostFX() {
   renderer.getDrawingBufferSize(_pfxSize);
   const w = Math.max(1, _pfxSize.x), h = Math.max(1, _pfxSize.y);
@@ -147,14 +206,14 @@ function sizePostFX() {
     postFX.tmps[i].setSize(Math.max(1, Math.round(w / d)), Math.max(1, Math.round(h / d)));
   }
 }
-function postPass(mat, target) {
+export function postPass(mat, target) {
   postFX.quad.material = mat;
   renderer.setRenderTarget(target);
   renderer.render(postFX.scene, postFX.cam);
 }
 // Bloom renders into half-float targets: WebGL2 AND a float-renderable colour buffer, else render direct.
 let _bloomOk = null;
-function bloomSupported() {
+export function bloomSupported() {
   if (_bloomOk === null) _bloomOk = renderer.capabilities.isWebGL2 && (renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float'));
   return _bloomOk;
 }
@@ -170,113 +229,9 @@ function aimFlare(u) {
   u.aspect.value = camera.aspect;
   u.flareK.value = inFront && up > -0.02 && sun.intensity > 0.05 ? (1 - Math.min(1, Math.max(Math.abs(_flV.x), Math.abs(_flV.y)) / 1.3)) : 0;
 }
-// Reuse one draw per texture/blend, with independent per-puff RGBA and rotation.
-// Tracers share the same upload path but keep their actual 3D orientation.
-function createBatch(geometry, material, capacity, order = 0) {
-  const mesh = new THREE.InstancedMesh(geometry, material, capacity);
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.frustumCulled = false; // cull each instance before upload
-  mesh.renderOrder = order;
-  mesh.count = 0;
-  scene.add(mesh);
-  return mesh;
-}
-function puffBatch(texture, additive, capacity, order) {
-  const geo = new THREE.PlaneGeometry(1, 1);
-  geo.setAttribute('color', new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4).setUsage(THREE.DynamicDrawUsage));
-  const mat = new THREE.MeshBasicMaterial({map: texture, transparent: true, vertexColors: true, depthWrite: false,
-    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending});
-  return createBatch(geo, mat, capacity, order);
-}
-function makePuff() {
-  return { position: new THREE.Vector3(), scale: new THREE.Vector3(), material: { color: new THREE.Color(), rotation: 0 }, userData: {} };
-}
-function buildEffectRenderer() {
-  const sky = puffBatch(cumulusTex(), false, 34 * 11, 2);
-  const glow = puffBatch(glowTex(), true, 541);
-  const smoke = puffBatch(cloudPuffTex(), false, 621);
-  ASSET.bulletGeo.computeBoundingSphere();
-  const rounds = [ASSET.bulletMat, ASSET.ebulletMat].map(mat => {
-    mat.forceSinglePass = true; // crossed additive quads
-    return createBatch(ASSET.bulletGeo, mat, 256);
-  });
-  const frustum = new THREE.Frustum(), bounds = new THREE.Sphere();
-  const matrix = new THREE.Matrix4(), rotation = new THREE.Quaternion(), spin = new THREE.Quaternion();
-  const z = new THREE.Vector3(0, 0, 1), visible = [];
-  function collect(p, offset) {
-    bounds.center.copy(p.position);
-    if (offset) bounds.center.add(offset);
-    bounds.radius = 0.708 * Math.max(p.scale.x, p.scale.y);
-    if (!frustum.intersectsSphere(bounds)) return;
-    const v = camera.matrixWorldInverse.elements, c = bounds.center;
-    p.depth = v[2]*c.x + v[6]*c.y + v[10]*c.z;
-    p.offset = offset;
-    visible.push(p);
-  }
-  function uploadPrefix(attr, count) {
-    attr.clearUpdateRanges();
-    attr.addUpdateRange(0, count * attr.itemSize);
-    attr.needsUpdate = true;
-  }
-  function upload(batch) {
-    batch.visible = batch.count > 0;
-    if (!batch.visible) return;
-    uploadPrefix(batch.instanceMatrix, batch.count);
-    if (batch.geometry.attributes.color) uploadPrefix(batch.geometry.attributes.color, batch.count);
-  }
-  function drawPuffs(batch) {
-    if (batch !== glow) visible.sort((a,b) => a.depth - b.depth);
-    batch.count = visible.length;
-    for (let i = 0; i < visible.length; i++) {
-      const p = visible[i], m = p.material, c = m.color;
-      bounds.center.copy(p.position);
-      if (p.offset) bounds.center.add(p.offset);
-      rotation.copy(camera.quaternion);
-      if (m.rotation) rotation.multiply(spin.setFromAxisAngle(z, m.rotation));
-      batch.setMatrixAt(i, matrix.compose(bounds.center, rotation, p.scale));
-      batch.geometry.attributes.color.setXYZW(i, c.r, c.g, c.b, m.opacity);
-    }
-    visible.length = 0;
-    upload(batch);
-  }
-  return function syncEffects() {
-    camera.updateMatrixWorld();
-    frustum.setFromProjectionMatrix(matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
-    if (!_cloudVolOn) for (const cloud of clouds) for (const p of cloud.children) collect(p, cloud.position);
-    drawPuffs(sky);
-    for (const p of particles) if (p.mesh.userData.pool === 'exhaust') collect(p.mesh);
-    drawPuffs(glow);
-    for (const p of particles) if (p.mesh.userData.pool === 'vapor') collect(p.mesh);
-    drawPuffs(smoke);
-    for (let i = 0; i < rounds.length; i++) {
-      let batch = rounds[i];
-      if (bullets.length > batch.instanceMatrix.count) {
-        scene.remove(batch);
-        batch.dispose();
-        rounds[i] = batch = createBatch(batch.geometry, batch.material, bullets.length * 2);
-      }
-      batch.count = 0;
-      for (const b of bullets) {
-        if (Number(!!b.enemy) !== i) continue;
-        b.mesh.updateMatrix();
-        bounds.copy(batch.geometry.boundingSphere).applyMatrix4(b.mesh.matrix);
-        if (frustum.intersectsSphere(bounds)) batch.setMatrixAt(batch.count++, b.mesh.matrix);
-      }
-      upload(batch);
-    }
-  };
-}
 let syncEffects;
-function getPuff(key, color, opacity, rotation = 0) {
-  const p = PARTICLE_POOL[key]?.pop() || makePuff();
-  p.userData.pool = key;
-  p.material.color.setHex(color);
-  p.material.opacity = opacity;
-  p.material.rotation = rotation;
-  return p;
-}
 
-function renderFrame() {
+export function renderFrame() {
   syncEffects();
   if (gfxTier !== 'high' || !bloomSupported()) { renderer.render(scene, camera); return; }
   if (!postFX) buildPostFX();
@@ -302,9 +257,8 @@ const GFX_SHADOW = {
   medium: { map: 2048, far: 4500 },
   high:   { map: 2048, far: 6000 },
 };
-function applyGfxQuality() {
+export function applyGfxQuality() {
   if (!sun) return;
-  loadJetModels();
   const s = GFX_SHADOW[gfxTier] || GFX_SHADOW.high;
   sun.shadow.mapSize.set(s.map, s.map);
   if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }   // force realloc at the new resolution
@@ -318,15 +272,14 @@ function applyEnvTier() {
   retuneTerrain();
   retuneSea();
   buildGroundObjects();
-  applyWeather(weather.type);
+  showWeather();
 }
 
-let terrainMesh;
-const TERRAIN_SIZE = 26000;
-let arenaBiome = 'temperate';
+export const TERRAIN_SIZE = 26000;
+export let arenaBiome = 'temperate';
 function arenaBiomeId() {
-  if (campaignMode && campaignOpId) {
-    const op = OPERATIONS.find(o => o.id === campaignOpId);
+  if (game.campaignMode && game.campaignOpId) {
+    const op = OPERATIONS.find(o => o.id === game.campaignOpId);
     if (op && op.biome) return op.biome;
   }
   return 'temperate';
@@ -340,7 +293,7 @@ function syncArenaBiome() {
 }
 // smooth value noise over a random (N+1)² lattice; val(u, v, scale) with u, v in [0, 1)
 function latticeNoise(N) {
-  const L = []; for (let i = 0; i < (N + 1) * (N + 1); i++) L.push(Math.random());
+  const L = []; for (let i = 0; i < (N + 1) * (N + 1); i++) L.push(vary());
   return (u, v, sc) => {
     const gu = Math.min(u * sc, N - 0.001), gv = Math.min(v * sc, N - 0.001);
     const iu = Math.floor(gu), iv = Math.floor(gv), fu = gu - iu, fv = gv - iv;
@@ -373,60 +326,41 @@ function puffCanvas(lit) {
   x.putImageData(img, 0, 0);
   return new THREE.CanvasTexture(c);
 }
-function cloudPuffTex() { return CLOUDTEX || (CLOUDTEX = puffCanvas(false)); }
-function cumulusTex() { return CUMULUSTEX || (CUMULUSTEX = puffCanvas(true)); }
+export function cloudPuffTex() { return CLOUDTEX || (CLOUDTEX = puffCanvas(false)); }
+export function cumulusTex() { return CUMULUSTEX || (CUMULUSTEX = puffCanvas(true)); }
 
+/* The look of each cloud in weather.js: puffs placed round its middle. */
+export const cloudPuffs = [];
 function buildClouds() {
-  for (let i = 0; i < 34; i++) {
-    const g = {position: new THREE.Vector3(), children: [], userData: {}};
-    const base = rand(300, 640);
-    const n = randInt(7, 11);
+  for (const { size } of clouds) {
+    const puffs = [];
+    const n = varyInt(7, 11);
     for (let p = 0; p < n; p++) {
       // cumulus: wide, heavy lower puffs on a common base, smaller towers stacked above the middle
-      const up = Math.pow(Math.random(), 1.6), mid = 1 - up * 0.6;
+      const up = Math.pow(vary(), 1.6), mid = 1 - up * 0.6;
       const sp = makePuff();
-      sp.material.opacity = rand(0.8, 0.95);
-      sp.position.set(rand(-1, 1) * base * 1.3 * mid, up * base * 0.75, rand(-1, 1) * base * 1.3 * mid);
-      const s = rand(1.0, 1.6) * base * (1 - up * 0.35);
-      sp.scale.set(s * rand(1.2, 1.5), s * rand(0.75, 0.9), 1);
+      sp.material.opacity = vary(0.8, 0.95);
+      sp.position.set(vary(-1, 1) * size * 1.3 * mid, up * size * 0.75, vary(-1, 1) * size * 1.3 * mid);
+      const s = vary(1.0, 1.6) * size * (1 - up * 0.35);
+      sp.scale.set(s * vary(1.2, 1.5), s * vary(0.75, 0.9), 1);
       sp.position.y += sp.scale.y * 0.35;   // sprite centre sits above the shared base line
       sp.userData.shade = clamp(0.35 + up * 0.65, 0, 1);
-      g.children.push(sp);
+      puffs.push(sp);
     }
-    g.position.set(rand(-10000, 10000), rand(680, 2500), rand(-10000, 10000));
-    g.userData.radius = base * 1.55;
-    clouds.push(g);
+    cloudPuffs.push(puffs);
   }
 }
+/* The high tier draws them as one volume (clouds-vol.js), the others as sprites. */
+export function drawsCloudVolume() { return !!renderer && cloudVolSupported(); }
 function retintClouds(T) {
   const lit = new THREE.Color(0xffffff).lerp(new THREE.Color(T.disc), 0.3).multiplyScalar(1 - T.stars * 0.78);
   const shade = new THREE.Color(T.fog).lerp(lit, 0.38);
   const tmp = new THREE.Color();
-  for (let i = 0; i < clouds.length; i++) {
-    const kids = clouds[i].children;
-    for (let k = 0; k < kids.length; k++) {
-      tmp.copy(shade).lerp(lit, kids[k].userData.shade);
-      kids[k].material.color.copy(tmp);
-    }
-  }
-}
-let _cloudVolOn = null;
-function updateClouds(dt) {
-  const vol = !!(renderer && cloudVolSupported());
-  _cloudVolOn = vol;
-  for (let i = 0; i < clouds.length; i++) {
-    const g = clouds[i];
-    g.position.x += 14 * dt;
-    if (g.position.x > 13000) g.position.x = -13000;
-  }
-}
-function inCloud(pos) {
-  for (let i = 0; i < clouds.length; i++) if (pos.distanceToSquared(clouds[i].position) < clouds[i].userData.radius * clouds[i].userData.radius) return true;
-  return false;
+  for (const puffs of cloudPuffs) for (const p of puffs) p.material.color.copy(tmp.copy(shade).lerp(lit, p.userData.shade));
 }
 
-let seaMesh, seaMat, seaTierBuilt = null;
-const SEA_SIZE = 70000, SEA_LEVEL_Y = -10;
+export let seaMesh, seaMat, seaTierBuilt = null;
+export const SEA_SIZE = 70000;
 function seaCfg() { return SEA_TIER[gfxTier] || SEA_TIER.low; }
 function seaGeoFor(cfg) { const g = new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE, cfg.seg, cfg.seg); g.rotateX(-Math.PI / 2); return g; }
 function buildScenery() {
@@ -437,7 +371,7 @@ function buildScenery() {
   seaMesh.position.y = SEA_LEVEL_Y; scene.add(seaMesh);
 
   const sv = [];
-  for (let i = 0; i < 700; i++) { const d = new THREE.Vector3(rand(-1, 1), rand(0.06, 1), rand(-1, 1)).normalize().multiplyScalar(19000); sv.push(d.x, d.y, d.z); }
+  for (let i = 0; i < 700; i++) { const d = new THREE.Vector3(vary(-1, 1), vary(0.06, 1), vary(-1, 1)).normalize().multiplyScalar(19000); sv.push(d.x, d.y, d.z); }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sv, 3));
   starsMat = new THREE.PointsMaterial({ color: 0xcfe6ff, size: 36, sizeAttenuation: true, map: glowTex(), transparent: true, opacity: 0.85, fog: false, depthWrite: false, blending: THREE.AdditiveBlending });
   scene.add(new THREE.Points(sg, starsMat));
@@ -456,7 +390,7 @@ function retuneSea() {
   seaTierBuilt = gfxTier;
   applyTimeOfDay(timeOfDay);
 }
-function applyTimeOfDay(tod) {
+export function applyTimeOfDay(tod) {
   timeOfDay = clamp(tod, 0, 2);
   const T = TODS[timeOfDay];
   if (skyMat) {
@@ -476,27 +410,22 @@ function applyTimeOfDay(tod) {
   }
   if (scene) { if (scene.fog) scene.fog.color.setHex(T.fog); scene.background.setHex(T.fog); }
   if (sun) { sun.color.setHex(T.sun); sun.intensity = T.sunI; sun.position.set(0.5, T.sunY, 0.35).setLength(2000); }
-  if (sunDisc) { sunDisc.material.color.setHex(T.disc); sunDisc.position.copy(sun.position).setLength(18000); }
   if (ambientLight) ambientLight.intensity = T.amb;
   if (hemiLight) hemiLight.intensity = T.hemi;
   if (rimLight) rimLight.intensity = T.rim;
   if (starsMat) starsMat.opacity = T.stars;
   retintClouds(T);
   if (terrainMesh) bakeTerrainSun(terrainMesh.geometry);   // the sun moved: re-cast the long ridge shadows
-  const f = 1 - T.stars * 0.8;
-  if (haloA) { haloA.position.copy(sun.position).setLength(17000); haloA.material.opacity = 0.6 * f; }
-  if (haloB) { haloB.position.copy(sun.position).setLength(17000); haloB.material.opacity = 0.32 * f; }
-  applyWeather(weather.type);
+  showWeather();
   buildEnvMap();
 }
 
-/* Weather 2.0 (2026-12). applyWeather(type) snaps (arena build / TOD / menus); applyWeather(type, true)
-   BLENDS the look over WEATHER_BLEND_SECS (mid-mission weather turns, boss phases). Gameplay multipliers
-   switch at once. Per frame, updateWeather adds the fog DECK (fog thins as you climb out of it, and lock
-   range recovers with it), storm GUSTS (sideways drift + buffet, strongest low), and lightning that can
-   scramble missile seekers near you. drawWeatherOverlay draws biome-aware precipitation (rain/snow/sand). */
-const _wx = { t: 1, d0: 0, d1: 0, c0: null, c1: null, s0: 1, s1: 1, density: 0, gust: null, gustT: 0, buffetT: 0,
-  ov0: 0, ov1: 0, dk0: 0, dk1: 0, l0: 1, l1: 1, ov: 0, deck: 0, light: 1, flash: 0 };
+/* How the weather looks; what it does is in weather.js. showWeather takes on the look of the weather there is now: at
+   once, or blending over as weather.blend runs up (weather turns in a mission, boss phases). Each frame drawWeather adds the fog
+   DECK (fog thins as you climb out of it), storm buffets and the fading of lightning. drawWeatherOverlay draws the
+   rain, snow or sand of the biome. */
+export const _wx = { t: 1, d0: 0, d1: 0, c0: null, c1: null, s0: 1, s1: 1, density: 0, buffetT: 0,
+  ov0: 0, ov1: 0, dk0: 0, dk1: 0, l0: 1, l1: 1, ov: 0, deck: 0, deckDrift: 0, light: 1, flash: 0 };
 function _weatherTargets(type) {
   const T = TODS[timeOfDay];
   const fc = new THREE.Color(T.fog), night = T.stars;
@@ -513,34 +442,24 @@ function _weatherTargets(type) {
   }
   return { density: fogDensityFor(gfxTier, type), color: fc, scatter: (1.15 - T.stars * 0.8) * (type === 'storm' ? 0.5 : 1), ov, deck, light };
 }
-function applyWeather(type, smooth) {
-  const m = resolveWeather(type, timeOfDay);
-  weather.type = m.type;
-  weather.radarMul = m.radarMul;
-  weather.baseLockRangeMul = weather.lockRangeMul = m.lockRangeMul;
-  weather.lockSpeedMul = m.lockSpeedMul;
-  weather.fogMul = m.fogMul;
+export function showWeather(smooth = false) {
   const T = TODS[timeOfDay];
   const tg = _weatherTargets(weather.type);
   if (!_wx.c0) { _wx.c0 = new THREE.Color(); _wx.c1 = new THREE.Color(); }
   if (smooth && scene && scene.fog) {
     _wx.d0 = _wx.density || scene.fog.density; _wx.c0.copy(scene.fog.color); _wx.s0 = skyMat ? skyMat.uniforms.scatter.value : tg.scatter;
     _wx.ov0 = _wx.ov; _wx.dk0 = _wx.deck; _wx.l0 = _wx.light;
-    _wx.t = 0;
   } else {
-    _wx.d0 = tg.density; _wx.c0.copy(tg.color); _wx.s0 = tg.scatter; _wx.t = 1;
+    _wx.d0 = tg.density; _wx.c0.copy(tg.color); _wx.s0 = tg.scatter;
     _wx.ov0 = tg.ov; _wx.dk0 = tg.deck; _wx.l0 = tg.light;
   }
   _wx.d1 = tg.density; _wx.c1.copy(tg.color); _wx.s1 = tg.scatter;
   _wx.ov1 = tg.ov; _wx.dk1 = tg.deck; _wx.l1 = tg.light;
-  _applyWeatherBlend(_wx.t);
+  _applyWeatherBlend(_wx.t = weather.blend);
   retintClouds(T);
   if (weather.type === 'storm') {
     const grey = new THREE.Color(arenaBiome === 'desert' ? 0x6a5238 : 0x3a3f47);
-    for (let i = 0; i < clouds.length; i++) {
-      const kids = clouds[i].children;
-      for (let k = 0; k < kids.length; k++) kids[k].material.color.lerp(grey, 0.5).multiplyScalar(0.8);
-    }
+    for (const puffs of cloudPuffs) for (const p of puffs) p.material.color.lerp(grey, 0.5).multiplyScalar(0.8);
   }
 }
 function _applyWeatherBlend(t) {
@@ -565,10 +484,6 @@ function _applyWeatherLight() {
   if (sun) sun.intensity = T.sunI * _wx.light + fl * 2.5;
   if (ambientLight) ambientLight.intensity = T.amb * (0.8 + 0.2 * _wx.light) + fl * 1.2;
   if (hemiLight) hemiLight.intensity = T.hemi * (0.85 + 0.15 * _wx.light);
-  if (sunDisc) { sunDisc.material.opacity = 1 - ov; sunDisc.visible = ov < 0.98; }
-  const f = 1 - T.stars * 0.8;
-  if (haloA) haloA.material.opacity = 0.6 * f * (1 - ov);
-  if (haloB) haloB.material.opacity = 0.32 * f * (1 - ov);
   if (seaMat && seaMat.uniforms.rough) { seaMat.uniforms.rough.value = Math.max(_wx.deck, _wx.ov * 0.5); seaMat.uniforms.caps.value = _wx.deck; }
   if (seaMat && fogC) {
     seaMat.uniforms.horCol.value.setHex(T.hor).lerp(fogC, ov);
@@ -577,7 +492,7 @@ function _applyWeatherLight() {
   }
   if (_wx.deck > 0.01 && !cloudDeck) buildCloudDeck();
   if (cloudDeck) {
-    cloudDeck.visible = _wx.deck > 0.01 && !_cloudVolOn;
+    cloudDeck.visible = _wx.deck > 0.01 && !drawsCloudVolume();
     cloudDeck.material.opacity = 0.97 * _wx.deck;
     if (fogC) cloudDeck.material.color.copy(fogC).multiplyScalar(1.1 + fl * 2.6);
   }
@@ -588,7 +503,7 @@ function _applyWeatherLight() {
 const CLOUD_DECK_Y = 1900, CLOUD_DECK_SIZE = 44000, CLOUD_DECK_TILE = 5500;
 let cloudDeck = null;
 function tileNoiseTex(S, cells) {
-  const L = [], N = cells; for (let i = 0; i < N * N * 4; i++) L.push(Math.random());
+  const L = [], N = cells; for (let i = 0; i < N * N * 4; i++) L.push(vary());
   const val = (u, v, sc) => {   // periodic value noise over an sc×sc lattice (sc ≤ 2N) so the texture tiles
     const gu = u * sc, gv = v * sc, iu = Math.floor(gu), iv = Math.floor(gv), fu = gu - iu, fv = gv - iv;
     const su = fu * fu * (3 - 2 * fu), sv = fv * fv * (3 - 2 * fv), M = sc, W2 = 2 * N;
@@ -620,29 +535,24 @@ function updateCloudDeck(dt) {
   if (!cloudDeck || !cloudDeck.visible || !camera) return;
   cloudDeck.position.x = camera.position.x; cloudDeck.position.z = camera.position.z;
   const m = cloudDeck.material.map, rep = m.repeat.x;
-  _wx.deckDrift = (_wx.deckDrift || 0) + dt * 22;   // the ceiling crawls with the wind
+  _wx.deckDrift += dt * 22;   // the ceiling crawls with the wind
   m.offset.set(((camera.position.x + _wx.deckDrift) / CLOUD_DECK_SIZE) * rep % 1, (-camera.position.z / CLOUD_DECK_SIZE) * rep % 1);
 }
-// 0..1 how much of the current weather's precipitation is showing (ramps with the blend)
-function weatherIntensity() { return _wx.t < 1 ? _wx.t : 1; }
-
-function onLightningFlash(intensity) { audio.thunder(intensity); }
-
 const RAIN_MAX = 240;
 let _rain = null;
 const _rainAngle = 0.18;
 function _buildRain(n) {
   const a = new Array(n);
-  for (let i = 0; i < n; i++) a[i] = { x: Math.random(), y: Math.random(), len: 0.02 + Math.random() * 0.05, spd: 0.9 + Math.random() * 0.9, };
+  for (let i = 0; i < n; i++) a[i] = { x: vary(), y: vary(), len: 0.02 + vary() * 0.05, spd: 0.9 + vary() * 0.9, };
   return a;
 }
 // precipitation as screen-space streaks. Rain falls with a slant; snow and sand fly at the camera from the
 // centre outward (radial), faster with airspeed — sells forward motion through the weather.
-function drawWeatherOverlay(ctx, dt) {
+export function drawWeatherOverlay(ctx, dt) {
   if (!ctx) return;
   const kind = precipFor(weather.type, arenaBiome);
   if (!kind || prefersReducedMotion()) return;
-  const I = weatherIntensity();
+  const I = weather.blend;
   const cap = gfxTier === 'low' ? (RAIN_MAX >> 1) : RAIN_MAX;
   if (!_rain || _rain.length !== cap) _rain = _buildRain(cap);
   const spd = player ? clamp(player.speed / 400, 0.4, 2) : 1;
@@ -654,7 +564,7 @@ function drawWeatherOverlay(ctx, dt) {
     for (let i = 0; i < _rain.length; i++) {
       const p = _rain[i];
       p.y += p.spd * dt * 1.35; p.x += p.spd * dt * _rainAngle;
-      if (p.y > 1) { p.y -= 1.05; p.x = Math.random(); }
+      if (p.y > 1) { p.y -= 1.05; p.x = vary(); }
       if (p.x > 1) p.x -= 1;
       const sx = p.x * W, sy = p.y * H;
       ctx.moveTo(sx, sy); ctx.lineTo(sx - _rainAngle * p.len * H, sy + p.len * H);
@@ -672,7 +582,7 @@ function drawWeatherOverlay(ctx, dt) {
       const p = _rain[i];   // reuse: x = angle (0..1), y = radius (0..1)
       const r0 = p.y;
       p.y += (0.15 + p.y * 1.6) * p.spd * spd * dt * (sand ? 1.6 : 0.8);
-      if (p.y > 1) { p.y = Math.random() * 0.12; p.x = Math.random(); continue; }
+      if (p.y > 1) { p.y = vary() * 0.12; p.x = vary(); continue; }
       const a = p.x * TWO_PI + (sand ? 0 : Math.sin(p.x * 40 + p.y * 3) * 0.05);
       const ca = Math.cos(a), sa = Math.sin(a) * 0.62;
       const tail = sand ? 1 : 0.35;
@@ -684,60 +594,25 @@ function drawWeatherOverlay(ctx, dt) {
   ctx.restore();
 }
 
-let _lightT = 5;
-const _gustV = { x: 0, z: 0, tx: 0, tz: 0 };
-function updateWeather(dt) {
-  if (_wx.t < 1) { _wx.t = Math.min(1, _wx.t + dt / WEATHER_BLEND_SECS); _applyWeatherBlend(_wx.t); }
+/* The sky and the land light up, not just the screen. */
+export function showLightning(strength) {
+  _wx.flash = strength * weather.blend;
+  react('flash', _wx.flash * 0.5);
+  audio.thunder(strength);
+}
+export function drawWeather(dt) {
+  if (_wx.t !== weather.blend) _applyWeatherBlend(_wx.t = weather.blend);
   if (_wx.flash > 0) { _wx.flash = Math.max(0, _wx.flash - dt * 4); _applyWeatherLight(); }
   updateCloudDeck(dt);
   // enemy tracers are fog:false, so dim them by hand under fog/storm — incoming fire is harder to spot
-  if (ASSET.ebulletMat) ASSET.ebulletMat.opacity = weather.type === 'fog' ? 0.5 : weather.type === 'storm' ? 0.65 : 0.98;
-  const flying = state === 'playing' && player && player.group && player.alive !== false;
-  const alt = flying ? player.group.position.y : 0;
-  // fog deck: density + lock range follow your altitude (the blend sets the base density)
-  if (scene && scene.fog && weather.type === 'fog') scene.fog.density = _wx.density * fogDeckMul('fog', alt);
-  weather.lockRangeMul = weatherLockRangeAt(weather.type, weather.baseLockRangeMul || weather.lockRangeMul, alt);
-  if (!flying) return;
-  // storm gusts: a slowly wandering sideways push + buffet, harder near the ground
-  const agl = alt - Math.max(terrainH(player.group.position.x, player.group.position.z), SEA_LEVEL_Y);
-  const g = gustStrength(weather.type, agl) * weatherIntensity();
-  if (g > 0) {
-    _wx.gustT -= dt;
-    if (_wx.gustT <= 0) { const a = Math.random() * TWO_PI, m = 10 + Math.random() * 26; _gustV.tx = Math.cos(a) * m; _gustV.tz = Math.sin(a) * m; _wx.gustT = 1.5 + Math.random() * 3; }
-    _gustV.x += (_gustV.tx - _gustV.x) * Math.min(1, dt * 1.2); _gustV.z += (_gustV.tz - _gustV.z) * Math.min(1, dt * 1.2);
-    player.group.position.x += _gustV.x * g * dt; player.group.position.z += _gustV.z * g * dt;
-    _wx.buffetT -= dt;
-    if (_wx.buffetT <= 0) { shakeCam(0.05 + 0.09 * g * Math.random()); _wx.buffetT = 0.25 + Math.random() * 0.6; }
-  } else { _gustV.x = _gustV.z = 0; }
-  if (weather.type === 'storm') {
-    _lightT -= dt;
-    if (_lightT <= 0) {
-      const intensity = 0.18 + Math.random() * 0.62;
-      empFlash = Math.max(empFlash, intensity * 0.5 * weatherIntensity());
-      _wx.flash = intensity * weatherIntensity();   // the clouds and the land light up, not just the screen
-      onLightningFlash(intensity);
-      _lightT = 4 + Math.random() * 11;
-      const ch = lightningScrambleChance(intensity);
-      if (ch > 0) lightningScramble(ch);
-    }
-  }
-}
-// a close strike: each missile near you (either side) may lose its seeker; your lock-in-progress resets
-function lightningScramble(chance) {
-  let n = 0;
-  const pp = player.group.position;
-  for (let i = 0; i < missiles.length; i++) {
-    const m = missiles[i];
-    if (m.mesh.position.distanceToSquared(pp) > 2500 * 2500 || Math.random() >= chance) continue;
-    if (m.enemy) m.decoyed = true; else m.target = null;
-    n++;
-  }
-  if (player.lockProgress > 0) { player.lockProgress = 0; n++; }
-  if (n) showBanner(t('banner.lightningScramble'));
+  ASSET.ebulletMat.opacity = weather.type === 'fog' ? 0.5 : weather.type === 'storm' ? 0.65 : 0.98;
+  if (weather.type === 'fog') scene.fog.density = _wx.density * fogDeckMul('fog', player.group.position.y);
+  const g = gustAtPlayer();
+  if (g > 0 && (_wx.buffetT -= dt) <= 0) { react('shake', 0.05 + vary(0, 0.09) * g); _wx.buffetT = vary(0.25, 0.85); }
 }
 
-let groundObjGroup = null;
-const GOBJ_TPL = {};
+export let groundObjGroup = null;
+const GOBJ_TPL = { rockGeo: null, mat: null, trunkGeo: null, coniferGeo: null, broadleafGeo: null, wallGeo: null, gableGeo: null, flatRoofGeo: null, roadMat: null };
 function groundObjTemplates() {
   if (GOBJ_TPL.rockGeo) return GOBJ_TPL;
   const shared = (o) => { o.userData.shared = true; return o; };
@@ -764,7 +639,7 @@ function groundObjTemplates() {
 }
 // The VISIBLE ground height: gameplay terrainH + the tier's visual-only detail layer. Use it to seat props
 // (scatter, ground units) on the mesh the player actually sees; collision keeps using terrainH.
-function surfaceH(x, z) {
+export function surfaceH(x, z) {
   const cfg = TERRAIN_TIER[terrainTierBuilt || gfxTier];
   return terrainH(x, z) + (cfg ? terrainDetailH(x, z, cfg) : 0);
 }
@@ -788,7 +663,7 @@ function makeInstanced(geo, mat, list, cast, each) {
   im.castShadow = !!cast; im.receiveShadow = true;
   return im;
 }
-const _gj = (o, k) => { const v = Math.sin(o.x * 12.9898 + o.z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
+export const _gj = (o, k) => { const v = Math.sin(o.x * 12.9898 + o.z * 78.233 + k * 37.719) * 43758.5453; return v - Math.floor(v); };
 function buildRoadGeo(roads) {
   const pos = [], idx = []; const HALF = 11, STEP = 30, LEN = 900;
   for (const r of roads) {
@@ -812,34 +687,33 @@ function buildRoadGeo(roads) {
   return g;
 }
 // (Re)build the per-arena ground objects for the current tier + biome. Idempotent — clears any existing
-function buildGroundObjects() {
+export function buildGroundObjects() {
   syncArenaBiome();
   clearGroundObjects();
   if (!scene || gfxTier === 'low') return;
   const B = biomeFor(arenaBiome);
-  const seed = weatherSeed || 1;
+  const seed = run.seed || 1;
   const plan = planGroundObjects(seed, gfxTier, terrainH, B);
   if (!plan.length) return;
   const tpl = groundObjTemplates();
   const cast = gfxTier === 'high';
-  loadProps();   // first call starts the background load; ready families replace placeholders on rebuild
+  loadProps(arenaBiome);   // what is not here yet has a placeholder, and calls this again when it arrives
   const tintToward = (hex, k) => _gobjC.setHex(hex).lerp(_gobjW, k).getHex();
-  const rocks = [], trees = [], blds = [], roads = [];
+  const rocks = [], trees = [], blds = [], roads = [], props = PROPS[arenaBiome];
   for (const o of plan) {
     o.y = surfaceH(o.x, o.z);
     (o.type === 'rock' ? rocks : o.type === 'tree' ? trees : o.type === 'building' ? blds : roads).push(o);
   }
   const shade = (hex, o, k, amt) => _gobjC.setHex(hex).multiplyScalar(1 - amt + _gj(o, k) * amt * 2).getHex();
   groundObjGroup = new THREE.Group();
-  if (rocks.length && PROPS.rocks && PROPS.rocks.length) {
-    for (const [r, objs] of propBuckets(rocks, PROPS.rocks, 12))
+  if (rocks.length && props) {
+    for (const [r, objs] of propBuckets(rocks, props.rocks, 12))
       groundObjGroup.add(makeInstanced(r.geo, r.mat, objs, cast, (o, i, s) => { s.sx = s.sy = s.sz = o.scale * 0.6; return tintToward(shade(B.rock, o, 1, 0.18), 0.35); }));
   } else if (rocks.length) groundObjGroup.add(makeInstanced(tpl.rockGeo, tpl.mat, rocks, cast, (o) => shade(B.rock, o, 1, 0.18)));
-  const treeKinds = (BIOME_TREES[arenaBiome] || BIOME_TREES.temperate).filter(k => PROPS.veg && PROPS.veg[k]);
-  if (trees.length && treeKinds.length) {
+  if (trees.length && props) {
     // real trees: uniform scale with the plan's size jitter, canopy tint softened (the atlas is already green)
-    for (const [k, objs] of propBuckets(trees, treeKinds, 11))
-      groundObjGroup.add(makeInstanced(PROPS.veg[k].geo, PROPS.veg[k].mat, objs, cast,
+    for (const [k, objs] of propBuckets(trees, BIOME_TREES[arenaBiome], 11))
+      groundObjGroup.add(makeInstanced(props.trees[k].geo, props.trees[k].mat, objs, cast,
         (o, i, s) => { s.sx = s.sy = s.sz = 1.3 * PROP_WORLD_SCALE * o.scale * (0.8 + _gj(o, 2) * 0.6); return tintToward(shade(B.canopy, o, 3, 0.22), 0.2); }));
   } else if (trees.length) {
     const tall = (o, i, s) => { s.sy = o.scale * (0.85 + _gj(o, 2) * 0.6); };
@@ -847,10 +721,9 @@ function buildGroundObjects() {
     groundObjGroup.add(makeInstanced(B.tree === 'broadleaf' ? tpl.broadleafGeo : tpl.coniferGeo, tpl.mat, trees, cast,
       (o, i, s) => { tall(o, i, s); return shade(B.canopy, o, 3, 0.22); }));
   }
-  const town = PROPS.town[arenaBiome], bldKinds = town ? BIOME_BLDS.filter(k => town[k]) : [];
-  if (blds.length && bldKinds.length) {
-    for (const [k, objs] of propBuckets(blds, bldKinds, 10))
-      groundObjGroup.add(makeInstanced(town[k].geo, town[k].mat, objs, cast,
+  if (blds.length && props) {
+    for (const [k, objs] of propBuckets(blds, BIOME_BLDS, 10))
+      groundObjGroup.add(makeInstanced(props.town[k].geo, props.town[k].mat, objs, cast,
         (o, i, s) => { s.sx = s.sy = s.sz = PROP_WORLD_SCALE * (0.9 + _gj(o, 4) * 0.3); return tintToward(B.walls[Math.floor(_gj(o, 8) * B.walls.length)], 0.55); }));
   } else if (blds.length) {
     const dims = (o, i, s) => {
@@ -866,7 +739,7 @@ function buildGroundObjects() {
   }
   scene.add(groundObjGroup);
 }
-function clearGroundObjects() {
+export function clearGroundObjects() {
   if (!groundObjGroup) return;
   if (scene) scene.remove(groundObjGroup);
   groundObjGroup.traverse(o => { if (o.isInstancedMesh && o.dispose) o.dispose(); });
@@ -874,16 +747,13 @@ function clearGroundObjects() {
   groundObjGroup = null;
 }
 
-function updateSunRig() {
+export function updateSunRig() {
   if (!sun) return;
   const T = TODS[timeOfDay];
   t1.set(0.5, T.sunY, 0.35).normalize();
   const focus = (player && player.group) ? player.group.position : camera.position;
   sun.position.copy(focus).addScaledVector(t1, 2600);
   sun.target.position.copy(focus);
-  if (sunDisc) sunDisc.position.copy(camera.position).addScaledVector(t1, 18000);
-  if (haloA) haloA.position.copy(camera.position).addScaledVector(t1, 17000);
-  if (haloB) haloB.position.copy(camera.position).addScaledVector(t1, 17000);
 }
 
 let envRT = null;
@@ -904,11 +774,11 @@ function makePlayerShadow() {
     new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.3, depthWrite: false }));
   playerShadow.rotation.x = -Math.PI / 2; playerShadow.visible = false; scene.add(playerShadow);
 }
-function updatePlayerShadow() {
+export function updatePlayerShadow() {
   if (!playerShadow) makePlayerShadow();
-  if (!player || !player.group || state !== 'playing') { playerShadow.visible = false; return; }
+  if (!player || !player.group || game.state !== 'playing') { playerShadow.visible = false; return; }
   const p = player.group.position;
-  const gh = Math.max(terrainH(p.x, p.z), SEA_LEVEL_Y);
+  const gh = floorH(p.x, p.z);
   const agl = p.y - gh;
   if (agl > 700 || agl < 0) { playerShadow.visible = false; return; }
   playerShadow.visible = true;
@@ -919,7 +789,7 @@ function updatePlayerShadow() {
 
 let _platformCache = null;   // F10: the hangar platform is a fixed prop — build its geo/mats once and reuse the group across
                              // returnToHangar, so the reset path (startGame removes it with no dispose) can never leak it.
-function makePlatform() {
+export function makePlatform() {
   if (!_platformCache) {
     _platformCache = new THREE.Group();
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(20, 23, 2.4, 36),
@@ -931,8 +801,13 @@ function makePlatform() {
   platform = _platformCache;
   scene.add(platform);
 }
+export function removePlatform() {
+  if (platform) scene.remove(platform);
+  platform = null;
+}
 
-const ASSET = {};
+/** Shapes and materials that many things share; initThree fills it. @type {Record<string, any>} */
+export const ASSET = {};
 
 function mergeGeos(geos) {
   const parts = geos.map(g => { const ng = g.index ? g.toNonIndexed() : g; if (ng !== g) g.dispose(); return ng; });
@@ -958,7 +833,7 @@ function missileFinGeo(rootR, span, chord, sweep, zF) {
   return g;
 }
 
-function buildAssets() {
+export function buildAssets() {
   {
     const L = 26, Wd = 3.4, pos = [], uvs = [], idx = [];
     for (let ax = 0; ax < 2; ax++) {
@@ -991,7 +866,7 @@ function buildAssets() {
       const f = missileFinGeo(0.85, 2.3, 2.9, 1.65, 7.7); f.rotateZ(a); fins.push(f);
       const c = missileFinGeo(0.85, 1.35, 1.5, 0.95, -5.4); c.rotateZ(a); fins.push(c);
     }
-    ASSET.missileHullGeo = mergeGeos([nose, body, tail].concat(fins));
+    ASSET.missileHullGeo = mergeGeos([nose, body, tail, ...fins]);
     const seeker = new THREE.SphereGeometry(0.36, 14, 10); seeker.translate(0, 0, -11.75);
     const band = z => { const b = new THREE.CylinderGeometry(R + 0.045, R + 0.045, 0.55, 24, 1, true); b.rotateX(Math.PI / 2); b.translate(0, 0, z); return b; };
     const exDisc = new THREE.CircleGeometry(0.62, 16); exDisc.translate(0, 0, 11.22);
@@ -1002,27 +877,23 @@ function buildAssets() {
   ASSET.missileTrimPlayer = new THREE.MeshStandardMaterial({ color: 0x20262c, metalness: 0.45, roughness: 0.5 });
   ASSET.missileTrimEnemy  = new THREE.MeshStandardMaterial({ color: 0x241a14, metalness: 0.45, roughness: 0.55 });
   ASSET.mslExhaust    = new THREE.SpriteMaterial({ map: fireTex(), color: 0xffb267, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.8, depthWrite: false, fog: false });
-  // every missile shares these — tag so disposeGroup (boss/tip-missile teardown) never frees them
-  [ASSET.missileHullGeo, ASSET.missileTrimGeo].forEach(g => { g.userData.shared = true; });
-  [ASSET.missileMatPlayer, ASSET.missileMatEnemy, ASSET.missileTrimPlayer, ASSET.missileTrimEnemy,
-   ASSET.mslExhaust].forEach(m => { m.userData.shared = true; });
   ASSET.flareGeo = new THREE.SphereGeometry(3.2, 5, 4);
   ASSET.flareMat = new THREE.MeshBasicMaterial({ color: 0xffb33a, fog: false });
   ASSET.sparkGeo = new THREE.BoxGeometry(0.9, 0.9, 6);
   ASSET.fragGeo = new THREE.TetrahedronGeometry(2.1, 0); ASSET.fragGeo.scale(1, 0.55, 1.6);
   ASSET.fragMat = new THREE.MeshStandardMaterial({ color: 0x2e2b28, metalness: 0.35, roughness: 0.75, flatShading: true });
-  ASSET.ringGeo = new THREE.RingGeometry(2, 3.6, 30); ASSET.ringGeo.userData.shared = true;
-  ASSET.bigRingGeo = new THREE.RingGeometry(4, 7, 40); ASSET.bigRingGeo.userData.shared = true;
+  ASSET.ringGeo = new THREE.RingGeometry(2, 3.6, 30);
+  ASSET.bigRingGeo = new THREE.RingGeometry(4, 7, 40);
   ASSET.lootGeo = new THREE.OctahedronGeometry(8, 0);
   ASSET.lootMat = new THREE.MeshStandardMaterial({ color: 0x33ffcc, emissive: 0x119977, emissiveIntensity: 1.0, flatShading: true });
-  ASSET.lootMat.userData.shared = true;   // every drop shares it (drops are detached, never disposed)
   ASSET.crateBoxGeo = new THREE.BoxGeometry(16, 16, 16);
   ASSET.crateEdgeGeo = new THREE.EdgesGeometry(ASSET.crateBoxGeo);
   ASSET.crateRingGeo = new THREE.TorusGeometry(15, 1.1, 8, 24);
   ASSET.crateBeamGeo = new THREE.CylinderGeometry(3, 3, 900, 6, 1, true);
+  for (const part of Object.values(ASSET)) part.userData.shared = true;   // disposeGroup must never free them
 }
 
-function buildMissileMesh(enemy) {
+export function buildMissileMesh(enemy) {
   const g = new THREE.Group();
   const aam = UNIT_MODELS.aam;
   if (aam) { const m = new THREE.Mesh(aam.geo, enemy ? aam.enemyMat : aam.mat); m.scale.setScalar(6.2); g.add(m); }   // ~23 m, same as the lathe missile
@@ -1037,7 +908,7 @@ function buildMissileMesh(enemy) {
 }
 
 let GLOWTEX = null;
-function glowTex() {
+export function glowTex() {
   if (GLOWTEX) return GLOWTEX;
   const c = document.createElement('canvas'); c.width = c.height = 64;
   const x = c.getContext('2d');
@@ -1070,7 +941,7 @@ function tracerTex() {
   TRACERTEX = new THREE.CanvasTexture(c); return TRACERTEX;
 }
 let FIRETEX = null;
-function fireTex() {
+export function fireTex() {
   if (FIRETEX) return FIRETEX;
   const S = 128, c = document.createElement('canvas'); c.width = c.height = S;
   const x = c.getContext('2d'), img = x.createImageData(S, S);
@@ -1091,62 +962,11 @@ function fireTex() {
   return FIRETEX;
 }
 
-function makeMarker(type) {
-  const color = type === 'boss' ? 0xff39c8 : type === 'ground' ? 0xffa033 : 0xff4040;
+export function makeMarker(color) {
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color, blending: THREE.AdditiveBlending, depthTest: true, depthWrite: false, transparent: true, opacity: 0.85 }));
   sp.scale.setScalar(60); return sp;
 }
-/* Particle recycling. Each particle keeps its OWN material (updateParticles fades opacity / spins rotation
-   per instance), so materials can't be shared; instead an expired sprite/spark goes back to a free list keyed
-   by texture/blend/fog and is re-armed on the next spawn. Lists are bounded by the live-particle cap (~620). */
-const PARTICLE_POOL = {};
-function particleSprite(tex, additive, fog, color, op, rot) {
-  const key = tex.id + (additive ? ':add' : ':nrm') + (fog ? ':fog' : '');
-  const free = PARTICLE_POOL[key];
-  let s = free && free.pop();
-  if (!s) {
-    s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, fog, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending }));
-    s.userData.pool = key;
-  }
-  s.material.color.setHex(color); s.material.opacity = op; s.material.rotation = rot || 0;
-  return s;
-}
-function particleSpark(color) {
-  const free = PARTICLE_POOL.spark;
-  let s = free && free.pop();
-  if (!s) { s = new THREE.Mesh(ASSET.sparkGeo, new THREE.MeshBasicMaterial({ transparent: true, fog: false })); s.userData.pool = 'spark'; }
-  s.material.color.setHex(color); s.material.opacity = 1;
-  return s;
-}
-function releaseParticle(mesh) {
-  if (mesh.isObject3D) scene.remove(mesh);
-  const k = mesh.userData.pool;
-  if (k) (PARTICLE_POOL[k] || (PARTICLE_POOL[k] = [])).push(mesh);
-}
-function spawnTrail(pos, color, op, sz) {
-  if (particles.length > 540) return;
-  const k = sz || 1;
-  const m = getPuff('exhaust', color, op || 0.4);
-  m.position.copy(pos); m.scale.setScalar(rand(6, 10) * k);
-  particles.push({ mesh: m, vel: null, life: 0.85 * k, max: 0.85 * k, type: 'trail', grow: 9 * k });
-}
-function spawnShockwave(pos, k, op) {
-  const ring = PARTICLE_POOL.shock?.pop() || new THREE.Mesh(ASSET.ringGeo, new THREE.MeshBasicMaterial({
-    color: 0xffd9a0, transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false, fog: false,
-  }));
-  ring.userData.pool = 'shock';
-  ring.scale.setScalar(1);
-  ring.material.opacity = op || 0.85;
-  ring.position.copy(pos); ring.lookAt(camera.position); scene.add(ring);
-  particles.push({ mesh: ring, vel: null, life: 0.6, max: 0.6, type: 'ring', ringK: k, ringOp: op });
-}
-function spawnMissileTrail(pos, color) {
-  if (particles.length > 620) return;
-  const puff = getPuff('vapor', color || 0xdfe2e6, 0.26, rand(0, TWO_PI));
-  puff.position.copy(pos); puff.scale.setScalar(rand(4, 7));
-  particles.push({ mesh: puff, vel: new THREE.Vector3(rand(-2, 2), rand(-1, 2), rand(-2, 2)), life: rand(0.7, 1.1), max: 1.1, type: 'smoke', grow: 16, rot: rand(-1.2, 1.2) });
-}
-function buildCrate() {
+export function buildCrate() {
   const grp = new THREE.Group();
   const box = new THREE.Mesh(ASSET.crateBoxGeo, new THREE.MeshStandardMaterial({ color: 0x0a3a33, emissive: 0x17e8a0, emissiveIntensity: 0.95, metalness: 0.35, roughness: 0.5 }));
   grp.add(box);
@@ -1162,42 +982,17 @@ function buildCrate() {
   return grp;
 }
 
-/* Free GPU geometry + materials of a removed object subtree. Skips geometry AND
-   materials tagged userData.shared (cached jet geometry, pooled missile assets)
-   plus textures (.map, shared/cached e.g. the drone glow sprite) — disposing any
-   of these would corrupt other live objects. */
-function disposeGroup(group) {
-  if (!group) return;
-  group.traverse(o => {
-    if (o.isMesh || o.isSprite) {
-      if (o.geometry && o.geometry.dispose && !o.geometry.userData.shared) o.geometry.dispose();
-      const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-      for (const m of mats) if (m && m.dispose && !(m.userData && m.userData.shared)) m.dispose();
-    }
+/* Frees what the graphics card holds for a model that is gone. What other things still use is tagged userData.shared
+   and stays, and so do textures and the one shape that all sprites share. */
+export function disposeGroup(group) {
+  group?.traverse(o => {
+    if (!o.material) return;
+    if (!o.isSprite && !o.geometry.userData.shared) o.geometry.dispose();
+    for (const m of [o.material].flat()) if (!m.userData.shared) m.dispose();
   });
 }
 
-/* Full enemy despawn: drop the body group from the scene, free its per-instance
-   GPU resources (disposeGroup spares userData.shared), and remove the radar
-   marker WITHOUT disposing it (marker geo/mat is shared/cached). */
-function despawnEnemy(e) {
-  if (!e) return;
-  if (e.group) { scene.remove(e.group); disposeGroup(e.group); }
-  if (e.marker) scene.remove(e.marker);   // marker geometry/material may be shared — never dispose it
-}
-
-function despawnObject(obj) {
-  if (!obj) return;
-  scene.remove(obj); disposeGroup(obj);
-}
-
-/* Remove a mesh from the scene WITHOUT disposing it — for objects whose GPU
-   resources outlive the scene membership (pooled bullets, shared-asset flares). */
-function detachFromScene(obj) {
-  if (obj) scene.remove(obj);
-}
-
-function holoTint(group) {
+export function holoTint(group) {
   if (!group) return;
   group.traverse(o => {
     if (o.isMesh && o.material) {

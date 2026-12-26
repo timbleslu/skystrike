@@ -1,6 +1,5 @@
-'use strict';
-const assert = require('assert');
-const { resolveQuality } = require('../js/core.js');
+import assert from 'node:assert';
+import { resolveQuality } from '../js/core.js';
 
 assert.strictEqual(resolveQuality('low', 1, false), 'low', "explicit 'low' wins on desktop");
 assert.strictEqual(resolveQuality('low', 3, true), 'low', "explicit 'low' wins on a flagship phone");

@@ -1,73 +1,70 @@
-/* Headless campaign gate (campaign overhaul 2026-09). Plays EVERY campaign level with a god-mode bot on a
-   fixed 30 Hz sim step (no render):
-     kill mode    — the bot kills a hostile (raiders first) every KILL_EVERY s and flies recon/stealth
-                    waypoints → every level must COMPLETE (no stall, no fail).
-     passive mode — ESCORT/DEFEND levels only; the bot clears everything EXCEPT raiders → the level must
-                    FAIL (the raiders are a real threat; ignoring them loses the convoy/asset).
-   Exits non-zero on any wrong outcome or page error.
-   Usage: node scripts/verify-campaign.mjs                 all levels (the merge gate)
-          node scripts/verify-campaign.mjs sarai:2      one level (op id : level index), kill mode
-          node scripts/verify-campaign.mjs sarai:2 passive   one level, ignore raiders (escort/defend must fail) */
-import { launchGame, bootToHangar } from './lib/boot.mjs';
+/* Campaign gate. Opens every briefing in every language. Then the bot of the unit test flies every mission twice: by the rules alone,
+   and started from its briefing with everything seen and heard. Both must go the same way, second by second, and the second must end on
+   the right debrief. To try one mission, use node tests/campaign-flight.test.js sarai:2 */
+import { launchGame, parting, report } from './lib/boot.mjs';
 
-const KILL_EVERY = 1.2, SIM_CAP = 900, DT = 1 / 30;
-const ONLY = process.argv[2] || null, ONLY_MODE = process.argv[3] || null;
-const { page, port, close } = await launchGame({ viewport: { width: 640, height: 400 } });
-const errs = [];
-page.on('pageerror', e => errs.push('PAGEERR ' + e.message));
-page.on('console', m => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()); });
-await bootToHangar(page, { port, returnToHangar: true });
-await page.evaluate(() => {
-  devUnlockLevels = true; window.__sw0 = startWingman;
-  tutorial.active = false; tutorial.done = true;
-  window.animate = function () {};
+const { page, boot, close } = await launchGame({ viewport: { width: 640, height: 400 } });
+await boot();
+const checks = [];
 
-});
-
-const levels = await page.evaluate(() => OPERATIONS.flatMap(op => op.levels.map((l, i) => ({ op: op.id, idx: i, id: l.id, type: l.type }))));
-let runs = levels.map(L => ({ L, mode: 'kill', want: 'COMPLETE' }))
-  .concat(levels.filter(L => L.type === 'ESCORT' || L.type === 'DEFEND').map(L => ({ L, mode: 'passive', want: 'FAILED' })));
-if (ONLY) {
-  runs = runs.filter(r => r.L.op + ':' + r.L.idx === ONLY && (ONLY_MODE ? r.mode === ONLY_MODE : r.mode === 'kill'));
-  if (!runs.length) { console.log('no such level/mode: ' + ONLY + ' ' + (ONLY_MODE || 'kill') + ' (ids: ' + levels.map(L => L.op + ':' + L.idx).join(' ') + ')'); await close(); process.exit(1); }
-}
-
-let bad = 0;
-for (const { L, mode, want } of runs) {
-  const r = await page.evaluate(({ L, mode, KILL_EVERY, SIM_CAP, DT }) => {
-    let outcome = null;
-    const origComplete = campaignLevelComplete, origFail = campaignLevelFailed;
-    window.campaignLevelComplete = function () { outcome = outcome || 'COMPLETE'; return origComplete.apply(this, arguments); };
-    window.campaignLevelFailed = function () { outcome = outcome || 'FAILED'; return origFail.apply(this, arguments); };
-    if (state !== 'hangar') returnToHangar();
-    startWingman = mode === 'passive' ? false : __sw0;
-    launchLevel(L.op, L.idx);
-    let simT = 0, killCd = 3;
-    while (simT < SIM_CAP && !outcome) {
-      player.hp = player.maxHp; player.invuln = 0;
-      const m = mission;
-      if (m && (m.type === 'recon' || m.type === 'stealth' || m.type === 'penetrate') && m.params.waypoints) {
-        const wp = m.params.waypoints.find(w => !w.hit);
-        if (wp) { const p = player.group.position; const dx = wp.x - p.x, dy = wp.y - p.y, dz = wp.z - p.z; const d = Math.hypot(dx, dy, dz); const s = Math.min(d, 1500 * DT); if (d > 1) { p.x += dx / d * s; p.y += dy / d * s; p.z += dz / d * s; } }
-      }
-      if (!(m && m.type === 'stealth') && (killCd -= DT) <= 0) {
-        killCd = KILL_EVERY;
-        const e = enemies.filter(e => e.alive && !e.stealthThreat && !(mode === 'passive' && e.raid)).sort((a, b) => (b.raid ? 1 : 0) - (a.raid ? 1 : 0))[0];
-        if (e) { if (e.type === 'boss' || e.finalCap) damageEnemy(e, e.maxHp * 0.12, undefined, true); else killEnemy(e, true); }
-      }
-      stepFlight(DT); simT += DT;
-      if (state !== 'playing' && !outcome) outcome = 'STATE:' + state;
+const problems = await page.evaluate(() => {
+  settings.devUnlockLevels = settings.opMode = true;
+  const found = [], fields = ['briefTitle', 'briefLore', 'briefObjectives', 'briefIntel'];
+  const rawKey = /\b(op|act|mission|brief|callsign|banner|star|radio)\.[a-z]\w*|\{\w+\}|undefined|NaN/;
+  const check = (where, id) => { const hit = rawKey.exec(g(id).innerText); if (hit) found.push(where + ' shows ' + hit[0]); };
+  for (const lang of ['ZH', 'KO', 'EN']) {
+    settings.lang = lang;
+    applyLang();
+    openOperationsSelect(); check(lang + ' operations', 'opsSelect');
+    for (const op of OPERATIONS) {
+      openOperationLore(op.id); check(lang + ' ' + op.id, 'opLore');
+      openLevelMap(op.id); check(lang + ' ' + op.id + ' map', 'levelMap');
+      op.levels.forEach((level, i) => {
+        const where = lang + ' ' + op.id + ':' + i;
+        openBriefing(op.id, i); check(where, 'briefing');
+        for (const id of fields) if (g(id).textContent.trim().length < 5) found.push(where + ' has an empty ' + id);
+      });
     }
-    window.campaignLevelComplete = origComplete; window.campaignLevelFailed = origFail;
-    if (state !== 'hangar') { try { returnToHangar(); } catch (e) {} }
-    ['levelCleared', 'levelFailed', 'levelMap', 'gameover', 'briefing'].forEach(id => { const el = document.getElementById(id); if (el) el.classList.remove('show'); });
-    return { outcome: outcome || 'STALL', simT: Math.round(simT), mission: mission && mission.type };
-  }, { L, mode, KILL_EVERY, SIM_CAP, DT });
-  const pass = r.outcome === want;
-  if (!pass) bad++;
-  console.log(`${pass ? 'PASS' : 'FAIL'} ${mode.padEnd(7)} ${L.op}:${L.idx} ${L.id} [${L.type}] -> ${r.outcome} @${r.simT}s${pass ? '' : ' (want ' + want + ', mission=' + r.mission + ')'}`);
+  }
+  return found;
+});
+checks.push(['every briefing reads cleanly in 3 languages' + problems.map(p => '\n         ' + p).join(''), !problems.length]);
+
+const flights = await page.evaluate(async () => {
+  const { flyMission } = await import('/tests/lib/mission-bot.js');
+  const alone = (op, index, mode) => {
+    let over = false;
+    listen(listener({ levelOver() { over = true; } }));
+    startFight(settings.selectedJet, 'campaign', 0);
+    startLevel(op.id, index);
+    const { places } = flyMission(mode, () => over);
+    listen(stage, audio);
+    return places;
+  };
+  const played = (op, index, mode) => {
+    returnToHangar();
+    openBriefing(op.id, index);
+    const { random } = Math;
+    Math.random = () => 0;                  // so this run, too, gets seed 0
+    g('briefPlay').click();
+    Math.random = random;
+    const { places } = flyMission(mode, () => game.ending);
+    tickEnding(3);
+    const debrief = ['levelCleared', 'levelFailed', 'gameover'].filter(id => g(id).classList.contains('show')).join();
+    const damage = [g('goLblWave').textContent, g('go_wave').textContent].join() === [t('campaign.stat.dmg'), Math.round(run.damageTaken)].join();
+    return { places, debrief: debrief === 'gameover' && !damage ? 'gameover without the damage taken' : debrief };
+  };
+  const list = [];
+  for (const op of OPERATIONS) for (const [index, level] of op.levels.entries()) for (const mode of level.id === 'beachhead' ? ['kill', 'passive'] : ['kill']) {
+    settings.startWingman = mode === 'kill';
+    const plain = alone(op, index, mode);
+    list.push({ name: `${op.id}:${index} ${level.id}, ${mode} bot`, plain, ...played(op, index, mode), right: mode === 'passive' ? 'levelFailed' : level.isBoss ? 'gameover' : 'levelCleared' });
+  }
+  return list;
+});
+for (const { name, plain, places, debrief, right } of flights) {
+  const where = parting(plain, places);
+  checks.push([`${name}: ${debrief || 'no debrief'} after ${places.length} s${where && ', but not as the rules say from ' + where}`, debrief === right && !where]);
 }
 await close();
-if (errs.length) console.log('PAGE ERRORS', errs.slice(0, 10));
-if (bad || errs.length) { console.log(`verify-campaign: FAIL (${bad} wrong outcomes, ${errs.length} page errors)`); process.exit(1); }
-console.log(`verify-campaign: PASS (${runs.length} runs)`);
+report('campaign', checks);

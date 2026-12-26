@@ -1,14 +1,10 @@
 /* Dev-only headless verification of two browser-only feature surfaces the Node unit tests can't reach:
    (F3) the HUD UNITS toggle — speed/altitude readout conversion + live #lblSpd/#lblAlt labels; and
-   (F2) the MISSION INTRO CARD — DOM, content (type name + mechanical desc + lore blurb), and the
-   first-encounter (interactive, persistent) vs repeat (5s auto-dismiss) behaviour.
+   (F2) the MISSION INTRO CARD: type name and description, shown only the first time, until a tap.
    Usage: node scripts/verify-units-card.mjs */
-import { launchGame, bootToHangar } from './lib/boot.mjs';
-const { page, port, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
-const errs = [];
-page.on('pageerror', e => errs.push('PAGEERR ' + e.message));
-page.on('console', m => { if (m.type() === 'error') errs.push('CONSOLE ' + m.text()); });
-await bootToHangar(page, { port, gotoWait: 1400, mode: 'langOnly', langSelector: '[data-lang="EN"]', wait: 200 });
+import { launchGame, report } from './lib/boot.mjs';
+const { page, boot, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
+await boot();
 
 const R = await page.evaluate(() => {
   const out = [];
@@ -20,46 +16,40 @@ const R = await page.evaluate(() => {
   ok('altDisplay 10000ft metric = 3048 m', altDisplay(10000, 'metric').value === 3048 && altDisplay(10000, 'metric').unit === 'm');
 
   ok('#unitsTog control exists', !!g('unitsTog'));
-  ok('#unitsTog has imperial + metric buttons', !!document.querySelector('#unitsTog [data-un="imperial"]') && !!document.querySelector('#unitsTog [data-un="metric"]'));
+  ok('#unitsTog has imperial + metric buttons', !!document.querySelector('#unitsTog [data-value="imperial"]') && !!document.querySelector('#unitsTog [data-value="metric"]'));
 
-  unitSystem = 'imperial'; applyUnitLabels();
+  settings.unitSystem = 'imperial'; applyUnitLabels();
   ok('imperial -> #lblSpd = mph', g('lblSpd') && g('lblSpd').textContent === 'mph');
   ok('imperial -> #lblAlt = ft', g('lblAlt') && g('lblAlt').textContent === 'ft');
-  unitSystem = 'metric'; applyUnitLabels();
+  settings.unitSystem = 'metric'; applyUnitLabels();
   ok('metric -> #lblSpd = kph', g('lblSpd') && g('lblSpd').textContent === 'kph');
   ok('metric -> #lblAlt = m', g('lblAlt') && g('lblAlt').textContent === 'm');
-  unitSystem = 'imperial'; applyUnitLabels();
+  settings.unitSystem = 'imperial'; applyUnitLabels();
 
-  unitSystem = 'imperial';
-  const mBtn = document.querySelector('#unitsTog [data-un="metric"]'); if (mBtn) mBtn.click();
-  ok('click Metric -> unitSystem = metric', unitSystem === 'metric');
+  settings.unitSystem = 'imperial';
+  const mBtn = document.querySelector('#unitsTog [data-value="metric"]'); if (mBtn) mBtn.click();
+  ok('click Metric -> unitSystem = metric', settings.unitSystem === 'metric');
   ok('click Metric -> metric button gets .on', !!(mBtn && mBtn.classList.contains('on')));
-  const iBtn = document.querySelector('#unitsTog [data-un="imperial"]'); if (iBtn) iBtn.click();
-  ok('click Imperial -> unitSystem = imperial', unitSystem === 'imperial');
-  unitSystem = 'imperial'; applyUnitLabels();
+  const iBtn = document.querySelector('#unitsTog [data-value="imperial"]'); if (iBtn) iBtn.click();
+  ok('click Imperial -> unitSystem = imperial', settings.unitSystem === 'imperial');
+  settings.unitSystem = 'imperial'; applyUnitLabels();
 
   ok('#missionCard exists', !!g('missionCard'));
   try { localStorage.removeItem('skystrike_seenMissionType_strike'); } catch (e) {}
 
-  showMissionCard('strike', 'op.sarai.l3.blurb');
+  showMissionCard('strike');
   const card = g('missionCard');
   ok('card shows on mission start', card && card.classList.contains('show'));
   ok('card title = STRIKE type name', g('missionCardTitle') && g('missionCardTitle').textContent === t('mission.name.strike'));
   ok('card desc = mechanical strike description', g('missionCardDesc') && g('missionCardDesc').textContent === t('mission.desc.strike') && g('missionCardDesc').textContent.length > 6);
-  ok('card blurb hidden (lore lives on the briefing screen)', g('missionCardBlurb') && g('missionCardBlurb').textContent === '' && g('missionCardBlurb').style.display === 'none');
-  ok('first encounter is interactive (persists until tap)', card.classList.contains('interactive') && missionCardT === 0);
-  ok('first encounter shows the TAP hint', g('missionCardHint') && g('missionCardHint').style.display !== 'none' && g('missionCardHint').textContent === t('card.tapContinue'));
-  ok('seen flag persisted after first encounter', !!localStorage.getItem('skystrike_seenMissionType_strike'));
+  ok('card says how to go on', g('missionCardHint').textContent === t('card.tapContinue') && g('missionCardHint').offsetHeight > 0);
+  ok('card catches the tap instead of the jet', getComputedStyle(card).pointerEvents === 'auto');
 
-  dismissMissionCard();
-  ok('dismiss clears the card', !card.classList.contains('show') && !card.classList.contains('interactive'));
+  window.dispatchEvent(new Event('pointerdown'));
+  ok('a tap puts the card away', !card.classList.contains('show'));
 
-  showMissionCard('strike', 'op.sarai.l3.blurb');
-  ok('repeat encounter is non-interactive (does not block flying)', !card.classList.contains('interactive'));
-  ok('repeat encounter arms the 5s auto-dismiss', missionCardT === 5);
-  ok('repeat encounter hides the TAP hint', g('missionCardHint') && g('missionCardHint').style.display === 'none');
-  ok('repeat encounter also keeps the blurb hidden', g('missionCardBlurb') && g('missionCardBlurb').textContent === '' && g('missionCardBlurb').style.display === 'none');
-  dismissMissionCard();
+  showMissionCard('strike');
+  ok('the second mission of that kind shows no card', !card.classList.contains('show'));
 
   ok('#opLore panel exists', !!g('opLore'));
   openOperationLore('sarai');
@@ -75,8 +65,4 @@ const R = await page.evaluate(() => {
 });
 
 await close();
-let fail = 0;
-for (const r of R) { console.log((r.pass ? 'ok   - ' : 'FAIL - ') + r.name); if (!r.pass) fail++; }
-if (errs.length) { console.log('\nconsole/page errors:'); errs.forEach(e => console.log('  ' + e)); }
-console.log('\n' + (fail === 0 && errs.length === 0 ? 'UNITS+CARD VERIFY PASS' : 'UNITS+CARD VERIFY FAIL (' + fail + ' assertion(s), ' + errs.length + ' error(s))'));
-process.exit(fail === 0 && errs.length === 0 ? 0 : 1);
+report('units-card', R.map(r => [r.name, r.pass]));

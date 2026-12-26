@@ -1,10 +1,36 @@
-function renderKillBoard() {
+/* SKYSTRIKE — ui-hangar.js: the hangar: aircraft, paint, perks and the flight manual. */
+import * as THREE from '../vendor/three.module.min.js';
+import { clamp, equippableSpecials, isEquippableSpecial, pad2, vetRank } from './core.js';
+import { JETS } from './roster.js';
+import { saveSettings, settings } from './prefs.js';
+import { game } from './state.js';
+import { genText, jetText, metaText, t, tf } from './i18n.js';
+import { audio } from './audio.js';
+import { clock, disposeGroup } from './engine.js';
+import { SHAPES } from './airframes.js';
+import { buildHeroJet, loadJetModel } from './models.js';
+import { rival } from './enemies/rival.js';
+import {
+  achEarned, ACHIEVEMENTS, buyJet, buyPatch, buyPerk, buySkin, buySlot2, EMBLEMS, emblemUnlocked, jetCost, jetPaint, jetUnlocked, meta, META_BY_ID, META_PERKS,
+  perkCost, perkLevel, perkMaxed, perkUnlocked, resolveSkin, sanitizeCallsign, selectedSkin, setCallsign, setEmblem, setSkin, skinCost, skinOwned, SKINS,
+  SLOT2_COST, slot2Unlocked, spBalance, unlockedJetIds
+} from './meta.js';
+import { g, isShown, showBanner } from './ui-hud.js';
+import { bindTechControls } from './ui-tech.js';
+import { redeployRun, returnToHangar, startBossRush, startDaily, startGame, startWeekly } from './ui-flow.js';
+import { openOperationsSelect } from './ui-campaign.js';
+import { isTouchEnabled } from './controls.js';
+import { newcomer } from './tutorial.js';
+import { applyLang, bindSettings, setTxt, updateBest, updateSpHud } from './ui-settings.js';
+import { startRange } from './ui-range.js';
+
+export function renderKillBoard() {
   const list = g('rbList'); if (!list || !rival) return;
   list.innerHTML = rival.board.length
     ? rival.board.slice().reverse().map(b => '<div class="rb-row"><span>☠ ' + b.name + '</span><span>' + b.jetName + '</span><span>' + tf('hud.killRow', { lv: b.level, wv: b.wave }) + '</span></div>').join('')
     : '<div class="rb-empty">' + t('hangar.noRivals') + '</div>';
 }
-function buildHangar() {
+export function buildHangar() {
   const dots = g('jetDots'); dots.innerHTML = '';
   JETS.forEach((j, i) => {
     const d = document.createElement('i'); d.title = jetText(j, 'name');
@@ -26,20 +52,15 @@ function buildHangar() {
   g('redeploy').addEventListener('click', redeployRun);
   const goH = g('goHangar'); if (goH) goH.addEventListener('click', () => { audio.ui('back'); returnToHangar(); });
   bindTechControls();
-  document.querySelectorAll('.dbtn[data-d]').forEach(b => b.addEventListener('click', () => setDifficulty(+b.dataset.d)));
-  setDifficulty(difficulty);
-  document.querySelectorAll('.tbtn').forEach(b => b.addEventListener('click', () => setTimeOfDay(+b.dataset.t)));
-  setTimeOfDay(timeOfDay);
   g('modeRange').addEventListener('click', startRange);
-  g('modeEndless').addEventListener('click', () => { opMode = false; saveSettings(); openEndlessSetup(); });
-  g('modeOperation').addEventListener('click', () => { opMode = true; saveSettings(); g('modeChoice').classList.remove('show'); openOperationsSelect(); });
+  g('modeEndless').addEventListener('click', () => { settings.opMode = false; saveSettings(); openEndlessSetup(); });
+  g('modeOperation').addEventListener('click', () => { settings.opMode = true; saveSettings(); g('modeChoice').classList.remove('show'); openOperationsSelect(); });
   g('modeBack').addEventListener('click', () => { g('modeChoice').classList.remove('show'); audio.ui('back'); });
   g('endlessBack').addEventListener('click', () => { g('endlessSetup').classList.remove('show'); openModeChoice('back'); });
-  g('endlessStart').addEventListener('click', () => { opMode = false; g('endlessSetup').classList.remove('show'); startGame(selectedJet); });
+  g('endlessStart').addEventListener('click', () => { settings.opMode = false; g('endlessSetup').classList.remove('show'); startGame(settings.selectedJet); });
   bindSettings();
   applyLang();
-  audio.init();
-  selectJet(selectedJet);
+  selectJet(settings.selectedJet);
   updateBest();
   // applyLang already refreshed the challenge cards, kill board and SP.
   g('dailyBtn').addEventListener('click', startDaily);
@@ -53,7 +74,7 @@ function buildHangar() {
     js.addEventListener('mouseover', onJetMetaHover); js.addEventListener('focusin', onJetMetaHover); }
   renderPilotPanel();
 }
-const EMBLEM_GLYPHS = { wings: '✈', skull: '☠', star: '★', dragon: 'ᚴ', ace: '◈' };
+export const EMBLEM_GLYPHS = { wings: '✈', skull: '☠', star: '★', dragon: 'ᚴ', ace: '◈' };
 function renderPilotPanel() {
   const inp = g('callsignInput');
   if (inp) {
@@ -78,7 +99,7 @@ function renderPilotPanel() {
     if (!unlocked && em.gate === 'sp') {
       const cost = document.createElement('span');
       cost.className = 'emblemcost';
-      cost.textContent = em.cost;
+      cost.textContent = String(em.cost);
       btn.appendChild(cost);
     }
     btn.addEventListener('click', () => onEmblemClick(em.id));
@@ -109,50 +130,17 @@ function onEmblemClick(id) {
     }
   }
 }
-function initOnboarding() {
-  const langDd = g('langDropdown');
-  const lv = g('langVersion'), vt = g('versionTag');
-  if (lv && vt) { const m = vt.textContent.match(/[\d.]+/); lv.textContent = 'Version: ' + (m ? m[0] : ''); }
-  if (langDd) langDd.addEventListener('change', () => {
-    if (!langDd.value) return;
-    LANG = langDd.value; saveSettings(); applyLang(); audio.ui('select');
-    g('langSelect').classList.remove('show');
-    g('onboard').classList.add('show');
-  });
-  const oc = g('obContinue');
-  if (oc) oc.addEventListener('click', () => {
-    g('onboard').classList.remove('show');
-    onboarding = false;
-    store.set('skystrike_onboarded', '1');
-    startGame(0);
-  });
-  if (isReturningPlayer) {
-    store.set('skystrike_onboarded', '1');
-    return;
-  }
-  onboarding = true;
-  g('langSelect').classList.add('show');
-}
-function chooseJet(i) { if (i !== selectedJet) { selectJet(i); audio.ui('jet'); } }
-function cycleJet(dir) { chooseJet((selectedJet + dir + JETS.length) % JETS.length); }
+function chooseJet(i) { if (i !== settings.selectedJet) { selectJet(i); audio.ui('jet'); } }
+export function cycleJet(dir) { chooseJet((settings.selectedJet + dir + JETS.length) % JETS.length); }
 
-function unlockedJetIds() { return JETS.filter(j => jetUnlocked(j.id)).map(j => j.id); }
-// Cooldown starts ready (cd=0); max is the raw SPECIAL_CD (NO OVERCLOCK/GHOST mods — those are slot-1 only).
-function equipSpecial2(p, id, currentJetId) {
-  if (!p) return;
-  const ok = isEquippableSpecial(id, unlockedJetIds(), JETS, currentJetId);
-  p.special2 = ok
-    ? { id: id, cd: 0, max: specialCooldownMax(id, SPECIAL_CD, 15) }
-    : { id: null, cd: 0, max: 15 };
-}
 function setSpecial2(id) {
-  special2Id = id || null;
+  settings.special2Id = id || null;
   saveSettings();
-  renderJetCard(selectedJet);
+  renderJetCard(settings.selectedJet);
   audio.ui('equip');
 }
 
-function renderJetCard(i) {
+export function renderJetCard(i) {
   const j = JETS[i];
   const vetKills = (meta && meta.veterancy && meta.veterancy[j.id]) || 0;
   const vetR = vetRank(vetKills);
@@ -201,12 +189,12 @@ function renderSpecial2Picker(i) {
   const wrap = g('special2Row'); if (!wrap) return;
   const head = '<div class="cspeclbl">' + t('card.special2') + '</div>';
   if (!slot2Unlocked()) {
-    if (special2Id) { special2Id = null; saveSettings(); }
+    if (settings.special2Id) { settings.special2Id = null; saveSettings(); }
     wrap.innerHTML = head + '<div class="cabilitydesc">' + t('card.slot2Locked') + '</div>' +
                      '<button id="slot2Unlock" class="segbtn" style="margin-top:6px">' + tf('card.slot2Unlock', { n: SLOT2_COST }) + '</button>';
     const ub = g('slot2Unlock');
     if (ub) ub.addEventListener('click', () => {
-      if (buySlot2()) { renderJetCard(selectedJet); audio.ui('buy'); }
+      if (buySlot2()) { renderJetCard(settings.selectedJet); audio.ui('buy'); }
       else { ub.textContent = t('card.slot2NoSP'); audio.ui('deny'); }
     });
     return;
@@ -217,7 +205,7 @@ function renderSpecial2Picker(i) {
     return;
   }
   // drop a stale saved equip from the rendered selection (e.g. now-current jet / locked) without persisting
-  const curId = isEquippableSpecial(special2Id, unlockedJetIds(), JETS, JETS[i].id) ? special2Id : '';
+  const curId = isEquippableSpecial(settings.special2Id, unlockedJetIds(), JETS, JETS[i].id) ? settings.special2Id : '';
   let opts = '<option value=""' + (curId === '' ? ' selected' : '') + '>' + t('card.special2None') + '</option>';
   for (let k = 0; k < pool.length; k++) {
     const p = pool[k], jk = JETS.find(j => j.id === p.id);
@@ -231,10 +219,10 @@ function renderSpecial2Picker(i) {
   const sel = g('special2Sel');
   if (sel) sel.addEventListener('change', e => setSpecial2(e.target.value));
 }
-function refreshLaunchSub() {
-  const lb = g('launch'); if (lb) { const sub = g('launchSub'); lb.textContent = tf('hangar.selectJet', { n: jetText(JETS[selectedJet], 'name') }); if (sub) { sub.textContent = ''; lb.appendChild(sub); } }
+export function refreshLaunchSub() {
+  const lb = g('launch'); if (lb) { const sub = g('launchSub'); lb.textContent = tf('hangar.selectJet', { n: jetText(JETS[settings.selectedJet], 'name') }); if (sub) { sub.textContent = ''; lb.appendChild(sub); } }
 }
-function openModeChoice(action = 'open') {
+export function openModeChoice(action = 'open') {
   if (launchBlocked()) { showBanner(t('meta.buyNeeded')); audio.ui('deny'); return; }
   // #modeChoice / #endlessSetup are MODALS over the still-visible hangar (they do NOT hide it), tracked in
   // nav.js SCREENS as entry:'manual' so hideAllScreens() resets them, but entered here by hand — a router
@@ -250,47 +238,32 @@ function openEndlessSetup() {
   ov.classList.add('show');
   audio.ui('open');
 }
-function setDifficulty(d) {
-  if (d !== difficulty) audio.ui('select');
-  difficulty = clamp(d, 0, 2);
-  document.querySelectorAll('.dbtn[data-d]').forEach(b => b.classList.toggle('on', +b.dataset.d === difficulty));
-  setTxt('diffdesc', t('diff.desc' + DIFFS[difficulty].key));
-  refreshLaunchSub();
-  saveSettings();
-}
-function setTimeOfDay(t) {
-  if (t !== timeOfDay) audio.ui('select');
-  applyTimeOfDay(t);
-  document.querySelectorAll('.tbtn').forEach(b => b.classList.toggle('on', +b.dataset.t === timeOfDay));
-  refreshLaunchSub();
-  saveSettings();
-}
-function showManualTab(name, action = 'tab') {
+export function showManualTab(name, action = 'tab') {
   document.querySelectorAll('#manual .mtab').forEach(t => t.classList.toggle('show', t.dataset.tab === name));
   document.querySelectorAll('#manual .mnavbtn').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
   if (name === 'settings') showSettingsSubtab(settingsSubtab);
   audio.ui(action);
 }
 let settingsSubtab = 'display';
-function showSettingsSubtab(name) {
+export function showSettingsSubtab(name) {
   settingsSubtab = name;
   document.querySelectorAll('#manual .sset-group').forEach(gp => gp.classList.toggle('show', gp.dataset.sset === name));
   document.querySelectorAll('#manual .ssetbtn').forEach(b => b.classList.toggle('on', b.dataset.sset === name));
 }
 // Global persistent gear button (body-level #manualBtn). Visible on EVERY menu, hidden in flight/gameover and
-// behind the pre-game language/onboard gates and the open manual panel. Called every frame from animate() so all
+// behind the open manual panel. Called every frame from animate() so all
 // screen transitions are covered without per-call-site hooks. (state === 'hangar' for all menu screens — only
 // launch flips it to 'playing'.)
-function syncManualBtn() {
+export function syncManualBtn() {
   const b = g('manualBtn'); if (!b) return;
-  b.classList.toggle('mb-hide', state !== 'hangar' || isShown('langSelect') || isShown('onboard') || isShown('manual'));
+  b.classList.toggle('mb-hide', game.state !== 'hangar' || isShown('manual'));
   const v = g('versionTag');
-  if (v) v.classList.toggle('mb-hide', state === 'playing' || state === 'dead');
+  if (v) v.classList.toggle('mb-hide', game.state === 'playing' || game.state === 'dead');
 }
-function openManual() { g('manual').classList.add('show'); showManualTab('guide', 'open'); paused = true; g('touchControls').classList.remove('show'); }
-function closeManual() { if (isShown('manual')) audio.ui('back'); g('manual').classList.remove('show'); paused = false; clock.getDelta(); if (isTouchEnabled && state === 'playing') g('touchControls').classList.add('show'); }
-function toggleManual() { if (isShown('manual')) closeManual(); else openManual(); }
-function abortMission() { closeManual(); if (state !== 'hangar') returnToHangar(); }
+export function openManual() { g('manual').classList.add('show'); showManualTab('guide', 'open'); game.paused = true; g('touchControls').classList.remove('show'); }
+export function closeManual() { if (isShown('manual')) audio.ui('back'); g('manual').classList.remove('show'); game.paused = false; clock.getDelta(); if (isTouchEnabled && game.state === 'playing') g('touchControls').classList.add('show'); }
+export function toggleManual() { if (isShown('manual')) closeManual(); else openManual(); }
+export function abortMission() { closeManual(); if (game.state !== 'hangar') returnToHangar(); }
 function statBar(lbl, v) {
   let s = '<div class="sb"><span>' + lbl + '</span><div class="bar">';
   for (let k = 1; k <= 10; k++) s += '<i class="' + (k <= v ? 'on' : '') + '"></i>';
@@ -303,7 +276,7 @@ function previewPaint(jet) {
   return s ? resolveSkin(jet, s) : jetPaint(jet);
 }
 // the transient preview skin, only when it belongs to the selected jet
-function previewSkinFor(jetId) { return hangarPreview.skin && JETS[selectedJet] && jetId === JETS[selectedJet].id ? hangarPreview.skin : null; }
+function previewSkinFor(jetId) { return hangarPreview.skin && JETS[settings.selectedJet] && jetId === JETS[settings.selectedJet].id ? hangarPreview.skin : null; }
 
 /* ---------------- TRACK C2: isolated hangar-preview renderer ----------------
    One singleton WebGLRenderer bound to a dedicated <canvas> that is REPARENTED into the live jet card's
@@ -311,11 +284,29 @@ function previewSkinFor(jetId) { return hangarPreview.skin && JETS[selectedJet] 
    selection, so we MOVE the canvas in rather than recreate a WebGL context). Separate Scene + Camera +
    lights; matches the main renderer's colour pipeline (sRGB + ACES, exposure 1.0) so liveries read true.
    Own rAF loop, idle-cheap off the hangar. NO game entities / HUD ever enter this scene. */
-let previewRenderer = null, previewScene = null, previewCamera = null, previewCanvas = null, previewRO = null;
+export let previewRenderer = null, previewScene = null, previewCamera = null, previewCanvas = null, previewRO = null;
 const PREVIEW_CAM_Z = 40, PREVIEW_CAM_Y = 14, PREVIEW_FOV = 38;
+export const PREVIEW_PITCH_MAX = Math.PI / 3;
+const PREVIEW_YAW0 = 2.45;    // resting yaw: nose toward the camera at a 3/4 angle (π = head-on)
+// `skin` is only looked at here, owned or not. Gameplay uses owned paint (jetPaint), so a preview never flies.
+export const hangarPreview = {
+  skin: null,
+  yaw: PREVIEW_YAW0, pitch: 0,
+  zoom: 1,                    // 0.8 to 2.5
+  dragging: false,
+  spinResumeAt: 0,            // performance.now() after which it turns by itself again
+  clear() { this.skin = null; this.yaw = PREVIEW_YAW0; this.pitch = 0; this.zoom = 1; this.dragging = false; this.spinResumeAt = 0; },
+};
+export let previewJet = null, previewJetIdx = -1;
+export function dropPreviewJet() {
+  if (!previewJet) return;
+  previewScene?.remove(previewJet);
+  disposeGroup(previewJet);   // its own painted and burner clones; shared geometry and materials stay
+  previewJet = null;
+}
 
 function ensurePreviewRenderer() {
-  if (previewRenderer || typeof THREE === 'undefined') return previewRenderer;
+  if (previewRenderer) return previewRenderer;
   previewCanvas = document.createElement('canvas');
   previewCanvas.id = 'jetPreviewCanvas';
   previewCanvas.style.cssText = 'width:100%;height:100%;display:block;touch-action:none;cursor:grab';
@@ -392,7 +383,7 @@ function wireZoomSlider() {
   z.value = hangarPreview.zoom;
   z.addEventListener('input', () => { hangarPreview.zoom = parseFloat(z.value) || 1.0; });
 }
-function drawPreview() {
+export function drawPreview() {
   if (!previewRenderer || !previewScene || !previewCamera) return;
   const z = 1 / (hangarPreview.zoom || 1);                                   // F2: dolly toward origin along the look dir (zoom in = closer); no FOV change → no distortion
   previewCamera.position.set(0, PREVIEW_CAM_Y * z, PREVIEW_CAM_Z * z);
@@ -404,23 +395,23 @@ function drawPreview() {
   }
   previewRenderer.render(previewScene, previewCamera);
 }
-function launchBlocked() {
-  return !!(hangarPreview.skin && JETS[selectedJet] && !skinOwned(JETS[selectedJet].id, hangarPreview.skin));
+export function launchBlocked() {
+  return !!(hangarPreview.skin && JETS[settings.selectedJet] && !skinOwned(JETS[settings.selectedJet].id, hangarPreview.skin));
 }
 function refreshLaunchGate() {
   const lb = g('launch'); if (lb) { const b = launchBlocked(); lb.classList.toggle('gated', b); lb.disabled = b; }
 }
-let _previewJetIdx = -1;
-function selectJet(i) {
-  if (i !== _previewJetIdx) { hangarPreview.clear(); _previewJetIdx = i; }
-  selectedJet = i;
+export function selectJet(i) {
+  if (i !== previewJetIdx) { hangarPreview.clear(); previewJetIdx = i; }
+  settings.selectedJet = i;
   renderJetCard(i);
   const dots = g('jetDots'); if (dots) { const ch = dots.children; for (let k = 0; k < ch.length; k++) ch[k].classList.toggle('on', k === i); }
   const c = g('jetCounter'); if (c) c.textContent = pad2(i + 1) + ' / ' + pad2(JETS.length);
   ensurePreviewRenderer();
-  if (previewJet) { if (previewScene) previewScene.remove(previewJet); disposeGroup(previewJet); }   // free the prev preview's per-instance painted/burner clones (shared geo/mats spared)
+  dropPreviewJet();
   const paint = previewPaint(JETS[i]);
-  previewJet = buildJetOrGLTF(paint.color, paint.accent, SHAPES[JETS[i].shape], true, { skin: paint });
+  previewJet = buildHeroJet(paint.color, paint.accent, SHAPES[JETS[i].shape], { skin: paint });
+  if (!newcomer) for (const step of [1, JETS.length - 1]) loadJetModel(JETS[(i + step) % JETS.length].shape);   // likely the next one looked at
   previewJet.position.set(0, 0, 0);
   previewJet.rotation.set(hangarPreview.pitch, hangarPreview.yaw, 0);
   if (previewScene) previewScene.add(previewJet);   // → isolated preview scene, NEVER the shared game scene
@@ -459,11 +450,11 @@ function renderJetMeta(i) {
 }
 function onJetMetaClick(e) {
   const buy = e.target.closest('[data-buyjet]');
-  if (buy) { if (buyJet(buy.dataset.buyjet)) { updateSpHud(); selectJet(selectedJet); audio.ui('buy'); } else { audio.ui('deny'); showBanner(t('meta.needSp')); } return; }
+  if (buy) { if (buyJet(buy.dataset.buyjet)) { updateSpHud(); selectJet(settings.selectedJet); audio.ui('buy'); } else { audio.ui('deny'); showBanner(t('meta.needSp')); } return; }
   const buySk = e.target.closest('[data-buyskin]');
   if (buySk) {
     const jet = buySk.dataset.jet, id = buySk.dataset.buyskin;
-    if (buySkin(jet, id)) { setSkin(jet, id); hangarPreview.skin = id; updateSpHud(); selectJet(selectedJet); audio.ui('buy'); }
+    if (buySkin(jet, id)) { setSkin(jet, id); hangarPreview.skin = id; updateSpHud(); selectJet(settings.selectedJet); audio.ui('buy'); }
     else { audio.ui('deny'); showBanner(t('meta.needSp')); }
     return;
   }
@@ -472,7 +463,7 @@ function onJetMetaClick(e) {
     const jet = sk.dataset.jet, id = sk.dataset.skin;
     hangarPreview.skin = id;
     if (skinOwned(jet, id)) setSkin(jet, id);  // owned → also equip (persist); unowned → preview only, NO meta/store write
-    selectJet(selectedJet);
+    selectJet(settings.selectedJet);
     audio.ui('paint');
   }
 }
@@ -481,11 +472,12 @@ function onJetMetaHover(e) {
   const lbl = g('jetSkinName'); if (lbl) lbl.textContent = metaText({ id: 'skin.' + sk.dataset.skin }, 'name');
 }
 
-function initPreviewDrag() {
-  if (initPreviewDrag._bound) return; initPreviewDrag._bound = true;
+let previewDragBound = false;
+export function initPreviewDrag() {
+  if (previewDragBound) return; previewDragBound = true;
   let lastX = 0, lastY = 0;
   addEventListener('pointerdown', (e) => {
-    if (state !== 'hangar' || hangarPreview.dragging) return;
+    if (game.state !== 'hangar' || hangarPreview.dragging) return;
     if (!previewCanvas || e.target !== previewCanvas) return;
     hangarPreview.dragging = true; lastX = e.clientX; lastY = e.clientY;
     previewCanvas.style.cursor = 'grabbing'; e.preventDefault();
@@ -512,10 +504,10 @@ let metaTab = 'perks';
 // #meta is a MODAL over the still-visible hangar (state stays 'hangar'), NOT a screen swap — so it is
 // deliberately NOT routed through nav.js showScreen (which would hide the hangar underneath). Direct
 // .show toggle. Same rationale for #manual / #upgrade / #wingpick below.
-function openMetaScreen() { if (state !== 'hangar') return; metaTab = 'perks'; g('meta').classList.add('show'); renderMetaScreen(); audio.ui('open'); }
+function openMetaScreen() { if (game.state !== 'hangar') return; metaTab = 'perks'; g('meta').classList.add('show'); renderMetaScreen(); audio.ui('open'); }
 function closeMetaScreen() { g('meta').classList.remove('show'); audio.ui('back'); }
 function showMetaTab(name) { metaTab = name; renderMetaScreen(); audio.ui('tab'); }
-function renderMetaScreen() {
+export function renderMetaScreen() {
   const sp = g('metaSpVal'); if (sp) sp.textContent = spBalance().toLocaleString();
   document.querySelectorAll('#meta .mnavbtn').forEach(b => b.classList.toggle('on', b.dataset.tab === metaTab));
   g('metaGrid').innerHTML = (metaTab === 'ach') ? renderAchGrid() : renderPerkGrid();

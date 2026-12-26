@@ -1,10 +1,9 @@
-'use strict';
 // FRONTIER DRAFT (feature 4) pure cores. Each shop visit offers only a few of the player's currently-
-const assert = require('assert');
-const {
+import assert from 'node:assert';
+import {
   DRAFT_OFFER_N, DRAFT_PITY_THRESHOLD,
-  frontierEligible, prereqPath, draftOffer,
-} = require('../js/core.js');
+  frontierEligible, prereqPath, draftOffer
+} from '../js/core.js';
 
 const NODES = [
   { id: 'root' },

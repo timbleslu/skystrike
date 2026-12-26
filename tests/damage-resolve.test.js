@@ -1,10 +1,9 @@
-'use strict';
-const assert = require('assert');
-const { resolveDamage } = require('../js/core.js');
+import assert from 'node:assert';
+import { resolveDamage } from '../js/core.js';
 
 const TP_DMG = 0.5;
 
-function st(over) { return Object.assign({ hp: 100, maxHp: 100, type: 'fighter', playerDmg: 0 }, over); }
+function st(over) { return Object.assign({ hp: 100, maxHp: 100, playerDmg: 0 }, over); }
 
 {
   const r = resolveDamage(st(), { amt: 30, byPlayer: true, rand: 0.99, tpDmg: TP_DMG });
@@ -75,7 +74,7 @@ function st(over) { return Object.assign({ hp: 100, maxHp: 100, type: 'fighter',
   assert.strictEqual(ex.died, true, 'executed target is dead');
   assert.strictEqual(ex.hpDelta, 60, 'hpDelta spans the full remaining HP on execute');
   assert.strictEqual(ex.rp, 20 * TP_DMG, 'RP still tied to the dealt amt, not the execute clamp');
-  const boss = resolveDamage(st({ hp: 60, type: 'boss' }), { amt: 20, byPlayer: true, rand: 0.99, tpDmg: TP_DMG, execThresh: 0.5 });
+  const boss = resolveDamage(st({ hp: 60, boss: true }), { amt: 20, byPlayer: true, rand: 0.99, tpDmg: TP_DMG, execThresh: 0.5 });
   assert.strictEqual(boss.executed, false, 'bosses are immune to EXECUTIONER');
   assert.strictEqual(boss.hp, 40, 'boss takes normal damage, no clamp');
   const safe = resolveDamage(st({ hp: 100 }), { amt: 20, byPlayer: true, rand: 0.99, tpDmg: TP_DMG, execThresh: 0.5 });

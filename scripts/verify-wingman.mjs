@@ -1,51 +1,20 @@
-/* F3 wingman-wheel headless verification (REQUIRED). Boots the game, starts a run, puts one escort on-station
-   so the wingman sidebar (and its order badge) renders, then dispatches Digit4/5/6 and asserts BOTH the order
-   STATE (player.wingOrder) and the sidebar BADGE text advance ENGAGE → COVER → REGROUP. Saves
-   wingman-check-sidebar.png. Exit non-zero on any failure. Pattern mirrors scripts/shot.mjs. */
-import { launchGame, bootToHangar } from './lib/boot.mjs';
+/* Wingman orders in the live game: keys 4, 5 and 6 change the order and the badge in the sidebar.
+   Picture: wingman-sidebar.png. */
+import { launchGame, report } from './lib/boot.mjs';
 
-let failed = false;
-const fail = (msg) => { console.error('FAIL:', msg); failed = true; };
-
-const { page, port, close } = await launchGame();
-page.on('pageerror', e => { console.error('PAGE ERROR:', e.message); failed = true; });
-page.on('console', m => { if (m.type() === 'error') console.error('CONSOLE ERROR:', m.text()); });
-await bootToHangar(page, { port });
-
-await page.evaluate(() => { startGame(selectedJet); });
-await page.waitForTimeout(2500);
-await page.evaluate(() => { if (typeof spawnWingman === 'function') spawnWingman(false); });
-await page.waitForTimeout(700);
-
-async function order(code) {
-  await page.keyboard.press(code);
-  await page.waitForTimeout(350);
-  return page.evaluate(() => {
-    const sb = document.getElementById('wingSidebar');
-    const b = sb && sb.querySelector('.wing-order');
-    return {
-      order: (typeof player !== 'undefined' && player && player.wingOrder) || null,
-      badge: (b && b.textContent) || '',
-      sidebarVisible: !!(sb && sb.classList.contains('visible')),
-    };
+const { page, boot, shoot, close } = await launchGame();
+await boot();
+await page.evaluate(() => { startGame(settings.selectedJet); spawnWingman(); stepFrames(30); });
+const checks = [];
+for (const [key, order] of [['Digit4', 'ENGAGE'], ['Digit5', 'COVER'], ['Digit6', 'REGROUP']]) {
+  await page.keyboard.press(key);
+  const r = await page.evaluate(() => {
+    stepFrames(15);
+    const sidebar = g('wingSidebar');
+    return { order: player.wingOrder, badge: sidebar.querySelector('.wing-order')?.textContent || '', shown: sidebar.classList.contains('visible') };
   });
+  checks.push([`${key} orders ${order} and the sidebar shows it (${r.badge})`, r.shown && r.order === order && r.badge.includes(order)]);
 }
-
-const checks = [
-  { code: 'Digit4', order: 'ENGAGE', label: 'ENGAGE' },
-  { code: 'Digit5', order: 'COVER', label: 'COVER' },
-  { code: 'Digit6', order: 'REGROUP', label: 'REGROUP' },
-];
-for (const c of checks) {
-  const r = await order(c.code);
-  if (!r.sidebarVisible) fail(`${c.code}: wingman sidebar not visible (no escort on-station?)`);
-  if (r.order !== c.order) fail(`${c.code}: expected player.wingOrder=${c.order}, got ${r.order}`);
-  if (!r.badge.includes(c.label)) fail(`${c.code}: sidebar badge "${r.badge}" missing "${c.label}"`);
-  if (r.order === c.order && r.badge.includes(c.label)) console.log(`ok  ${c.code} → order=${r.order} badge="${r.badge}"`);
-}
-
-await page.screenshot({ path: 'wingman-check-sidebar.png' });
-
+await shoot('wingman-sidebar.png');
 await close();
-if (failed) { console.error('verify-wingman: FAILED'); process.exit(1); }
-console.log('verify-wingman: OK — orders ENGAGE/COVER/REGROUP drive both state + sidebar badge');
+report('wingman', checks);

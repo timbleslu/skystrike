@@ -1,7 +1,7 @@
-/* SKYSTRIKE — airframes.js: per-airframe SHAPES geometry spec for buildJet (require-safe). */
+/* SKYSTRIKE — airframes.js: SHAPES, the measurements each jet model is built from. */
 
 /* forward = -Z. wing/canard/htail are right-half planforms [span, chordZ] */
-const SHAPES = {
+export const SHAPES = {
   F22:  { len:18, noseLen:6.5, frontR:1.5, rearR:1.15, flat:0.6,
           wing:[[1.6,-1.6],[9.3,6.2],[9.3,7.5],[1.6,5.0]], wingY:-0.2, wingThick:0.55,
           htail:[[1.0,5.4],[4.9,8.7],[4.9,9.9],[1.0,8.6]],
@@ -88,7 +88,7 @@ const SHAPES = {
           vtail:{type:'twin', base:1.8, tip:0.6, h:2.2, sweep:1.2, x:0.9, z:3.6, cant:0.7},
           lerx:false, engines:1, gap:0, intake:'dorsal', wingspan:6.8,
           clean:true, noCanopy:true, facetNose:true },
-  BOMBER:{ len:21, noseLen:4, frontR:2.2, rearR:1.7, flat:0.5,
+  BOMBER:{ len:21, noseLen:4, frontR:2.2, rearR:1.7, flat:0.5, drawnScale:1.7,
           wing:[[2.0,-8.0],[15,2.0],[15,3.8],[10.5,0.8],[6.0,5.2],[2.2,1.6]],
           wingY:0, wingThick:1.15,
           lerx:false, engines:2, gap:5.0, intake:'none', wingspan:15,
@@ -110,8 +110,4 @@ Object.keys(SHAPES).forEach(k => { SHAPES[k].id = k; });
 ['F35', 'J20', 'F47', 'J36', 'J50'].forEach(k => { SHAPES[k].eots = true; });
 
 // fodder all fly STD (aces pick named jets via roster.js aceShapePool)
-const FIGHTER_SHAPES = ['STD'];
-
-if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { SHAPES, FIGHTER_SHAPES };
-}
+export const FIGHTER_SHAPES = ['STD'];

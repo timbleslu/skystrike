@@ -1,14 +1,17 @@
 /* SKYSTRIKE — hud.js: canvas HUD renderer. Reads global game state, writes the 2D canvas context. No DOM. */
-// Colour roles as rgb triplets — the canvas twin of the CSS semantic tokens. ONE red (danger) for lock,
-// locked, missile and enemy markers; boss keeps its magenta as a deliberate identity exception.
-const HUD = {
-  primary: '255,185,56',  primaryBright: '255,211,107',
-  danger: '255,59,59',    warn: '255,122,31',
-  ok: '77,255,160',       reward: '255,225,77',
-  velvec: '90,255,180',   ink: '207,230,214',  dim: '111,145,128',
-  rival: '255,90,42',     boss: '255,80,220',   waypoint: '255,138,28'
-};
-function rgba(rgb, a) { return 'rgba(' + rgb + ',' + a + ')'; }
+import { readoutsEnd } from './readouts.js';
+import { clamp, DEG, lerp, nextWaypoint, resolveWeather, terrainH, TWO_PI } from './core.js';
+import { enemies, game, loots, missiles, mission, player, run, weather, wingmen } from './state.js';
+import { fwdOf, fwdQ, rightOf, t1, t2, t3, t4, t5, upOf } from './vec.js';
+import { HUD, HUDFONT, prefersReducedMotion, rgba } from './theme.js';
+import { feedback, hitFrom } from './feedback.js';
+import { t } from './i18n.js';
+import { audio } from './audio.js';
+import { camera, H, h2d, radarCanvas, radarCtx, timeOfDay, W } from './engine.js';
+import { allies } from './missions.js';
+import { lowHull } from './combat.js';
+import { projectPoint } from './ui-hud.js';
+import { drawRangeSight } from './ui-range.js';
 
 // projectPoint outs (no per-call alloc). Each call site owns one while its result is live.
 const _spA = {}, _spB = {}, _spC = {}, _spRing = {}, _spEnemy = {}, _spMsl = {};
@@ -25,43 +28,16 @@ function hudFmtDist(d) { return d >= 1000 ? (d / 1000).toFixed(1) + t('hud.km') 
 function hudOnScreen(p) { return !p.behind && p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H; }
 function hpRgb(f) { return f > 0.5 ? HUD.ok : f > 0.25 ? HUD.reward : HUD.danger; }
 // UI-size: scale the marker drawn next around its screen anchor (caller restores)
-function hudScaleAt(ctx, x, y, k) { ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.translate(-x, -y); }
+export function hudScaleAt(ctx, x, y, k) { ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.translate(-x, -y); }
 function diamondPath(ctx, x, y, s) {
   ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath();
 }
 
-// Big centre flash on every objective transition (fired by missions.js); wall-clock timed so it needs no dt.
-let objectiveCallout = { text: '', phase: 0, total: 1, t0: -1e9 };
-const OBJ_CALLOUT_DUR = 3.0, OBJ_CALLOUT_FADE = 0.6;
-function fireObjectiveCallout(text, phase, total) {
-  objectiveCallout = { text: text || '', phase: phase || 0, total: total || 1, t0: performance.now() };
-}
-function drawObjectiveCallout(ctx, cx, cy, k) {
-  if (!objectiveCallout.text) return;
-  const el = (performance.now() - objectiveCallout.t0) / 1000;
-  if (el < 0 || el > OBJ_CALLOUT_DUR) return;
-  const a = el > OBJ_CALLOUT_DUR - OBJ_CALLOUT_FADE ? Math.max(0, (OBJ_CALLOUT_DUR - el) / OBJ_CALLOUT_FADE) : 1;
-  const yc = cy - 96 * k, bigFont = 'bold ' + (36 * k) + 'px ' + HUDFONT;
-  let head = t('objective.new');
-  if (objectiveCallout.total > 1) head += '   ' + objectiveCallout.phase + '/' + objectiveCallout.total;
-  ctx.save();
-  ctx.textAlign = 'center';
-  ctx.font = bigFont;
-  const lineW = ctx.measureText(objectiveCallout.text).width;
-  ctx.font = 'bold ' + (18 * k) + 'px ' + HUDFONT;
-  const headW = ctx.measureText(head).width;
-  const bw = Math.max(lineW, headW) + 56 * k, bh = 74 * k;
-  ctx.fillStyle = rgba('8,14,12', 0.62 * a);
-  ctx.fillRect(cx - bw / 2, yc - 6 * k, bw, bh);
-  ctx.fillStyle = rgba(HUD.waypoint, a);
-  ctx.fillRect(cx - bw / 2, yc - 6 * k, bw, 3 * k);
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillText(head, cx, yc + 16 * k);
-  ctx.fillStyle = rgba(HUD.primaryBright, 0.98 * a);
-  ctx.font = bigFont; ctx.textBaseline = 'top';
-  ctx.fillText(objectiveCallout.text, cx, yc + 24 * k);
-  ctx.restore();
-}
+// Hit chevrons and floating damage numbers. drawHUD ages and draws them.
+const hitMarkers = [], dmgNumbers = [];
+export function clearHud() { hitMarkers.length = dmgNumbers.length = 0; }
+export function spawnHitMarker() { hitMarkers.push({ t: 0.25 }); }
+export function spawnDamageNumber(pos, val, crit) { dmgNumbers.push({ pos: pos.clone(), val, life: crit ? 1.1 : 0.9, crit: !!crit }); }
 function drawGunPipper(ctx, sol, k) {
   const e = sol.target, ip = sol.interceptPoint;
   const pp = player.group.position;
@@ -70,8 +46,7 @@ function drawGunPipper(ctx, sol, k) {
   if (sp.behind) { player._gunSol = false; return; }
 
   const bsp = projectPoint(t3.copy(pp).addScaledVector(fwdOf(player.group, t2), dist), _spB);   // boresight at target range
-  const tgtR = e.type === 'boss' ? 72 : e.type === 'ground' ? 17 : e.type === 'drone' ? 16 : 22;
-  const edge = projectPoint(t4.copy(ip).addScaledVector(rightOf(player.group, t5), tgtR), _spC);
+  const edge = projectPoint(t4.copy(ip).addScaledVector(rightOf(player.group, t5), e.kind.gunRadius), _spC);
   const screenR = Math.max(8, Math.hypot(edge.x - sp.x, edge.y - sp.y));
   const sep = bsp.behind ? 1e9 : Math.hypot(sp.x - bsp.x, sp.y - bsp.y);
   const solution = sep < screenR * 1.15 && dist < 2300;
@@ -113,81 +88,11 @@ function drawGunPipper(ctx, sol, k) {
   ctx.lineWidth = 2;
 }
 
-// Secondary-objective (star) checklist, top-centre. In a campaign level it shows the level's three real
-// conditions judged live by starCondLive; elsewhere it mirrors evalStars' conditions. On SHORT screens
-// (landscape phones) it collapses to one pip row. starObjectivesBottom() is the top edge of the pitch-ladder window.
-const STAR_ROW = 15;
-function radarRouteActive() { return mission && mission.status === 'active' && mission.type === 'penetrate'; }
-function starTop(k) { return radarRouteActive() ? 44 + 54 * radarScale(k) + 4 * k : 72; }
-function starObjectivesCompact() { return H < 560; }
-function starObjectivesBottom(k) { return starTop(k) + (starObjectivesCompact() ? 1 : 3) * STAR_ROW * k + 5 * k; }
-function campaignStarItems() {
-  if (!campaignMode || !sortie) return null;
-  const lr = levelRunDelta(run, sortie.base);
-  const elapsed = sortie.elapsed;
-  lr.expectedKills = lr.spawned;
-  return sortie.conditions.map(c => {
-    const live = starCondLive(c, lr, { elapsed });
-    let label = tf('stars.cond.' + c.type, { n: c.n || 0 });
-    if (c.type === 'fastClear' && live.state === 'track') label += ' (' + fmtClock(live.cur) + ')';
-    else if ((c.type === 'killsN' || c.type === 'kills') && live.state !== 'met') label += ' (' + live.cur + '/' + live.need + ')';
-    else if (c.type === 'accuracy' && lr.shots > 0) label += ' (' + live.cur + '%)';
-    return [live.state, label];
-  });
-}
-const STAR_GLYPH = { met: '★', track: '✓', fail: '✗', pending: '☆' };
-function starFill(st) { return st === 'met' ? rgba(HUD.reward, 0.98) : st === 'track' ? rgba(HUD.ok, 0.9) : st === 'fail' ? rgba(HUD.danger, 0.72) : rgba(HUD.ink, 0.82); }
-function drawStarObjectives(ctx, cx, k) {
-  if (!run) return;
-  let items = campaignStarItems();
-  if (!items) {
-    const killsMet = runKills(run) / (Math.max(1, wave) * 4) >= STAR_KILL_FRAC;
-    items = [[killsMet ? 'met' : 'pending', t('stars.obj.kills')], [run.cleanWaves >= 1 ? 'met' : 'pending', t('stars.obj.noDamage')], [run.missions >= 1 ? 'met' : 'pending', t('stars.obj.rescue')]];
-  }
-  const good = it => it[0] === 'met' || it[0] === 'track';
-  const lines = starObjectivesCompact()
-    ? [[items.some(it => it[0] === 'met') ? 'met' : 'pending', items.map(it => STAR_GLYPH[it[0]]).join(' ') + '  ' + items.filter(good).length + '/3']]
-    : items.map(it => [it[0], STAR_GLYPH[it[0]] + ' ' + it[1]]);
-  ctx.save();
-  ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  ctx.font = (11 * k) + 'px ' + HUDFONT;
-  let maxW = 0;
-  for (let i = 0; i < lines.length; i++) maxW = Math.max(maxW, ctx.measureText(lines[i][1]).width);
-  const padX = 8 * k, padY = 3 * k;
-  ctx.fillStyle = 'rgba(4,8,12,0.46)';   // backing plate so the checklist reads over bright sky
-  let y = starTop(k);
-  ctx.fillRect(cx - maxW / 2 - padX, y - padY, maxW + padX * 2, lines.length * STAR_ROW * k + padY * 2 - 2 * k);
-  for (let i = 0; i < lines.length; i++) {
-    const label = lines[i][1];
-    ctx.fillStyle = starFill(lines[i][0]);
-    ctx.fillText(label, cx, y);
-    y += STAR_ROW * k;
-  }
-  ctx.restore();
-}
-
-function drawWeatherChip(ctx, k) {
-  const label = weatherLabel();
-  if (!label) return;
-  const storm = weather.type === 'storm';
-  ctx.save();
-  ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  ctx.font = 'bold ' + (13 * k) + 'px ' + HUDFONT;
-  const padX = 9 * k, x = 16, y = 136, h = 23 * k, w = ctx.measureText(label).width + padX * 2;   // y clears the HP/SHD/THR bars + pilot tag
-  ctx.fillStyle = storm ? 'rgba(120,140,200,0.16)' : rgba(HUD.primary, 0.10);
-  ctx.fillRect(x, y, w, h);
-  ctx.lineWidth = 1; ctx.strokeStyle = storm ? 'rgba(150,170,235,0.7)' : rgba(HUD.primary, 0.5);
-  ctx.strokeRect(x, y, w, h);
-  ctx.fillStyle = storm ? 'rgba(205,215,255,0.95)' : 'rgba(255,230,200,0.95)';
-  ctx.fillText(label, x + padX, y + 6 * k);
-  ctx.restore();
-}
-
 // Stealth: detection rings projected onto the ground (the no-go circles + the safe lane between them), plus
 // each patrol's real scan wedge. Amber while sneaking, red once cover is blown.
 function drawStealthThreats(ctx) {
   if (!enemies.length) return;
-  const blown = stealthBlown;
+  const blown = game.stealthBlown;
   const col = blown ? '255,70,70' : '255,162,58';
   ctx.save(); ctx.lineWidth = 3;
   // safe-lane guide player→extraction (spawnStealthExtraction keeps that corridor clear of rings)
@@ -216,8 +121,8 @@ function drawStealthThreats(ctx) {
     }
     if (anyFront) { ctx.strokeStyle = rgba(col, 0.85); ctx.lineWidth = 3; ctx.stroke(); }
     ctx.setLineDash([]);
-    if (e.patrol && !blown && e.logicQuat) {
-      const fwd = fwdQ(e.logicQuat, t3), fa = Math.atan2(fwd.x, fwd.z), len = e.detectR, half = STEALTH_CONE_HALF;
+    if (e.kind.cone && !blown) {
+      const fwd = fwdQ(e.logicQuat, t3), fa = Math.atan2(fwd.x, fwd.z), len = e.detectR, half = e.kind.cone;
       const c = projectPoint(t2.set(cxp, gy, czp), _spA);
       const pl = projectPoint(t2.set(cxp + Math.sin(fa - half) * len, gy, czp + Math.cos(fa - half) * len), _spB);
       const pr = projectPoint(t2.set(cxp + Math.sin(fa + half) * len, gy, czp + Math.cos(fa + half) * len), _spC);
@@ -234,7 +139,7 @@ function drawStealthThreats(ctx) {
 
 // red proximity vignette as you near a ring (pulses hard once cover is blown)
 function drawStealthWarning(ctx, prox) {
-  const intensity = stealthBlown ? 0.6 : prox;
+  const intensity = game.stealthBlown ? 0.6 : prox;
   if (intensity <= 0.02) return;
   const pulse = 0.6 + 0.4 * Math.sin(performance.now() * 0.012);
   const a = clamp(intensity, 0, 1) * 0.45 * pulse;
@@ -243,7 +148,7 @@ function drawStealthWarning(ctx, prox) {
   ctx.save(); ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H); ctx.restore();
 }
 
-function drawHUD(hudView) {
+export function drawHUD(hudView) {
   const ctx = h2d, cx = W / 2, cy = H / 2, k = hudView.k;
   const reduce = prefersReducedMotion();   // gates the non-essential juice (kill flash, hit ring, lock-snap overshoot, HP pulse)
   ctx.clearRect(0, 0, W, H);
@@ -268,28 +173,12 @@ function drawHUD(hudView) {
     }
   }
 
-  if (mission && mission.status === 'active') {   // objective readout (top-centre), tinted by urgency
-    if (radarRouteActive()) drawRadarLimit(ctx, cx, k);
-    else {
-      const detHot = mission.type === 'stealth' && mission.params.detect >= 0.6;
-      const timed = (mission.type === 'intercept' && mission.timer <= 10) || detHot;
-      ctx.fillStyle = rgba(timed ? HUD.warn : HUD.primary, 0.95);
-      ctx.font = 'bold ' + (15 * k) + 'px ' + HUDFONT; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      let line = objectiveText(mission);
-      if (mission.type === 'intercept') line += '   ⏱ ' + fmtClock(Math.max(0, mission.timer));
-      ctx.fillText(line, cx, 44);   // below the top-centre pause button
-      ctx.textBaseline = 'middle';
-    }
+  if (mission && mission.status === 'active') {
     const wp = missionWaypoint(mission);
     if (wp) drawMissionWaypoint(ctx, cx, cy, k, reduce, wp);
-    if (mission.type === 'stealth') { drawStealthThreats(ctx); drawDetectionBar(ctx, cx, k, reduce); drawStealthWarning(ctx, Math.max(mission.params._prox || 0, mission.params._coneLOS || 0)); }
-    if (mission.type === 'escort' || mission.type === 'defend') drawAllyStatus(ctx, cx, k);
+    if (mission.type === 'stealth') { drawStealthThreats(ctx); drawStealthWarning(ctx, Math.max(mission.params._prox || 0, mission.params._coneLOS || 0)); }
   }
   for (let i = 0; i < allies.length; i++) if (allies[i].alive) drawAlly(ctx, allies[i], cx, cy, k);
-  drawObjectiveCallout(ctx, cx, cy, k);
-  if (rangeRun) drawRangeHud(ctx, cx, k);
-  else drawStarObjectives(ctx, cx, k);
-  drawWeatherChip(ctx, k);
 
   if (hudView.gun) drawGunPipper(ctx, hudView.gun, k);
   else player._gunSol = false;
@@ -317,18 +206,9 @@ function drawHUD(hudView) {
   }
   ctx.lineWidth = 2;
 
-  if (player.frenzyMax && player.frenzy > 0) {   // KILL FRENZY meter
-    const f = clamp(player.frenzy / player.frenzyMax, 0, 1);
-    const bw = 168 * k, bh = 6 * k, bx = cx - bw / 2, by = H - 96;
-    ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(bx, by, bw, bh);
-    ctx.fillStyle = 'rgba(255,140,40,0.92)'; ctx.fillRect(bx, by, bw * f, bh);
-    ctx.fillStyle = 'rgba(255,185,90,0.95)'; ctx.font = 'bold ' + (11 * k) + 'px ' + HUDFONT; ctx.textAlign = 'center';
-    ctx.fillText(t('hud.frenzy') + ' ×' + (1 + 0.3 * f).toFixed(2), cx, by - 7 * k);
-  }
-
   // gun-hit marker: chevrons stab inward (ease-out) then fade; fresh hits get one expanding confirm ring
   for (let i = hitMarkers.length - 1; i >= 0; i--) {
-    const hm = hitMarkers[i]; hm.t -= lastDt; const a = clamp(hm.t / 0.25, 0, 1);
+    const hm = hitMarkers[i]; hm.t -= game.lastDt; const a = clamp(hm.t / 0.25, 0, 1);
     const p = 1 - a, eo = 1 - (1 - p) * (1 - p);
     const s = (reduce ? (11 + a * 9) : (20 - 9 * eo)) * k, t7 = 7 * k;
     ctx.strokeStyle = rgba('255,255,255', a); ctx.lineWidth = 2.5;
@@ -345,7 +225,7 @@ function drawHUD(hudView) {
   ctx.lineWidth = 2;
 
   for (let i = dmgNumbers.length - 1; i >= 0; i--) {
-    const d = dmgNumbers[i]; d.life -= lastDt; d.pos.y += (d.crit ? 42 : 30) * lastDt;
+    const d = dmgNumbers[i]; d.life -= game.lastDt; d.pos.y += (d.crit ? 42 : 30) * game.lastDt;
     const p = projectPoint(d.pos, _spA);
     if (!p.behind) {
       const lifeMax = d.crit ? 1.1 : 0.9, a = clamp(d.life / lifeMax, 0, 1);
@@ -358,14 +238,13 @@ function drawHUD(hudView) {
     if (d.life <= 0) dmgNumbers.splice(i, 1);
   }
 
-  if (player.hurtT > 0 && player.hurtDir) {   // damage-direction edge arc
-    player.hurtT -= lastDt;
+  if (feedback.hit > 0) {   // damage-direction edge arc
     const cr = t1.set(1, 0, 0).applyQuaternion(camera.quaternion);
     const cu = t2.set(0, 1, 0).applyQuaternion(camera.quaternion);
     const cfw = t3.set(0, 0, -1).applyQuaternion(camera.quaternion);
-    const dx = player.hurtDir.dot(cr), dy = player.hurtDir.dot(cu), dz = player.hurtDir.dot(cfw);
+    const dx = hitFrom.dot(cr), dy = hitFrom.dot(cu), dz = hitFrom.dot(cfw);
     const ang2 = dz < -0.2 && Math.hypot(dx, dy) < 0.35 ? Math.PI : Math.atan2(dx, dy);
-    const a = clamp(player.hurtT, 0, 1);
+    const a = feedback.hit;
     const rr = Math.min(cx, cy) * 0.72;
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang2);
     ctx.strokeStyle = rgba(HUD.danger, 0.85 * a); ctx.lineWidth = 6 * k; ctx.lineCap = 'round';
@@ -376,7 +255,7 @@ function drawHUD(hudView) {
   }
 
   // LOW-HP red edge vignette. An essential threat signal: under reduced-motion it stays, just without breathing.
-  if (player.alive && lowHull()) {
+  if (player.hp > 0 && lowHull()) {
     const sev = clamp(1 - (player.hp / player.maxHp) / 0.3, 0, 1);
     const breathe = reduce ? 0.5 : (0.5 + 0.5 * Math.sin(performance.now() * 0.006));
     const edge = Math.max(cx, cy);
@@ -386,19 +265,15 @@ function drawHUD(hudView) {
     ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
   }
 
-  // KILL CONFIRM edge bloom (killFlash set in combat.js). Reward, not survival → suppressed under reduced-motion.
-  if (!reduce && killFlash > 0) {
-    killFlash -= lastDt;
-    const a = clamp(killFlash / 0.28, 0, 1), eo = a * a;
+  // KILL CONFIRM edge bloom. Reward, not survival → suppressed under reduced-motion.
+  if (!reduce && feedback.kill > 0) {
+    const a = clamp(feedback.kill / 0.28, 0, 1), eo = a * a;
     const edge = Math.max(cx, cy);
     const grad = ctx.createRadialGradient(cx, cy, edge * 0.4, cx, cy, edge);
     grad.addColorStop(0, 'rgba(255,255,255,0)');
     grad.addColorStop(1, rgba(HUD.ok, 0.22 * eo));
     ctx.fillStyle = grad; ctx.fillRect(0, 0, W, H);
-    if (killFlash <= 0) killFlash = 0;
   }
-
-  drawStreakChip(ctx, k);
 }
 
 function drawWingman(ctx, w, cx, cy, k) {
@@ -438,7 +313,7 @@ function drawAlly(ctx, a, cx, cy, k) {
   const pos = a.group.position;
   const p = projectPoint(pos, _spEnemy);
   const dist = player.group.position.distanceTo(pos);
-  const hurt = (performance.now() / 1000 - (a.lastHitT || -99)) < 0.6;
+  const hurt = run.time - a.lastHitT < 0.6;
   const col = a.delivered ? HUD.dim : hurt ? HUD.warn : HUD.ok;
   if (hudOnScreen(p)) {
     const s = clamp(70000 / Math.max(dist, 1), 10, 34) * (a.kind === 'outpost' ? 1.6 : 1), x = p.x, y = p.y;
@@ -462,43 +337,10 @@ function drawAlly(ctx, a, cx, cy, k) {
   }
   ctx.lineWidth = 2;
 }
-const _trucks = [];
-// Escort/defend strip under the objective line (the detection bar's slot): one HP pip per convoy truck
-// (crossed out when lost, full reward-gold when delivered), or the outpost's integrity bar.
-function drawAllyStatus(ctx, cx, k) {
-  const by = 44 + 22 * k;
-  ctx.save();
-  if (mission.type === 'defend') {
-    const a = mission.params._asset, frac = a && a.alive ? clamp(a.hp / a.maxHp, 0, 1) : 0;
-    const bw = 170 * k, bh = 7 * k, bx = cx - bw / 2;
-    ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(bx, by, bw, bh);
-    ctx.fillStyle = rgba(hpRgb(frac), 0.95); ctx.fillRect(bx, by, bw * frac, bh);
-    ctx.strokeStyle = rgba(HUD.dim, 0.8); ctx.lineWidth = 1; ctx.strokeRect(bx, by, bw, bh);
-    ctx.fillStyle = rgba(HUD.ink, 0.9); ctx.font = (10 * k) + 'px ' + HUDFONT; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText(Math.ceil(frac * 100) + '%', bx + bw + 6 * k, by + bh / 2);
-  } else {
-    const trucks = _trucks; trucks.length = 0;
-    for (let i = 0; i < allies.length; i++) if (!allies[i].static) trucks.push(allies[i]);
-    const n = Math.max(trucks.length, mission.params.convoy || 0), pw = 22 * k, gap = 6 * k, ph = 7 * k;
-    let x = cx - (n * pw + (n - 1) * gap) / 2;
-    for (let i = 0; i < n; i++) {
-      const a = trucks[i];
-      ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x, by, pw, ph);
-      if (a && a.alive) {
-        const f = clamp(a.hp / a.maxHp, 0, 1);
-        ctx.fillStyle = rgba(a.delivered ? HUD.reward : hpRgb(f), 0.95);
-        ctx.fillRect(x, by, pw * (a.delivered ? 1 : f), ph);
-      } else if (a) { ctx.strokeStyle = rgba(HUD.danger, 0.9); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(x, by); ctx.lineTo(x + pw, by + ph); ctx.moveTo(x + pw, by); ctx.lineTo(x, by + ph); ctx.stroke(); }
-      ctx.strokeStyle = rgba(HUD.dim, 0.8); ctx.lineWidth = 1; ctx.strokeRect(x, by, pw, ph);
-      x += pw + gap;
-    }
-  }
-  ctx.restore();
-}
-
 // Objective pointer (recon/stealth waypoint, escort destination): a gated box when on screen, an edge
 // arrowhead when off. Grows toward arrival (2.0×), shrinks with distance (0.6× at ~4500u).
-function missionWaypoint(m) {
+/** @param {Mission} m */
+export function missionWaypoint(m) {
   if (m.type === 'escort') return m.params.dest;
   if (m.params.waypoints) return nextWaypoint(m.params.waypoints);
 }
@@ -535,56 +377,15 @@ function drawMissionWaypoint(ctx, cx, cy, k, reduce, wp) {
   ctx.lineWidth = 2;
 }
 
-// Actual clearance and accumulated detection are separate. A descent clears only the former.
-function radarScale(k) { return Math.min(Math.max(k, 0.85), (W - 16) / 336, H < 560 ? 1 : 1.35); }
-function drawRadarLimit(ctx, cx, k) {
-  const p = mission.params, agl = p.agl ?? playerAGL();
-  const margin = p.ceiling - Math.ceil(agl);
-  const tint = margin < 0 ? HUD.danger : margin <= 50 ? HUD.reward : HUD.ok;
-  const fill = p.spotted ? 1 : p.spot;
-  const pressure = p.spotted || fill >= 0.8 ? HUD.danger : margin < 0 ? HUD.warn : HUD.ink;
-  const status = p.spotted ? t('mission.penetrate.spotted') :
-    tf('mission.penetrate.detect', { pct: Math.floor(fill * 100) }) + (margin < 0 ? ' ↑' : fill > 0 ? ' ↓' : '');
-  const scale = radarScale(k);
-  ctx.save();
-  ctx.translate(cx, 44); ctx.scale(scale, scale);
-  ctx.fillStyle = 'rgba(3,12,18,0.85)'; ctx.fillRect(-168, 0, 336, 49);
-  ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
-  ctx.font = 'bold 14px ' + HUDFONT; ctx.fillStyle = rgba(HUD.ink, 1);
-  ctx.fillText(tf('mission.penetrate.alt', { agl: Math.ceil(agl), limit: p.ceiling }), -158, 13, 196);
-  ctx.textAlign = 'right'; ctx.fillStyle = rgba(tint, 1);
-  ctx.fillText(tf(margin < 0 ? 'mission.penetrate.high' : margin === 0 ? 'mission.penetrate.edge' : 'mission.penetrate.low', { n: Math.abs(margin) }), 158, 13, 114);
-  ctx.font = 'bold 12px ' + HUDFONT; ctx.fillStyle = rgba(pressure, 1);
-  ctx.fillText(status, 158, 32, 182);
-  ctx.textAlign = 'left'; ctx.fillStyle = rgba(HUD.primaryBright, 1);
-  ctx.fillText(t('hud.waypoint') + ' ' + mission.progress + '/' + mission.target, -158, 32, 126);
-  ctx.fillStyle = rgba(HUD.dim, 0.45); ctx.fillRect(-158, 42, 316, 4);
-  ctx.fillStyle = rgba(pressure, 1); ctx.fillRect(-158, 42, 316 * fill, 4);
-  ctx.restore();
-}
-
-// Stealth detection bar under the objective line. The fill always renders; only the near-alarm flash is motion-gated.
-function drawDetectionBar(ctx, cx, k, reduce) {
-  const det = clamp(mission.params.detect || 0, 0, 1);
-  const bw = 150 * k, bh = 6 * k, bx = cx - bw / 2, by = 44 + 22 * k;
-  ctx.save();
-  ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(bx, by, bw, bh);
-  const col = det < 0.4 ? HUD.ok : det < 0.7 ? HUD.reward : det < 0.9 ? HUD.warn : HUD.danger;
-  const a = (det >= 0.9 && !reduce) ? (0.6 + 0.4 * Math.abs(Math.sin(performance.now() / 120))) : 0.95;
-  ctx.fillStyle = rgba(col, a.toFixed(3)); ctx.fillRect(bx, by, bw * det, bh);
-  ctx.strokeStyle = rgba(HUD.dim, 0.7); ctx.lineWidth = 1; ctx.strokeRect(bx, by, bw, bh);
-  ctx.restore();
-}
-
 // The pitch ladder lives in a centred "HUD glass" window: rungs fade out over LADDER_FADE px approaching its
-// edge and are hard-clipped at it, so they never run under the top-centre objective/star readouts.
+// edge and are hard-clipped at it, so they never run under the readouts above it.
 const LADDER_FADE = 44;
 function drawHorizon(ctx, cx, cy, k) {
   const fwd = fwdOf(player.group, t1), up = upOf(player.group, t2), rgt = rightOf(player.group, t3);
   const pitch = Math.asin(clamp(fwd.y, -1, 1));
   const roll = Math.atan2(rgt.y, up.y);
   const scale = 6.2;
-  const R = Math.max(60, cy - starObjectivesBottom(k) - 10), off = (pitch / DEG) * scale;   // R = window half-height
+  const R = Math.max(60, cy - readoutsEnd - 10), off = (pitch / DEG) * scale;   // R = window half-height
   const fadeAt = (yLocal) => clamp((R - Math.abs(yLocal + off) * k) / LADDER_FADE, 0, 1);   // rotation-invariant
   ctx.save();
   ctx.beginPath(); ctx.rect(0, cy - R, W, 2 * R); ctx.clip();
@@ -626,8 +427,8 @@ function drawLockReticle(ctx, tgt, progress, locked, k, reduce) {
   ctx.textAlign = 'center';
   hudScaleAt(ctx, x, y, k);
   if (locked) {
-    // player.lockFlash (combat.js) = the lock-engage snap: the box overshoots in from oversize and a shockring radiates
-    const snap = player.lockFlash > 0 && !reduce, fp = 1 - player.lockFlash / 0.42;
+    // the lock-engage snap: the box overshoots in from oversize and a shockring radiates
+    const snap = feedback.lock > 0 && !reduce, fp = 1 - feedback.lock / 0.42;
     const bs = snap ? s * (1 + 0.9 * (1 - fp) * Math.cos(fp * 7.5)) : s;
     ctx.strokeStyle = rgba(HUD.danger, 1); ctx.lineWidth = 2.5;
     ctx.strokeRect(x - bs, y - bs, bs * 2, bs * 2);
@@ -660,7 +461,7 @@ function drawLockReticle(ctx, tgt, progress, locked, k, reduce) {
   ctx.restore();
 }
 // "Being targeted" warning: amber pulsing bracket round the centre + a chevron toward the nearest enemy with
-// e.aimingPlayer set (updateEnemy's gun gate). Only ALIVE enemies count, so a despawned one can't leave it stale.
+// e.aimingPlayer set (the dogfight's gun gate). Only ALIVE enemies count, so a despawned one can't leave it stale.
 function drawThreatReticle(ctx, cx, cy, k, reduce) {
   let worst = null, wd = Infinity, count = 0;
   for (let i = 0; i < enemies.length; i++) {
@@ -757,35 +558,36 @@ function drawMissileWarning(ctx, cx, cy, k, reduce) {
   ctx.restore();
 }
 
+/* One colour per enemy, the same in the sky and on the radar. */
+/** @param {EnemyKind} kind */
+function contactColor(kind) { return HUD[kind.color] || kind.color; }
+/** @param {Enemy} e */
 function drawEnemy(ctx, e, cx, cy, isNear, k) {
-  const pos = e.group.position;
+  const kind = e.kind, pos = e.group.position;
   const p = projectPoint(pos, _spEnemy);
   const dist = player.group.position.distanceTo(pos);
-  const boss = e.type === 'boss' || !!e.campaignBoss, grd = e.type === 'ground';
   const locked = player.lockedTarget === e;
   const onScreen = hudOnScreen(p);
 
-  if (e.track) {
+  if (kind.bracket === 'arcs') {
     if (onScreen) drawRangeSight(ctx, p, dist, k, locked);
     return;
   }
-  if (e.type === 'drone') {   // lightweight diamond so swarms stay readable
+  const raiding = kind.raiding?.(e);
+  const col = raiding ? HUD.warn : contactColor(kind);
+  if (kind.bracket === 'diamond') {   // light, so a swarm stays readable
     if (!onScreen) return;
     const s = clamp(60000 / Math.max(dist, 1), 9, 34), x = p.x, y = p.y;
     hudScaleAt(ctx, x, y, k);
-    ctx.strokeStyle = rgba(HUD.danger, locked || isNear ? 1 : 0.82); ctx.lineWidth = locked ? 2.4 : 1.6;
+    ctx.strokeStyle = rgba(col, locked || isNear ? 1 : 0.82); ctx.lineWidth = locked ? 2.4 : 1.6;
     diamondPath(ctx, x, y, s); ctx.stroke();
-    ctx.fillStyle = rgba(HUD.danger, 0.5); ctx.beginPath(); ctx.arc(x, y, 2.4, 0, TWO_PI); ctx.fill();
+    ctx.fillStyle = rgba(col, 0.5); ctx.beginPath(); ctx.arc(x, y, 2.4, 0, TWO_PI); ctx.fill();
     ctx.restore(); ctx.lineWidth = 2;
     return;
   }
 
-  // a RAIDER on an attack run against your convoy/outpost reads warn-orange with its own tag
-  const raiding = !!(e.raid && (e.raidBomber ? !e.bombed : e.raidMode && e.raidMode !== 'engage'));
-  const col = boss ? HUD.boss : raiding ? HUD.warn : e.rival ? HUD.rival : e.type === 'bomber' ? '255,176,96' : e.elite ? HUD.reward : grd ? '255,165,55' : HUD.danger;
-
   if (onScreen) {
-    const size = clamp(90000 / Math.max(dist, 1), 24, 110) * (boss ? 1.7 : 1);
+    const size = clamp(90000 / Math.max(dist, 1), 24, 110) * (kind.hudSize || 1);
     const s = size / 2, x = p.x, y = p.y, c = Math.max(7, s * 0.32);
     hudScaleAt(ctx, x, y, k);
     ctx.strokeStyle = rgba(col, locked || isNear ? 1 : 0.85);
@@ -803,12 +605,12 @@ function drawEnemy(ctx, e, cx, cy, isNear, k) {
     ctx.fillRect(bx, by, size * hpFrac, 3);
     ctx.fillStyle = rgba(col, 0.95); ctx.font = '11px ' + HUDFONT;
     ctx.fillText(hudFmtDist(dist), x, y + s + 12);
-    if (boss) { ctx.fillStyle = rgba(HUD.boss, 0.95); ctx.font = 'bold 12px ' + HUDFONT; ctx.fillText(e.campaignBoss ? '◆ ' + e.callsign + ' · ' + t('hud.phase') + ' ' + (e.phase || 1) : t('hud.boss'), x, by - 8); }
-    else if (raiding) { ctx.fillStyle = rgba(HUD.warn, 1); ctx.font = 'bold 12px ' + HUDFONT; ctx.fillText('⚠ ' + (e.raidBomber ? tf('hud.bombRun', { d: (Math.max(0, (e.raidDist || 0)) / 1000).toFixed(1) }) : t('hud.raider')), x, by - 8); }
-    else if (e.type === 'bomber') { ctx.fillStyle = 'rgba(255,176,96,1)'; ctx.font = 'bold 12px ' + HUDFONT; ctx.fillText(t('hud.bomber'), x, by - 8); }
-    else if (e.rival) { ctx.fillStyle = rgba(HUD.rival, 1); ctx.font = 'bold 12px ' + HUDFONT; ctx.fillText('☠ ' + e.callsign + ' · ' + e.aceName + ' · ' + t('hud.lv') + rival.level, x, by - 8); }
-    else if (e.elite) { ctx.fillStyle = rgba(HUD.reward, 1); ctx.font = 'bold 12px ' + HUDFONT; ctx.fillText('★ ' + (e.callsign || t('hud.ace')) + (e.aceName ? ' · ' + e.aceName : ''), x, by - 8); }
-    else if (e.callsign) { ctx.fillStyle = rgba(HUD.danger, 0.85); ctx.font = '10px ' + HUDFONT; ctx.fillText(e.callsign, x, by - 8); }
+    const label = kind.label?.(e);
+    if (label) {
+      const quiet = kind.quietLabel && !raiding;
+      ctx.fillStyle = rgba(col, quiet ? 0.85 : 1); ctx.font = (quiet ? '10px ' : 'bold 12px ') + HUDFONT;
+      ctx.fillText(label, x, by - 8);
+    }
     ctx.restore();
   } else {
     ctx.save();
@@ -822,7 +624,7 @@ function drawEnemy(ctx, e, cx, cy, isNear, k) {
   }
 }
 
-function drawRadar() {
+export function drawRadar() {
   const ctx = radarCtx, w = radarCanvas.width, h = radarCanvas.height, cx = w / 2, cy = h / 2, R = w / 2 - 5;
   ctx.clearRect(0, 0, w, h);
 
@@ -831,7 +633,7 @@ function drawRadar() {
   const Fx = fx / fl, Fz = fz / fl, Rx = -Fz, Rz = Fx;
   const range = 6500;
   // weather + night shorten detection: contacts beyond detR drop off the scope entirely
-  const detR = range * (weather.radarMul || 1);
+  const detR = range * resolveWeather(weather.type, timeOfDay).radarMul;
   const detR2 = detR * detR;
 
   ctx.fillStyle = 'rgba(255,185,56,0.07)';   // forward FOV wedge
@@ -849,7 +651,7 @@ function drawRadar() {
   ctx.strokeStyle = grad; ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(sx, sy); ctx.stroke();
 
-  function plot(pos, r, g, b, sz, sq, ring) {
+  function plot(pos, rgb, sz, sq, ring) {
     const dx = pos.x - player.group.position.x, dz = pos.z - player.group.position.z;
     const ahead = dx * Fx + dz * Fz, right = dx * Rx + dz * Rz;
     let px = right / range * R, py = -ahead / range * R;
@@ -858,16 +660,16 @@ function drawRadar() {
     const X = cx + px, Y = cy + py;
     const dy = pos.y - player.group.position.y;
     if (Math.abs(dy) > 120) {   // altitude tick
-      ctx.strokeStyle = 'rgba(' + r + ',' + g + ',' + b + ',0.6)'; ctx.lineWidth = 1.5;
+      ctx.strokeStyle = rgba(rgb, 0.6); ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.moveTo(X, Y); ctx.lineTo(X, Y + (dy > 0 ? -7 : 7)); ctx.stroke();
     }
-    ctx.fillStyle = 'rgb(' + r + ',' + g + ',' + b + ')';
+    ctx.fillStyle = 'rgb(' + rgb + ')';
     if (sq) ctx.fillRect(X - sz, Y - sz, sz * 2, sz * 2);
     else { ctx.beginPath(); ctx.arc(X, Y, sz, 0, TWO_PI); ctx.fill(); }
     if (ring) { ctx.strokeStyle = rgba(HUD.reward, 0.95); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X, Y, sz + 3, 0, TWO_PI); ctx.stroke(); }
   }
   // stealth detection rings, under the blips
-  const blown = stealthBlown;
+  const blown = game.stealthBlown;
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]; if (!e.alive || !e.stealthThreat || !e.detectR) continue;
     const dx = e.group.position.x - player.group.position.x, dz = e.group.position.z - player.group.position.z;
@@ -876,49 +678,23 @@ function drawRadar() {
     ctx.strokeStyle = blown ? 'rgba(255,70,70,0.7)' : 'rgba(255,162,58,0.7)'; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.arc(cx + right / range * R, cy - ahead / range * R, e.detectR / range * R, 0, TWO_PI); ctx.fill(); ctx.stroke();
   }
-  // contacts mirror the marker roles: boss magenta, rival, elite gold, bomber/ground ambers, drone/fighter red
   for (let i = 0; i < enemies.length; i++) {
     const e = enemies[i]; if (!e.alive || e.isInCloud) continue;
     const ep = e.group.position;
     const rdx = ep.x - player.group.position.x, rdz = ep.z - player.group.position.z;
     if (detR < range && rdx * rdx + rdz * rdz > detR2) continue;
-    const lk = player.lockedTarget === e;
-    if (e.type === 'boss' || e.campaignBoss) plot(ep, 255, 80, 220, 5, false, lk);
-    else if (e.rival) plot(ep, 255, 90, 42, 4, false, lk);
-    else if (e.type === 'bomber') plot(ep, 255, 176, 96, 5, false, lk);
-    else if (e.type === 'drone') plot(ep, 255, 57, 75, 3, false, lk);
-    else if (e.elite) plot(ep, 255, 225, 77, 4, false, lk);
-    else if (e.type === 'ground') plot(ep, 255, 165, 55, 4, true, lk);
-    else plot(ep, 255, 57, 75, 4, false, lk);
+    plot(ep, contactColor(e.kind), e.kind.blip, e.kind.ground, player.lockedTarget === e);
   }
-  for (let i = 0; i < missiles.length; i++) if (missiles[i].enemy) plot(missiles[i].mesh.position, 255, 255, 255, 2);
-  for (let i = 0; i < wingmen.length; i++) if (wingmen[i].alive) plot(wingmen[i].group.position, 45, 255, 176, 4, true);
-  for (let i = 0; i < allies.length; i++) { const a = allies[i]; if (a.alive && !a.delivered) plot(a.group.position, 70, 255, 140, a.kind === 'outpost' ? 6 : 4, true); }
+  for (let i = 0; i < missiles.length; i++) if (missiles[i].enemy) plot(missiles[i].mesh.position, '255,255,255', 2);
+  for (let i = 0; i < wingmen.length; i++) if (wingmen[i].alive) plot(wingmen[i].group.position, '45,255,176', 4, true);
+  for (let i = 0; i < allies.length; i++) { const a = allies[i]; if (a.alive && !a.delivered) plot(a.group.position, '70,255,140', a.kind === 'outpost' ? 6 : 4, true); }
   if (mission && mission.status === 'active') {   // current objective point (orange ringed)
     const wp = missionWaypoint(mission);
-    if (wp) plot(wp, 255, 138, 28, 3, false, true);
+    if (wp) plot(wp, HUD.waypoint, 3, false, true);
   }
-  for (let i = 0; i < loots.length; i++) { const isC = loots[i].kind === 'crate'; plot(loots[i].mesh.position, 70, 255, 190, isC ? 4 : 3, isC); }
+  for (let i = 0; i < loots.length; i++) { const isC = loots[i].kind === 'crate'; plot(loots[i].mesh.position, '70,255,190', isC ? 4 : 3, isC); }
   ctx.fillStyle = '#ffb938'; ctx.beginPath();
   ctx.moveTo(cx, cy - 8); ctx.lineTo(cx - 6, cy + 6); ctx.lineTo(cx + 6, cy + 6); ctx.closePath(); ctx.fill();
 }
 
 // Kill-streak chip under the top-right stat stack, once a chain is forming (count >= 2); brighter at x2+.
-function drawStreakChip(ctx, k) {
-  const s = player.streak;
-  if (!s || s.count < 2) return;
-  const label = t('hud.streak') + ' ' + s.count + '  ×' + s.mult;
-  ctx.save();
-  ctx.textAlign = 'right'; ctx.textBaseline = 'top';
-  ctx.font = 'bold ' + (13 * k) + 'px ' + HUDFONT;
-  const padX = 9 * k, h = 23 * k, w = ctx.measureText(label).width + padX * 2;
-  const x = W - 16 - w, y = 150;   // y clears the 4-row top-right stat stack
-  const hot = s.mult >= 2;
-  ctx.fillStyle = rgba(HUD.reward, hot ? 0.20 : 0.10);
-  ctx.fillRect(x, y, w, h);
-  ctx.lineWidth = 1; ctx.strokeStyle = rgba(HUD.reward, hot ? 0.95 : 0.55);
-  ctx.strokeRect(x, y, w, h);
-  ctx.fillStyle = rgba(HUD.reward, 0.98);
-  ctx.fillText(label, x + w - padX, y + 6 * k);
-  ctx.restore();
-}

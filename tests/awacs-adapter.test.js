@@ -1,7 +1,6 @@
-'use strict';
 // AWACS adapter decision (F10): awacsResolve is the PURE half of combat.js awacsAction — it decides
-const assert = require('assert');
-const { awacsResolve, awacsCall, AWACS_COOLDOWNS, AWACS_USES_MAX } = require('../js/core.js');
+import assert from 'node:assert';
+import { awacsResolve, awacsCall, AWACS_COOLDOWNS, AWACS_USES_MAX } from '../js/core.js';
 
 const fresh = () => ({ uses: { strike: 0, resupply: 0, jam: 0 }, last: { strike: 0, resupply: 0, jam: 0 } });
 

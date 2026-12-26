@@ -1,5 +1,6 @@
-const assert = require('node:assert/strict');
-const { RANGE_PASS_SECONDS, RANGE_PASSES, RANGE_SECONDS, rangeStage, rangeScore } = require('../js/core');
+import assert from 'node:assert/strict';
+import { RANGE_PASS_SECONDS, RANGE_PASSES, RANGE_SECONDS, rangeStage, rangeScore } from '../js/core.js';
+
 assert.equal(RANGE_SECONDS, 60);
 assert.equal(RANGE_PASS_SECONDS * RANGE_PASSES, RANGE_SECONDS);
 assert.deepEqual(Array.from({ length: RANGE_PASSES }, (_, i) => rangeStage(i + 1)),

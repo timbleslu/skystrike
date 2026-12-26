@@ -1,3 +1,6 @@
+/* SKYSTRIKE — every text in English (EN), Simplified Chinese (ZH) and Korean (KO). i18n.js looks them up. */
+export const I18N = {};
+
 // Aircraft override individual fields of the English roster.
 I18N.EN = { meta: {} };
 I18N.ZH = {
@@ -5,57 +8,57 @@ I18N.ZH = {
     'FT-1': { role:'多用途教练机', topSpeed:'1.4马赫', ceiling:'48,000英尺', cannon:'20毫米转管炮', desc:'朴实可靠的机体 — 没有花招，没有特殊技能。每位飞行员入门必飞的座驾。',
       context:'通用教练/多用途机。一架诚实、操控均衡的第四代机体，没有招牌武器或绝招 — 是衡量本机库中其他特种战机的基准。' },
     'F-22': { role:'空中优势', topSpeed:'2.25马赫', ceiling:'65,000英尺', cannon:'20毫米 M61A2',
-      abilityDesc:'加力超载，持续6秒：速度+75%，机炮伤害+50%，且机炮扩散为4连发。',
+      ability:'加力超载', abilityDesc:'加力超载，持续6秒：速度+75%，机炮伤害+50%，且机炮扩散为4连发。',
       passive:'精准火控 — 机炮伤害+20%，并有10%固定暴击率。',
       desc:'矢量推力全能机 — 没有明显弱点，任何阶段的空战都能致命。',
       context:'洛克希德·马丁 · 美国。世界上第一款服役的第五代战斗机，自2005年起列装美国空军。其两台F119发动机配备矩形矢量喷口，使其能够"超音速巡航"——在不开加力的情况下维持超音速飞行。仅建造187架，且美国法律禁止出口；二十年来，它一直是衡量其他隐身战机的标杆。' },
     'SU-57': { role:'多用途', topSpeed:'2.0马赫', ceiling:'66,000英尺', cannon:'30毫米 GSh-30-1',
-      abilityDesc:'失速后机动：瞬间刹车并翻转，1.5秒无敌，并释放冲击波重创周围敌机、摧毁来袭导弹。',
+      ability:'眼镜蛇机动', abilityDesc:'失速后机动：瞬间刹车并翻转，1.5秒无敌，并释放冲击波重创周围敌机、摧毁来袭导弹。',
       passive:'超机动性 — 转向速率+12%，生命值越低伤害越高（最高+20%），机体更轻。',
       desc:'为近距离格斗而生的失速后刀锋战机。',
       context:'苏霍伊 · 俄罗斯。俄罗斯首款第五代战斗机，2010年首飞，约2020年起小批量服役。它继承了苏-27系列传奇的超机动性——矢量喷口使其能完成"眼镜蛇机动"等失速后动作——但其全向隐身能力普遍被认为不及西方同类。' },
     'J-20': { role:'截击机', topSpeed:'2.0马赫', ceiling:'66,000英尺', cannon:'无（PL-15）',
-      abilityDesc:'大范围电磁脉冲：使敌方武器瘫痪6秒，引爆来袭导弹，并立即为你锁定最近目标。',
+      ability:'电磁脉冲', abilityDesc:'大范围电磁脉冲：使敌方武器瘫痪6秒，引爆来袭导弹，并立即为你锁定最近目标。',
       passive:'PL-15狙击手 — 无机炮，但导弹伤害+50%、导弹+10、锁定极快，且弹头命中时爆裂。',
       desc:'纯粹的远程导弹狙击手，专猎高价值目标。',
       context:'成都飞机工业集团 · 中国。中国首款第五代战斗机，2017年起服役。机体庞大、航程远，鸭翼三角翼布局与大型内置弹舱围绕远程PL-15空空导弹设计——它的定位是从防区外猎杀加油机、预警机等高价值目标，而非近距离缠斗。早期型号不配备内置机炮。' },
     'F-35': { role:'隐身多用途', topSpeed:'1.6马赫', ceiling:'50,000英尺', cannon:'25毫米 GAU-22/A',
-      abilityDesc:'主动隐形7秒；隐形期间发射的导弹将自动锁定最近敌机，并可一击秒杀任何非首领单位。',
+      ability:'主动隐形', abilityDesc:'主动隐形7秒；隐形期间发射的导弹将自动锁定最近敌机，并可一击秒杀任何非首领单位。',
       passive:'传感器融合 — 来袭导弹经常脱锁，自身导弹强制锁定。机炮威力中等。',
       desc:'软件定义的隐身多用途机；真正的武器是它构建的战场态势图。',
       context:'洛克希德·马丁 · 美国。全球产量最大的隐身战斗机，分为三种型号：用于跑道起降的A型、为海军陆战队和两栖舰艇设计的垂直起降B型，以及舰载C型。它真正的武器是软件——传感器融合将雷达、红外与电子信息整合为一张态势图，并在编队间共享。已被十余个盟国列装。' },
     'EFT': { role:'空中优势', topSpeed:'2.0马赫', ceiling:'65,000英尺', cannon:'27毫米 毛瑟 BK-27',
-      abilityDesc:'齐射：向最近的威胁集中发射6枚强制锁定导弹，伤害+40%。',
+      ability:'导弹齐射', abilityDesc:'齐射：向最近的威胁集中发射6枚强制锁定导弹，伤害+40%。',
       passive:'能量战机 — 机炮伤害+15%，转向速率+10%且锁定迅速，但照明弹储备少、无隐身能力。',
       desc:'由计算机操控的鸭翼三角翼战机，以凌厉的瞬时盘旋与加速著称。',
       context:'空客 / 英国航空航天 / 莱昂纳多 · 欧洲。英、德、意、西四国联合研制，自2003年起服役。其有意设计为静不稳定布局并由计算机操控，紧耦合鸭翼三角翼带来凌厉的瞬时盘旋性能与一流加速——是为视距内空战而非隐身设计的纯粹能量战机。' },
     'RAFALE': { role:'全能型', topSpeed:'1.8马赫', ceiling:'50,000英尺', cannon:'30毫米 GIAT 30',
-      abilityDesc:'SPECTRA电子战场：6秒内对导弹完全免疫——来袭导弹失去目标，敌机也无法发射。',
+      ability:'SPECTRA 干扰', abilityDesc:'SPECTRA电子战场：6秒内对导弹完全免疫——来袭导弹失去目标，敌机也无法发射。',
       passive:'SPECTRA电子套件 — 额外+6枚长效照明弹，并具备能偶尔击落来袭导弹的反射式近防能力。',
       desc:'全能型战机，配备世界级电子战系统，正面对抗威胁而非单纯躲避。',
       context:'达索 · 法国。法国称其为"全能型"战机——一机兼顾防空、打击、侦察与舰载核威慑投送。其SPECTRA电子战系统堪称世界顶尖，以干扰和欺骗手段对抗威胁而非单纯隐身。已在利比亚、马里、伊拉克和叙利亚实战检验，并出口至印度、埃及、卡塔尔、阿联酋、希腊和克罗地亚。' },
     'TEJAS': { role:'轻型多用途', topSpeed:'1.8马赫', ceiling:'52,000英尺', cannon:'23毫米 GSh-23',
-      abilityDesc:'投射3个全息分身，吸引敌方机炮与导弹火力6秒。',
+      ability:'全息分身', abilityDesc:'投射3个全息分身，吸引敌方机炮与导弹火力6秒。',
       passive:'轻量化机体 — 全机库最快的护盾回充速度，转向速率+14%，但机体仅有70%耐久。',
       desc:'一架小巧的无尾复合三角翼战机 — 在缠斗中难以咬尾的灵巧目标。',
       context:'HAL / ADA · 印度。印度自主研发的轻型战斗机，经长期研发后于2016年由印度空军列装。是现役最小、最轻的战斗机之一，其无尾复合三角翼布局使其成为难以咬尾的灵活目标——是印度发展本土航空工业的标志性成果。' },
     'FA18': { role:'舰载多用途', topSpeed:'1.8马赫', ceiling:'50,000英尺', cannon:'20毫米 M61A2',
-      abilityDesc:'子弹时间：世界减速至40%，持续4秒，期间你仍以正常速度飞行与开火。',
+      ability:'子弹时间', abilityDesc:'子弹时间：世界减速至40%，持续4秒，期间你仍以正常速度飞行与开火。',
       passive:'弹药卡车 — 巨大的机炮与导弹弹仓，115%坚固机体，每次击杀修复6点生命值。',
       desc:'坚固耐用的舰载主力机：宽容、全能，受创后仍能持续作战。',
       context:'波音 · 美国。美国海军舰载航空联队的中坚力量——在初代大黄蜂基础上发展而来，体型更大、航程更远。在航母进场所需的低速状态下操控宽容，且用途极为广泛；其衍生型EA-18G"咆哮者"是西方主要的舰载电子攻击机。' },
     'J-36': { role:'重型隐身 · 第六代', topSpeed:'机密', ceiling:'机密', cannon:'内置空空导弹弹舱',
-      abilityDesc:'倾泻弹舱：向周围全部威胁发射10枚强制锁定导弹组成的饱和打击，伤害+55%，并为机体罩上重型消蚀护盾。',
+      ability:'弹药风暴', abilityDesc:'倾泻弹舱：向周围全部威胁发射10枚强制锁定导弹组成的饱和打击，伤害+55%，并为机体罩上重型消蚀护盾。',
       passive:'饱和打击平台 — 庞大的载弹量与机体耐久，导弹爆炸威力强劲，但转向迟缓。',
       desc:'一座会飞的弹药库，意图是深入突破并倾泻重火力，而非缠斗格斗。',
       context:'成都飞机工业集团 · 中国（验证机）。一款大型无尾飞机，于2024年12月26日首次公开飞行。其最显著特征是无垂尾的宽体改良三角翼布局以及看似三发（三台发动机）的设计——暗示这是一个为远程、大载荷而设计的平台，意图携带大量导弹深入突破而非缠斗。其大部分信息仍属机密。' },
     'F-47': { role:'空中主导 · 第六代', topSpeed:'机密', ceiling:'机密', cannon:'机密',
-      abilityDesc:'在你正前方部署三架鲜蓝色的协同作战飞机（CCA）。它们会立即猎杀并以机炮击毁附近威胁，持续约16秒后退场。F-47的被动技能使其伤害提高25%。',
+      ability:'CCA 蜂群', abilityDesc:'在你正前方部署三架鲜蓝色的协同作战飞机（CCA）。它们会立即猎杀并以机炮击毁附近威胁，持续约16秒后退场。F-47的被动技能使其伤害提高25%。',
       passive:'编队四分卫 — 性能均衡且具隐身能力，你部署的所有AI僚机与CCA伤害+25%。',
       desc:'编队中的有人驾驶核心，负责指挥无人僚机编队。',
       context:'波音 · 美国。于2025年3月21日公开，作为美国空军下一代空中主导（NGAD）计划的有人驾驶核心机型。F-47的设计定位并非孤狼式格斗机，而更像"四分卫"——一架隐身、远程的有人战机，指挥成本更低的无人协同作战飞机（CCA）编队，并采用变循环发动机。' },
     'J-50': { role:'隐身战斗机 · 第六代', topSpeed:'机密', ceiling:'机密', cannon:'机密',
-      abilityDesc:'转动翼尖并进入超机动状态，持续6秒：转向速率与推力大幅提升，所有来袭导弹脱锁，并留下灼热的等离子尾流重创近距离擦过的目标。',
+      ability:'矢量超机动', abilityDesc:'转动翼尖并进入超机动状态，持续6秒：转向速率与推力大幅提升，所有来袭导弹脱锁，并留下灼热的等离子尾流重创近距离擦过的目标。',
       passive:'幻影机动 — 转向速率+15%，极难被导弹锁定，并有10%固定暴击率。机体更轻。',
       desc:'一架以可转动翼尖操控的无尾幻影战机 — 灵巧难缠，结构轻盈。',
       context:'沈阳飞机工业集团（沈飞）· 中国（验证机）。2024年12月浮出水面的中国第二款第六代战机设计——比J-36更小、更具传统战斗机外形。它是一架无尾双发兰姆达翼飞机，似乎以可转动翼尖取代垂尾进行操控，据传部分用途是面向未来舰载作战。' },
@@ -67,57 +70,57 @@ I18N.KO = {
     'FT-1': { role:'다목적 훈련기', topSpeed:'마하 1.4', ceiling:'48,000 ft', cannon:'20mm 개틀링포', desc:'소박하고 믿음직한 기체 — 잔재주도, 특수 능력도 없다. 모든 파일럿이 입문으로 모는 기종.',
       context:'범용 훈련/다목적기. 정직하고 균형 잡힌 조종성의 4세대 기체로, 간판 무기나 비장의 수가 없다 — 이 격납고의 다른 특수 전투기들을 가늠하는 기준이다.' },
     'F-22': { role:'제공권 장악', topSpeed:'마하 2.25', ceiling:'65,000 ft', cannon:'20mm M61A2',
-      abilityDesc:'애프터버너 오버드라이브, 6초 지속: 속도 +75%, 기총 피해 +50%, 기총이 4연발로 확산.',
+      ability:'오버드라이브', abilityDesc:'애프터버너 오버드라이브, 6초 지속: 속도 +75%, 기총 피해 +50%, 기총이 4연발로 확산.',
       passive:'정밀 화기관제 — 기총 피해 +20%, 고정 치명타 확률 10%.',
       desc:'추력 편향 만능기 — 뚜렷한 약점이 없고, 어떤 단계의 공중전에서도 치명적이다.',
       context:'록히드 마틴 · 미국. 세계 최초로 실전 배치된 5세대 전투기로, 2005년부터 미 공군에 배치되었다. 두 기의 F119 엔진에 사각 추력 편향 노즐을 달아 "초음속 순항" — 애프터버너 없이 초음속을 유지 — 이 가능하다. 단 187기만 생산되었고 미국 법으로 수출이 금지되어, 20년간 다른 스텔스 전투기를 가늠하는 잣대였다.' },
     'SU-57': { role:'다목적', topSpeed:'마하 2.0', ceiling:'66,000 ft', cannon:'30mm GSh-30-1',
-      abilityDesc:'포스트스톨 기동: 순간 제동 후 반전, 1.5초 무적, 충격파를 방출해 주위 적기에 중상을 입히고 들어오는 미사일을 파괴.',
+      ability:'코브라 기동', abilityDesc:'포스트스톨 기동: 순간 제동 후 반전, 1.5초 무적, 충격파를 방출해 주위 적기에 중상을 입히고 들어오는 미사일을 파괴.',
       passive:'초기동성 — 선회율 +12%, 체력이 낮을수록 피해 증가(최대 +20%), 더 가벼운 기체.',
       desc:'근접 격투를 위해 태어난 포스트스톨 칼날 전투기.',
       context:'수호이 · 러시아. 러시아 최초의 5세대 전투기로, 2010년 첫 비행하고 2020년경부터 소량 배치되었다. Su-27 계열 전설적인 초기동성을 물려받아 — 추력 편향 노즐로 "코브라 기동" 같은 포스트스톨 동작이 가능 — 하지만 전방위 스텔스 능력은 서방 동급기에 미치지 못한다고 평가된다.' },
     'J-20': { role:'요격기', topSpeed:'마하 2.0', ceiling:'66,000 ft', cannon:'없음(PL-15)',
-      abilityDesc:'광역 EMP: 적 무장을 6초간 마비시키고 들어오는 미사일을 폭발시키며, 즉시 가장 가까운 표적을 잠금.',
+      ability:'EMP 펄스', abilityDesc:'광역 EMP: 적 무장을 6초간 마비시키고 들어오는 미사일을 폭발시키며, 즉시 가장 가까운 표적을 잠금.',
       passive:'PL-15 스나이퍼 — 기총은 없으나 미사일 피해 +50%, 미사일 +10, 초고속 잠금, 탄두 명중 시 작렬.',
       desc:'고가치 표적을 사냥하는 순수 원거리 미사일 스나이퍼.',
       context:'청두항공기공업그룹 · 중국. 중국 최초의 5세대 전투기로 2017년부터 배치되었다. 거대한 기체, 긴 항속, 카나드-삼각익 배치와 대형 내부 무장창이 모두 원거리 PL-15 공대공 미사일을 중심으로 설계되었다 — 근접 격투가 아닌 방공망 밖에서 급유기·조기경보기 같은 고가치 표적을 사냥하는 위치다. 초기형은 내장 기총을 갖추지 않았다.' },
     'F-35': { role:'스텔스 다목적', topSpeed:'마하 1.6', ceiling:'50,000 ft', cannon:'25mm GAU-22/A',
-      abilityDesc:'능동 스텔스 7초; 스텔스 중 발사한 미사일은 가장 가까운 적기를 자동 잠금하고 모든 비보스를 일격에 처치.',
+      ability:'능동 스텔스', abilityDesc:'능동 스텔스 7초; 스텔스 중 발사한 미사일은 가장 가까운 적기를 자동 잠금하고 모든 비보스를 일격에 처치.',
       passive:'센서 융합 — 들어오는 미사일이 자주 잠금을 잃고, 자신의 미사일은 강제 잠금. 기총은 중간 위력.',
       desc:'소프트웨어 정의 스텔스 다목적기; 진짜 무기는 그것이 구축하는 전장 상황도.',
       context:'록히드 마틴 · 미국. 세계 최다 생산 스텔스 전투기로, 세 가지 형식이 있다: 활주로 이착륙용 A형, 해병대와 강습함을 위한 수직이착륙 B형, 함재형 C형. 진짜 무기는 소프트웨어다 — 센서 융합이 레이더·적외선·전자 정보를 하나의 상황도로 통합해 편대 간 공유한다. 십여 개 동맹국에 배치되었다.' },
     'EFT': { role:'제공권 장악', topSpeed:'마하 2.0', ceiling:'65,000 ft', cannon:'27mm 마우저 BK-27',
-      abilityDesc:'일제사격: 가장 가까운 위협에 강제 잠금 미사일 6발을 집중 발사, 피해 +40%.',
+      ability:'미사일 일제사격', abilityDesc:'일제사격: 가장 가까운 위협에 강제 잠금 미사일 6발을 집중 발사, 피해 +40%.',
       passive:'에너지 전투기 — 기총 피해 +15%, 선회율 +10% 및 빠른 잠금, 그러나 플레어 비축이 적고 스텔스 능력이 없음.',
       desc:'컴퓨터가 조종하는 카나드-삼각익 전투기로, 날카로운 순간 선회와 가속으로 유명하다.',
       context:'에어버스 / BAE 시스템스 / 레오나르도 · 유럽. 영·독·이·스 4개국 공동 개발로 2003년부터 배치되었다. 의도적으로 정적 불안정하게 설계해 컴퓨터가 조종하며, 긴밀히 결합된 카나드-삼각익이 날카로운 순간 선회 성능과 일류 가속을 낸다 — 스텔스가 아닌 시계내 공중전을 위한 순수 에너지 전투기다.' },
     'RAFALE': { role:'옴니롤', topSpeed:'마하 1.8', ceiling:'50,000 ft', cannon:'30mm GIAT 30',
-      abilityDesc:'SPECTRA 전자전 장: 6초간 미사일 완전 면역 — 들어오는 미사일은 표적을 잃고, 적기도 발사 불가.',
+      ability:'SPECTRA 재머', abilityDesc:'SPECTRA 전자전 장: 6초간 미사일 완전 면역 — 들어오는 미사일은 표적을 잃고, 적기도 발사 불가.',
       passive:'SPECTRA 전자전 장비 — 추가 장시간 플레어 +6, 들어오는 미사일을 가끔 격추하는 반사식 근접 방어 능력.',
       desc:'세계 정상급 전자전 체계를 갖춘 옴니롤 전투기로, 단순히 회피하지 않고 위협에 정면으로 맞선다.',
       context:'다소 · 프랑스. 프랑스는 이를 "옴니롤" 전투기라 부른다 — 한 기체로 방공·타격·정찰·함재 핵 억제 투발을 겸한다. SPECTRA 전자전 체계는 세계 최정상급으로, 단순 스텔스가 아닌 재밍과 기만으로 위협에 맞선다. 리비아·말리·이라크·시리아에서 실전 검증되었고 인도·이집트·카타르·UAE·그리스·크로아티아에 수출되었다.' },
     'TEJAS': { role:'경량 다목적', topSpeed:'마하 1.8', ceiling:'52,000 ft', cannon:'23mm GSh-23',
-      abilityDesc:'홀로그램 분신 3개를 투사해 적의 기총과 미사일 화력을 6초간 유인.',
+      ability:'홀로그램 분신', abilityDesc:'홀로그램 분신 3개를 투사해 적의 기총과 미사일 화력을 6초간 유인.',
       passive:'경량 기체 — 격납고 최고의 방어막 회복 속도, 선회율 +14%, 그러나 기체 내구도는 70%에 불과.',
       desc:'작고 무미익 복합 삼각익 전투기 — 격투에서 꼬리를 물기 어려운 민첩한 표적.',
       context:'HAL / ADA · 인도. 인도가 독자 개발한 경량 전투기로, 오랜 개발 끝에 2016년 인도 공군에 배치되었다. 현역 중 가장 작고 가벼운 전투기의 하나로, 무미익 복합 삼각익 배치가 꼬리를 물기 어려운 민첩한 표적으로 만든다 — 인도 토착 항공산업 발전의 상징적 성과다.' },
     'FA18': { role:'함재 다목적', topSpeed:'마하 1.8', ceiling:'50,000 ft', cannon:'20mm M61A2',
-      abilityDesc:'불릿 타임: 세계가 40%로 감속, 4초 지속, 그동안 너는 정상 속도로 비행하고 사격.',
+      ability:'불릿 타임', abilityDesc:'불릿 타임: 세계가 40%로 감속, 4초 지속, 그동안 너는 정상 속도로 비행하고 사격.',
       passive:'탄약 트럭 — 거대한 기총·미사일 탄창, 115% 견고한 기체, 격추마다 체력 6 회복.',
       desc:'견고한 함재 주력기: 관대하고, 만능이며, 피격 후에도 계속 싸운다.',
       context:'보잉 · 미국. 미 해군 함재 항공단의 중핵 — 초대 호넷을 기반으로 더 크고 항속이 긴 기체로 발전했다. 항모 진입에 필요한 저속에서 조종이 관대하고 용도가 매우 다양하다; 파생형 EA-18G "그라울러"는 서방 주력 함재 전자공격기다.' },
     'J-36': { role:'중량 스텔스 · 6세대', topSpeed:'기밀', ceiling:'기밀', cannon:'내장 공대공 미사일 창',
-      abilityDesc:'탄창 쏟아붓기: 주위 모든 위협에 강제 잠금 미사일 10발의 포화 타격, 피해 +55%, 기체에 중량 소모성 방어막을 두름.',
+      ability:'화력 폭풍', abilityDesc:'탄창 쏟아붓기: 주위 모든 위협에 강제 잠금 미사일 10발의 포화 타격, 피해 +55%, 기체에 중량 소모성 방어막을 두름.',
       passive:'포화 타격 플랫폼 — 막대한 탑재량과 기체 내구도, 강력한 미사일 폭발 위력, 그러나 선회가 둔함.',
       desc:'나는 탄약고로, 격투가 아닌 깊은 돌파와 중화력 쏟아붓기를 의도한다.',
       context:'청두항공기공업그룹 · 중국(시제기). 대형 무미익기로 2024년 12월 26일 처음 공개 비행했다. 가장 두드러진 특징은 수직미익 없는 광폭 개량 삼각익 배치와 3발(엔진 3기)로 보이는 설계 — 격투가 아닌 다량의 미사일을 싣고 깊이 돌파하려는 원거리·대탑재 플랫폼임을 시사한다. 대부분 정보는 여전히 기밀이다.' },
     'F-47': { role:'공중 주도 · 6세대', topSpeed:'기밀', ceiling:'기밀', cannon:'기밀',
-      abilityDesc:'네 정면에 선명한 청색 협동전투기(CCA) 3기를 전개한다. 그것들은 즉시 사냥에 나서 기총으로 근처 위협을 격파하고 약 16초 후 퇴장한다. F-47의 패시브는 피해를 25% 높인다.',
+      ability:'CCA 군집', abilityDesc:'네 정면에 선명한 청색 협동전투기(CCA) 3기를 전개한다. 그것들은 즉시 사냥에 나서 기총으로 근처 위협을 격파하고 약 16초 후 퇴장한다. F-47의 패시브는 피해를 25% 높인다.',
       passive:'편대 쿼터백 — 균형 잡힌 성능과 스텔스 능력, 전개한 모든 AI 호위기와 CCA의 피해 +25%.',
       desc:'편대의 유인 핵심으로, 무인 호위기 편대를 지휘한다.',
       context:'보잉 · 미국. 2025년 3월 21일 공개되었으며, 미 공군 차세대 공중 주도(NGAD) 계획의 유인 핵심 기종이다. F-47은 외톨이 격투기가 아니라 "쿼터백"에 가깝게 설계되었다 — 스텔스·원거리 유인기로, 더 저렴한 무인 협동전투기(CCA) 편대를 지휘하며 가변 사이클 엔진을 채용한다.' },
     'J-50': { role:'스텔스 전투기 · 6세대', topSpeed:'기밀', ceiling:'기밀', cannon:'기밀',
-      abilityDesc:'익단을 회전시켜 초기동 상태에 진입, 6초 지속: 선회율과 추력이 대폭 상승, 들어오는 모든 미사일이 잠금 해제, 작렬하는 플라스마 후류를 남겨 근접 통과한 표적에 중상을 입힘.',
+      ability:'벡터 서지', abilityDesc:'익단을 회전시켜 초기동 상태에 진입, 6초 지속: 선회율과 추력이 대폭 상승, 들어오는 모든 미사일이 잠금 해제, 작렬하는 플라스마 후류를 남겨 근접 통과한 표적에 중상을 입힘.',
       passive:'팬텀 기동 — 선회율 +15%, 극도로 잠금이 어렵고, 고정 치명타 확률 10%. 더 가벼운 기체.',
       desc:'회전 익단으로 조종하는 무미익 팬텀 전투기 — 민첩하고 까다로우며, 경량 구조.',
       context:'선양항공기공업그룹(선페이) · 중국(시제기). 2024년 12월 수면 위로 떠오른 중국의 두 번째 6세대 전투기 설계 — J-36보다 작고 전통적 전투기 외형에 가깝다. 무미익 쌍발 람다익 기체로, 수직미익 대신 회전 익단으로 조종하는 듯하며, 일부는 미래 함재 운용을 겨냥한 것으로 전해진다.' },
@@ -127,7 +130,7 @@ I18N.KO = {
 
 {
   // One ID per item, with [name, description] pairs in language order.
-  // English tech text comes from the tech tree in globals.js.
+  // English tech text is in the tech tree itself (upgrades.js).
   const item = ([name, desc]) => ({ name, desc });
   const tech = (key, zh, ko) => {
     I18N.ZH.tech[key] = item(zh);
@@ -211,11 +214,11 @@ I18N.KO = {
   tech("t3", ["处决者", "立即处决生命值低于12%的非首领目标。"], ["처형자", "체력 12% 미만 비보스 표적을 즉시 처형."]);
   tech("xb", ["刽子手", "处决会引爆目标 — 每次处决都会向周围抛出冲击波。"], ["사형집행인", "처형이 표적을 작렬시킴 — 처형마다 주위로 충격파를 내던짐."]);
   tech("intel", ["战争缴获", "桥接节点 — 收集战场情报：每次击杀+4 RP赏金，并修复3点生命值。（经济线或战术线均可解锁。）"], ["전리품", "교량 노드 — 전장 정보 수집: 격추마다 +4 RP 현상금, 체력 3 수리. (경제선 또는 전술선에서 해금.)"]);
-  tech("t4", ["顶级掠食者", "终极节点 — 得分+25%，处决阈值提升至18%，且每波次可承受一次致命打击并以40%生命值幸存。"], ["정점 포식자", "최종 노드 — 점수 +25%, 처형 임계치 18%로 상승, 웨이브마다 치명타 한 번을 견디고 체력 40%로 생존."]);
+  tech("t4", ["顶级掠食者", "终极节点 — 得分+25%，处决阈值提升至18%，且每局可承受一次致命打击并以40%生命值幸存。"], ["정점 포식자", "최종 노드 — 점수 +25%, 처형 임계치 18%로 상승, 출격마다 치명타 한 번을 견디고 체력 40%로 생존."]);
   tech("w1", ["僚机指挥官", "部署第二架AI僚机，并修复、强化全编队装甲。"], ["편대장", "두 번째 AI 호위기 전개, 편대 전체 장갑 수리·강화."]);
   tech("w2", ["中队编成", "部署第三架AI僚机，并大幅强化全编队装甲。"], ["중대 편성", "세 번째 AI 호위기 전개, 편대 전체 장갑 대폭 강화."]);
   tech("w3", ["舰队指挥官", "终极节点 — 得分+25%，僚机伤害+60%，全编队完全修复。"], ["함대 사령관", "최종 노드 — 점수 +25%, 호위기 피해 +60%, 편대 전체 완전 수리."]);
-  tech("reserve", ["预备中队", "可重复 — 再派遣一架僚机（场上最多 " + MAX_WINGMEN + " 架）并强化全编队装甲。花费逐次递增，多余RP的无底洞。"], ["예비 중대", "반복 가능 — 호위기 1기 추가 파견(전장 최대 " + MAX_WINGMEN + "기) 및 편대 전체 장갑 강화. 비용은 매번 증가, 여분 RP의 밑 빠진 독."]);
+  tech("reserve", ["预备中队", "可重复 — 再派遣一架僚机（场上最多 6 架）并强化全编队装甲。花费逐次递增，多余RP的无底洞。"], ["예비 중대", "반복 가능 — 호위기 1기 추가 파견(전장 최대 6기) 및 편대 전체 장갑 강화. 비용은 매번 증가, 여분 RP의 밑 빠진 독."]);
   tech("fa1", ["武器库", "军械库解封 — 最大机炮弹药+600，最大导弹+20，并立即补满。"], ["무기고", "병기고 해제 — 최대 기총 탄약 +600, 최대 미사일 +20, 즉시 완충."]);
   tech("fa2", ["指挥权限", "战区授权放行最大威力弹药 — 全部武器伤害+15%，僚机伤害+25%。"], ["지휘 권한", "전구 권한이 최대 위력 탄약을 승인 — 전 무기 피해 +15%, 호위기 피해 +25%."]);
   tech("fa3", ["瞄准计算机", "战斗AI预算射击解算 — 暴击率+25%，暴击伤害至少为×2.2。"], ["조준 컴퓨터", "전투 AI가 사격 해법을 예산 — 치명타 확률 +25%, 치명타 피해 최소 ×2.2."]);
@@ -284,33 +287,7 @@ I18N.KO = {
     if (ko != null) I18N.KO[key] = ko;
   };
 
-  message("lang.tagline", "ARCADE JET COMBAT", "街机空战", "아케이드 제트 전투");
-  message("lang.begin", "SELECT LANGUAGE TO BEGIN", "选择语言以开始", "시작하려면 언어를 선택하세요");
-  message("onboard.title", "CONTROLS", "操作说明", "조작법");
-  message("onboard.sub", "// PRE-FLIGHT BRIEF //", "// 起飞前简报 //", "// 비행 전 브리핑 //");
-  message("onboard.flight", "FLIGHT", "飞行", "비행");
-  message("onboard.flightKeys", "W/S pitch · Q/E roll · A/D yaw · SHIFT/CTRL throttle/brake · CTRL+S high-G turn · 2×Q/E barrel roll", "W/S 俯仰 · Q/E 滚转 · A/D 偏航 · SHIFT/CTRL 加速/减速 · CTRL+S 高过载转弯 · 双击Q/E 横滚", "W/S 피치 · Q/E 롤 · A/D 요 · SHIFT/CTRL 추력/제동 · CTRL+S 고G 선회 · Q/E 2회 배럴 롤");
-  message("onboard.combat", "COMBAT", "战斗", "전투");
-  message("onboard.combatKeys", "SPACE gun · G missile · X flares · F lock target · R special ability", "SPACE 机炮 · G 导弹 · X 干扰弹 · F 锁定目标 · R 特殊技能", "SPACE 기총 · G 미사일 · X 플레어 · F 표적 잠금 · R 특수 능력");
-  message("onboard.view", "VIEW", "视角", "시점");
-  message("onboard.viewKeys", "C cycle camera · V look back · hold RMB track · H / ESC manual & pause", "C 切换镜头 · V 后视 · 按住右键 跟踪 · H / ESC 手册与暂停", "C 카메라 전환 · V 후방 시점 · RMB 길게 눌러 추적 · H / ESC 매뉴얼 및 일시정지");
-  message("onboard.touch", "Touchscreen controls auto-detect and activate on mobile devices.", "在移动设备上将自动检测并启用触屏操控。", "터치스크린 조작은 모바일 기기에서 자동으로 감지되어 활성화됩니다.");
-  message("onboard.more", "Full reference, aircraft briefs and Settings live in the FLIGHT MANUAL (▣ CONTROLS & MANUAL in the hangar).", "完整操作参考、机型简报与设置均在《飞行手册》中（机库内点击「▣ 操作与手册」）。", "전체 참조, 기체 브리핑, 설정은 비행 매뉴얼(격납고의 ▣ 조작 및 매뉴얼)에서 확인하세요.");
-  message("onboard.continue", "▶ CONTINUE TO HANGAR", "▶ 进入机库", "▶ 격납고로 진입");
-  message("tut.title", "FLIGHT TRAINING", "飞行训练", "비행 훈련");
-  message("tut.pitch", "Pull back — press S to pitch your nose up and climb.", "拉杆爬升 —— 按 S 抬起机头向上爬升。", "기수를 당기세요 — S를 눌러 기수를 올리고 상승하세요.");
-  message("tut.pitchTouch", "Climb — pull the stick UP to raise your nose and gain altitude (push down to dive).", "爬升 —— 向上推动摇杆抬起机头、拉升高度（向下俯冲）。", "상승 — 스틱을 위로 당겨 기수를 들어올리고 고도를 높이세요(아래로 밀면 강하).");
-  message("tut.throttle", "Open the throttle — hold SHIFT to push power past 60%.", "加大油门 —— 按住 SHIFT 将动力推过 60%。", "스로틀을 여세요 — SHIFT를 눌러 출력을 60% 이상으로 올리세요.");
-  message("tut.throttleTouch", "Open the throttle — hold the THROTTLE button to push power past 60%.", "加大油门 —— 按住「油门」键将动力推过 60%。", "스로틀을 여세요 — THROTTLE 버튼을 눌러 출력을 60% 이상으로 올리세요.");
-  message("tut.guns", "Fire the cannon — hold SPACE to let off a burst.", "开火射击 —— 按住空格扫射一轮机炮。", "기총을 사격하세요 — SPACE를 눌러 연사하세요.");
-  message("tut.gunsTouch", "Fire the cannon — hold the GUN button to let off a burst.", "开火射击 —— 按住「机炮」键扫射一轮。", "기총을 사격하세요 — GUN 버튼을 눌러 연사하세요.");
-  message("tut.missile", "Lock & fire — press F to lock a target, then G to launch a missile.", "锁定并发射 —— 按 F 锁定目标，再按 G 发射导弹。", "잠금 후 발사 — F로 표적을 잠그고, G로 미사일을 발사하세요.");
-  message("tut.missileTouch", "Lock & fire — tap LOCK to designate a target, then MISSILE to launch.", "锁定并发射 —— 点「锁定」指定目标，再点「导弹」发射。", "잠금 후 발사 — LOCK을 탭해 표적을 지정하고, MISSILE을 탭해 발사하세요.");
   message("tut.skip", "SKIP", "跳过", "건너뛰기");
-  message("tut.done", "TRAINING COMPLETE — good hunting, pilot.", "训练完成 —— 祝你好运，飞行员。", "훈련 완료 — 행운을 빈다, 파일럿.");
-  message("tut.barrelRoll", "BARREL ROLL — double-tap Q or E to snap-roll and dodge incoming fire (6s cooldown).", "横滚规避 — 双击 Q 或 E 急滚翻转、规避来袭火力（冷却6秒）。", "배럴 롤 — Q 또는 E를 두 번 눌러 급선회 롤로 적탄을 회피하세요(6초 쿨다운).");
-  message("tut.roll", "BARREL ROLL — double-tap Q or E to snap-roll 360° and dodge incoming fire (6s cooldown).", "横滚规避 —— 双击 Q 或 E 完成360°急滚、规避来袭火力（冷却6秒）。", "배럴 롤 — Q 또는 E를 두 번 눌러 360° 급선회 롤로 적탄을 회피하세요(6초 쿨다운).");
-  message("tut.rollTouch", "BARREL ROLL — double-flick the stick left or right to snap-roll 360° and dodge fire (6s cooldown).", "横滚规避 —— 向左或向右快速双拨摇杆完成360°急滚、规避火力（冷却6秒）。", "배럴 롤 — 스틱을 좌우로 두 번 튕겨 360° 급선회 롤로 적탄을 회피하세요(6초 쿨다운).");
   message("hud.guns", "GUNS", "可射击", "기총");
   message("hud.locking", "LOCKING", "锁定中", "잠금 중");
   message("hud.locked", "◉ LOCKED", "◉ 已锁定", "◉ 잠금 완료");
@@ -354,10 +331,8 @@ I18N.KO = {
   message("hud.sec", "s", "秒", "s");
   message("hud.rtb", "RTB", "返航", "RTB");
   message("hud.exp", "EXP", "剩余", "EXP");
-  message("hud.ace", "ACE", "王牌", "ACE");
   message("hud.lv", "Lv", "等级", "Lv");
   message("hud.killRow", "Lv{lv} · W{wv}", "等级{lv} · 第{wv}波", "Lv{lv} · W{wv}");
-  message("hud.hint", "W/S PITCH · Q/E ROLL · A/D YAW · SHIFT/CTRL THRUST · CTRL+S HIGH-G · SPACE GUN · G MISSILE · X FLARE · F LOCK · R SPECIAL · B SPECIAL-2 · T/Y FLIGHT CMD · C CAM · V LOOK-BACK · RMB TRACK", "W/S 俯仰 · Q/E 滚转 · A/D 偏航 · SHIFT/CTRL 油门 · CTRL+S 高过载 · SPACE 机炮 · G 导弹 · X 干扰弹 · F 锁定 · R 技能 · B 副技能 · T/Y 编队指令 · C 镜头 · V 后视 · 右键 跟踪", "W/S 피치 · Q/E 롤 · A/D 요 · SHIFT/CTRL 추력 · CTRL+S 고G · SPACE 기총 · G 미사일 · X 플레어 · F 잠금 · R 특수 · B 특수-2 · T/Y 편대 명령 · C 카메라 · V 후방 · RMB 추적");
   message("cam.CHASE", "CHASE", "追尾", "추적");
   message("cam.CLOSE", "CLOSE", "近景", "근접");
   message("cam.COCKPIT", "COCKPIT", "座舱", "콕핏");
@@ -399,8 +374,6 @@ I18N.KO = {
   message("banner.hostileAceInbound", "☠ HOSTILE ACE INBOUND — {name} ☠", "☠ 敌方王牌来袭 — {name} ☠", "☠ 적 에이스 접근 — {name} ☠");
   message("banner.bomberDetected", "⚑ BOMBER DETECTED ⚑", "⚑ 发现轰炸机 ⚑", "⚑ 폭격기 탐지 ⚑");
   message("banner.strikeWave", "⚒ STRIKE WAVE — FLATTEN THE SITE ⚒", "⚒ 对地打击波 — 夷平据点 ⚒", "⚒ 타격 웨이브 — 거점을 초토화하라 ⚒");
-  message("banner.finalTarget", "⚠ FINAL TARGET ⚠", "⚠ 最终目标 ⚠", "⚠ 최종 표적 ⚠");
-  message("banner.missionStart", "▣ OBJECTIVE — {name} ▣", "▣ 任务目标 — {name} ▣", "▣ 목표 — {name} ▣");
   message("banner.missionComplete", "✔ OBJECTIVE COMPLETE ✔", "✔ 任务目标完成 ✔", "✔ 목표 완료 ✔");
   message("banner.missionFailedObj", "✘ OBJECTIVE FAILED ✘", "✘ 任务目标失败 ✘", "✘ 목표 실패 ✘");
   message("banner.objectiveComplete", "✔ PHASE CLEAR — NEXT OBJECTIVE ✔", "✔ 阶段完成 — 下一目标 ✔", "✔ 단계 클리어 — 다음 목표 ✔");
@@ -485,16 +458,15 @@ I18N.KO = {
   message("tech.na", "N/A", "不可用", "해당 없음");
   message("tech.researchPoints", "RESEARCH POINTS", "研究点数", "연구 점수");
   message("tech.title", "R&D TECH TREE", "研发科技树", "R&D 기술 트리");
-  message("tech.sub", "// DRAFT ONE OF 3 PER WAVE · UPGRADES PERSIST FOR THE RUN //", "// 每波从 3 选 1 抽取 · 升级在本局内永久生效 //", "// 매 웨이브마다 3개 중 1개 선택 · 업그레이드는 이번 출격 동안 유지 //");
+  message("tech.sub", "// 3 OFFERS AT A TIME · UPGRADES LAST FOR THE RUN //", "// 每次 3 个供选 · 升级在本局内永久生效 //", "// 한 번에 3개 제안 · 업그레이드는 이번 출격 동안 유지 //");
   message("tech.tabTech", "TECH TREE", "科技树", "기술 트리");
   message("tech.tabArmory", "ARMORY", "军械库", "병기고");
   message("tech.deploy", "▶ DEPLOY TO NEXT WAVE", "▶ 出击至下一波", "▶ 다음 웨이브로 출격");
-  message("tech.hintTree", "DRAFT — each wave you may take ONE of the 3 glowing offers. Tap one to draft it (the others grey out as PASSED); tap again to undo, or tap a different offer to switch. Then DEPLOY to lock your pick in and fly — or DEPLOY with nothing drafted to bank the RP. Dimmed nodes show what is coming but are not offered this wave. PIN a far node to steer future offers toward it; REROLL the offers once per wave.", "抽选 —— 每一波只能从 3 个发光的供选项中拿走一个。点击其一即可抽取（其余变灰为「放弃」）；再次点击取消，或点击另一个进行更换。随后「出击」锁定你的选择并起飞；若未抽取任何项就出击，则积攒研究点数。变灰的节点展示后续内容，但本波不在供选之列。点击远处节点「锁定」为目标，可让后续供选偏向通往它；每波可「重抽」一次。", "드래프트 — 매 웨이브마다 빛나는 3개 제안 중 ONE을 선택할 수 있습니다. 하나를 탭하여 선택하면(나머지는 PASSED 처리되어 어두워집니다), 다시 탭하면 취소되고, 다른 제안을 탭하면 전환됩니다. 그런 다음 DEPLOY로 선택을 확정하고 출격하거나, 아무것도 선택하지 않고 DEPLOY하여 RP를 비축하세요. 흐려진 노드는 앞으로 나올 항목이지만 이번 웨이브에는 제안되지 않습니다. 먼 노드를 PIN하면 이후 제안이 그쪽으로 유도됩니다. REROLL은 웨이브당 한 번 제안을 다시 뽑습니다.");
-  message("tech.deployBank", "▶ DEPLOY · BANK RP (no pick)", "▶ 出击 · 积攒研究点数（不抽取）", "▶ 출격 · RP 비축(선택 없음)");
-  message("tech.hintArmory", "Click any lit card to purchase. WEAPONS LOCKER, COMMAND AUTHORITY and TARGETING COMPUTER have no prerequisites — just spare RP.", "点击任意亮起的卡片即可购买。「武器库」「战区授权」与「火控计算机」无前置要求——有余裕的研究点数即可购入。", "불이 켜진 카드를 클릭해 구매하세요. 무기고, 지휘 권한, 조준 컴퓨터는 선행 조건이 없습니다 — 여분의 RP만 있으면 됩니다.");
+  message("tech.hintTree", "One tap on a glowing offer buys it, and three new offers follow. Dimmed upgrades are not on offer yet. REROLL replaces the three offers once. Research points you do not spend stay with you.", "点击发光的供选项会立即购买，随后出现 3 个新的供选。变灰的节点暂不供选。「重抽」可将这 3 个供选更换一次。未花费的研究点数会保留。", "빛나는 제안을 탭하면 바로 구매되고, 새로운 제안 3개가 이어집니다. 흐려진 노드는 아직 제안되지 않습니다. 리롤은 제안 3개를 한 번 교체합니다. 쓰지 않은 RP는 그대로 남습니다.");
+  message("tech.hintArmory", "One tap on a lit card buys it. Dimmed cards need another upgrade first, or more research points than you have.", "点击亮起的卡片会立即购买。变灰的卡片需要先购入前置项，或研究点数不足。", "불이 켜진 카드를 탭하면 바로 구매됩니다. 흐려진 카드는 선행 업그레이드가 필요하거나 RP가 부족합니다.");
   message("tech.lockVisit", "NOT OFFERED", "本波未供选", "제안되지 않음");
   message("tech.reroll", "↻ REROLL", "↻ 重抽", "↻ 리롤");
-  message("tech.pinHint", "Tap a dimmed node to PIN it as a goal — future offers steer toward it. Tap the 3 glowing offers to draft one.", "点击变灰的节点将其「锁定」为目标——后续供选会偏向它。点击 3 个发光的供选项可抽取其一。", "흐려진 노드를 탭하여 목표로 PIN하세요 — 이후 제안이 그쪽으로 유도됩니다. 빛나는 3개 제안을 탭하여 하나를 선택하세요.");
+  message("tech.pinHint", "Tap a glowing offer to buy it. Tap a dimmed upgrade to PIN it as a goal: later offers lead there.", "点击发光的供选项即可购买。点击变灰的节点将其「锁定」为目标——后续供选会偏向它。", "빛나는 제안을 탭하면 구매합니다. 흐려진 노드를 탭하여 목표로 PIN하세요 — 이후 제안이 그쪽으로 유도됩니다.");
   message("tech.pinned", "◈ PINNED: {name}", "◈ 已锁定：{name}", "◈ 고정됨: {name}");
   message("wing.title", "SELECT WINGMAN AIRFRAME", "选择僚机机型", "호위기 기체 선택");
   message("wing.sub", "// CHOOSE THE JET YOUR NEW ESCORT WILL FLY //", "// 选定新僚机将驾驶的战机 //", "// 새 호위기가 운용할 제트기를 선택하세요 //");
@@ -672,8 +644,6 @@ I18N.KO = {
   message("set.csClassic", "EXPERT", "专家", "EXPERT");
   message("set.devUnlock", "Unlock all aircraft (dev)", "解锁所有机型（开发者）", "모든 기체 잠금 해제(개발자)");
   message("set.msRequesting", "Requesting motion access…", "正在请求体感权限…", "모션 접근 요청 중…");
-  message("set.msDenied", "Motion permission denied — using touch", "体感权限被拒绝 — 改用触屏", "모션 권한 거부됨 — 터치 사용");
-  message("set.msUnsupported", "Motion not supported on this device", "本设备不支持体感", "이 기기에서 모션 미지원");
   message("set.msNoData", "No motion data — open over HTTPS (npm run serve:https) and reload", "无体感数据 — 请通过 HTTPS 打开（npm run serve:https）并重新加载", "모션 데이터 없음 — HTTPS로 열고(npm run serve:https) 새로고침하세요");
   message("set.msLive", "Motion active", "体感已启用", "모션 작동 중");
   message("manBody.flight", "<li><b>W</b> / <b>S</b> — pitch down / up</li><li><b>Q</b> / <b>E</b> — roll left / right</li><li><b>A</b> / <b>D</b> — yaw (rudder)</li><li><b>SHIFT</b> / <b>CTRL</b> — throttle up / brake</li><li><b>CTRL + S</b> — high-G turn (tighter pitch, bleeds speed)</li><li><b>Double-tap Q / E</b> — barrel roll: snap 360° to dodge incoming fire (6s cooldown)</li>", "<li><b>W</b> / <b>S</b> — 俯冲 / 拉起</li><li><b>Q</b> / <b>E</b> — 向左 / 向右滚转</li><li><b>A</b> / <b>D</b> — 偏航（方向舵）</li><li><b>SHIFT</b> / <b>CTRL</b> — 加速 / 减速</li><li><b>CTRL + S</b> — 高过载转弯（俯仰更急，消耗速度）</li><li><b>双击 Q / E</b> — 横滚规避：360°急滚躲避来袭火力（冷却6秒）</li>", "<li><b>W</b> / <b>S</b> — 기수 내림 / 올림</li><li><b>Q</b> / <b>E</b> — 좌 / 우 롤</li><li><b>A</b> / <b>D</b> — 요(러더)</li><li><b>SHIFT</b> / <b>CTRL</b> — 추력 증가 / 제동</li><li><b>CTRL + S</b> — 고G 선회(더 급한 피치, 속도 손실)</li><li><b>Q / E 두 번 누르기</b> — 배럴 롤: 360° 급선회로 적탄 회피(6초 쿨다운)</li>");
@@ -687,7 +657,7 @@ I18N.KO = {
   message("manBody.awacs", "<b>AWACS SUPPORT (keys 1 / 2 / 3)</b><br>Three FREE radio calls, gated by a cooldown (not Research Points). <b>1 — ORBITAL STRIKE</b> (30s cooldown): destroys the nearest enemy instantly (bosses immune). <b>2 — EMERGENCY RESUPPLY</b> (26s cooldown): refills missiles and flares. <b>3 — JAMMING</b> (18s cooldown): 8 seconds of total enemy-missile blindness. Strike and Resupply allow one call each per sector; Jamming allows two. Uses and cooldowns reset every sector — watch the HUD chips for remaining calls.", "<b>AWACS 支援（按键 1 / 2 / 3）</b><br>三次免费无线电呼叫，受冷却限制（不再消耗研发点）。<b>1 — 轨道打击</b>（冷却 30 秒）：立即摧毁最近的敌机（Boss 免疫）。<b>2 — 紧急补给</b>（冷却 26 秒）：补满导弹与干扰弹。<b>3 — 电子干扰</b>（冷却 18 秒）：8 秒内敌方导弹完全失灵。打击与补给每区段各一次，干扰两次。次数与冷却每区段重置 —— 注意 HUD 上的剩余次数。", "<b>AWACS 지원(키 1 / 2 / 3)</b><br>쿨다운으로 제한되는(연구 점수가 아닌) 무료 무전 호출 3가지. <b>1 — 궤도 타격</b>(30초 쿨다운): 가장 가까운 적을 즉시 격파(보스 면역). <b>2 — 긴급 보급</b>(26초 쿨다운): 미사일과 플레어를 재충전. <b>3 — 재밍</b>(18초 쿨다운): 8초간 모든 적 미사일을 완전 무력화. 타격과 보급은 구역당 각 1회, 재밍은 2회 허용된다. 사용 횟수와 쿨다운은 구역마다 재설정된다 — HUD 칩에서 남은 호출을 확인하라.");
   message("manBody.sorties", "<li>Each sortie lasts until your aircraft is destroyed — survive as long as possible and clear waves to advance sectors.</li><li><b>Score</b> rises with every kill; multi-kill combos, no-damage waves, and accuracy bonuses all multiply your tally.</li><li><b>RP (Research Points)</b> are earned only from personal kills and damage. After each wave, spend RP in the R&amp;D screen to upgrade for the run.</li><li><b>SP (Strategic Points)</b> accumulate between sorties — spend them on persistent upgrades, new aircraft, and paint schemes in Command Progression.</li><li>A sector boss spawns every 4th wave. Defeat it to advance the sector and reset AWACS support calls.</li>", "<li>每次出击持续至飞机被击落——尽可能生存并清除波次推进区段。</li><li><b>分数</b>随击落数增加；连续击杀、无伤通关与命中精度均有倍率加成。</li><li><b>研究点数（RP）</b>仅来自你亲自造成的击杀与伤害。每波结束后在研发界面花费RP升级当局配置。</li><li><b>战略点数（SP）</b>在出击间持续累计——在\"指挥进展\"中花费SP购买持久升级、新飞机和涂装。</li><li>每第4波出现区段Boss。击败Boss后推进区段并重置AWACS支援次数。</li>", "<li>각 출격은 기체가 파괴될 때까지 지속된다 — 최대한 오래 생존하고 웨이브를 클리어해 구역을 전진하라.</li><li><b>점수</b>는 격추마다 오른다; 다중 격추 콤보, 무피해 웨이브, 명중률 보너스가 모두 집계를 배가한다.</li><li><b>RP(연구 점수)</b>는 오직 개인 격추와 피해에서만 얻는다. 각 웨이브 후, R&amp;D 화면에서 RP를 소비해 이번 출격을 위한 업그레이드를 하라.</li><li><b>SP(전략 점수)</b>는 출격 사이에 누적된다 — 지휘 진행에서 영구 업그레이드, 새 기체, 도장 구성에 소비하라.</li><li>4웨이브마다 구역 보스가 출현한다. 격파해 구역을 전진하고 AWACS 지원 호출을 재설정하라.</li>");
   message("manBody.special", "<li>Press <b>R</b> to activate the unique special ability of your airframe. The <em>SPECIAL</em> gauge on the HUD shows charge — abilities recharge automatically.</li><li><b>Stealth cloak</b> (F-35, F-22): vanish from enemy radar for 8s and break all incoming missile locks. Clouds extend the cloaking effect.</li><li><b>Afterburner burst</b>: explosive thrust that can break missile tracks — most effective at low speed when evading pursuit.</li><li><b>CCA drone swarm</b> (F-47): deploys electric-blue autonomous attack drones that immediately acquire and engage targets (~16s duration).</li><li><b>Directed laser</b>: a sustained-beam precision weapon ideal against high-HP targets and bosses.</li><li>Each aircraft card in the hangar describes its passive perk and active ability.</li>", "<li>按 <b>R</b> 激活本机的专属特殊能力。HUD上的<em>特殊</em>槽显示充能进度——能力自动充能。</li><li><b>隐身遮蔽</b>（F-35、F-22）：从敌方雷达上消失8秒并破除所有来袭导弹锁定。云层可延长遮蔽效果。</li><li><b>加力爆发</b>：爆发性推力可摆脱导弹追踪——低速逃脱时效果最佳。</li><li><b>CCA无人机蜂群</b>（F-47）：部署电蓝色自主攻击无人机，立即锁定并攻击目标（约16秒）。</li><li><b>定向激光</b>：发射持续光束的精密武器，对高生命值目标和Boss最为有效。</li><li>机库中各飞机卡片说明了其被动特性和主动能力。</li>", "<li><b>R</b>을 눌러 기체의 고유 특수 능력을 발동하라. HUD의 <em>SPECIAL</em> 게이지가 충전을 표시한다; 능력은 자동으로 재충전된다.</li><li><b>스텔스 클로크</b>(F-35, F-22): 8초간 적 레이더에서 사라지고 들어오는 모든 미사일 잠금을 끊는다. 구름이 클로킹 효과를 연장한다.</li><li><b>애프터버너 버스트</b>: 미사일 추적을 끊을 수 있는 폭발적 추력 — 추격을 회피하는 저속에서 가장 효과적이다.</li><li><b>CCA 드론 군집</b>(F-47): 즉시 표적을 포착해 교전하는 전기 블루 자율 공격 드론을 전개한다(약 16초 지속).</li><li><b>지향성 레이저</b>: 고체력 표적과 보스에 이상적인 지속 빔 정밀 무기.</li><li>격납고의 각 기체 카드가 패시브 특전과 액티브 능력을 설명한다.</li>");
-  message("manBody.missions", "<li>Radio calls during a sortie announce optional <b>mission objectives</b>. Complete them for bonus RP and SP — or ignore them and focus on survival.</li><li><b>STRIKE</b>: destroy a marked high-value target. Immune to AWACS orbital strike.</li><li><b>ESCORT</b>: protect convoy units from enemy attack. Escort unit kills do not count toward your tally.</li><li><b>INTERCEPT</b>: shoot down marked bombers before they leave the sector.</li><li><b>SWEEP</b>: eliminate all enemies within the wave.</li><li><b>BOSS ACE</b>: defeat the wave boss. Expires if you advance past the wave.</li><li>Complete 5 missions in one run to earn the <em>TACTICIAN</em> achievement.</li>", "<li>出击中的无线电呼叫会宣布可选的<b>任务目标</b>。完成任务可获得额外RP和SP——也可无视，专注生存。</li><li><b>打击</b>：摧毁标记的高价值目标。对AWACS轨道打击免疫。</li><li><b>护航</b>：保护护送单位免遭敌方攻击。护卫单位的击杀不计入你的统计。</li><li><b>拦截</b>：在标记轰炸机离开区段前将其击落。</li><li><b>清扫</b>：消灭本波内所有敌机。</li><li><b>Boss王牌</b>：击败本波Boss。推进超过该波次后任务失效。</li><li>单次出击完成5个任务可解锁<em>战术家</em>成就。</li>", "<li>출격 중 무전 호출이 선택적 <b>임무 목표</b>를 알린다. 보너스 RP와 SP를 위해 완료하거나 — 무시하고 생존에 집중하라.</li><li><b>STRIKE</b>: 표시된 고가치 표적을 파괴하라. AWACS 궤도 타격에 면역.</li><li><b>ESCORT</b>: 호송 유닛을 적 공격으로부터 보호하라. 호송 유닛 격추는 집계에 포함되지 않는다.</li><li><b>INTERCEPT</b>: 표시된 폭격기가 구역을 벗어나기 전에 격추하라.</li><li><b>SWEEP</b>: 웨이브 내 모든 적을 격멸하라.</li><li><b>BOSS ACE</b>: 웨이브 보스를 격파하라. 웨이브를 지나 전진하면 만료된다.</li><li>한 출격에서 5개 임무를 완료해 <em>TACTICIAN</em> 업적을 획득하라.</li>");
+  message("manBody.missions", "<li>Radio calls during a sortie announce optional <b>mission objectives</b>. Complete them for bonus RP and SP — or ignore them and focus on survival.</li><li><b>STRIKE</b>: destroy every radar, SAM and gun at the marked site.</li><li><b>ESCORT</b>: protect convoy units from enemy attack. Escort unit kills do not count toward your tally.</li><li><b>INTERCEPT</b>: shoot down marked bombers before they leave the sector.</li><li><b>SWEEP</b>: eliminate all enemies within the wave.</li><li><b>BOSS ACE</b>: defeat the wave boss. Expires if you advance past the wave.</li><li>Complete 5 missions in one run to earn the <em>TACTICIAN</em> achievement.</li>", "<li>出击中的无线电呼叫会宣布可选的<b>任务目标</b>。完成任务可获得额外RP和SP——也可无视，专注生存。</li><li><b>打击</b>：摧毁标记阵地的所有雷达、防空导弹和高炮。</li><li><b>护航</b>：保护护送单位免遭敌方攻击。护卫单位的击杀不计入你的统计。</li><li><b>拦截</b>：在标记轰炸机离开区段前将其击落。</li><li><b>清扫</b>：消灭本波内所有敌机。</li><li><b>Boss王牌</b>：击败本波Boss。推进超过该波次后任务失效。</li><li>单次出击完成5个任务可解锁<em>战术家</em>成就。</li>", "<li>출격 중 무전 호출이 선택적 <b>임무 목표</b>를 알린다. 보너스 RP와 SP를 위해 완료하거나 — 무시하고 생존에 집중하라.</li><li><b>STRIKE</b>: 표시된 진지의 레이더, SAM, 대공포를 모두 파괴하라.</li><li><b>ESCORT</b>: 호송 유닛을 적 공격으로부터 보호하라. 호송 유닛 격추는 집계에 포함되지 않는다.</li><li><b>INTERCEPT</b>: 표시된 폭격기가 구역을 벗어나기 전에 격추하라.</li><li><b>SWEEP</b>: 웨이브 내 모든 적을 격멸하라.</li><li><b>BOSS ACE</b>: 웨이브 보스를 격파하라. 웨이브를 지나 전진하면 만료된다.</li><li>한 출격에서 5개 임무를 완료해 <em>TACTICIAN</em> 업적을 획득하라.</li>");
   message("meta.title", "COMMAND PROGRESSION", "指挥进阶", "지휘 진행");
   message("meta.sub", "// STRATEGIC POINTS PERSIST BETWEEN SORTIES //", "// 战略点数在历次出击间保留 //", "// 전략 점수는 출격 사이에 유지됩니다 //");
   message("meta.btn", "▲ COMMAND & PROGRESSION", "▲ 指挥与进阶", "▲ 지휘 및 진행");
@@ -720,12 +690,11 @@ I18N.KO = {
   message("daily.done", "✔ FLOWN TODAY", "✔ 今日已完成", "✔ 오늘 비행 완료");
   message("daily.best", "TODAY’S BEST {best}", "今日最佳 {best}", "오늘의 최고 {best}");
   message("daily.locked", "COME BACK TOMORROW FOR A NEW SEED", "明天再来挑战新种子", "내일 새 시드로 다시 도전하세요");
-  message("bossrush.title", "☠ BOSS RUSH", "☠ 首领连战", "☠ 보스 러시");
   message("bossrush.start", "☠ BOSS RUSH", "☠ 首领连战", "☠ 보스 러시");
-  message("bossrush.locked", "☠ BOSS RUSH — CLEAR THE CAMPAIGN TO UNLOCK", "☠ 首领连战 — 通关战役后解锁", "☠ 보스 러시 — 전역을 클리어하면 잠금 해제");
-  message("bossrush.sub", "All bosses, one life, fixed loadout. Beat the clock.", "全部首领，一条命，固定配置。挑战最快用时。", "모든 보스, 단 한 목숨, 고정 무장. 기록에 도전하라.");
+  message("bossrush.locked", "☠ BOSS RUSH — CLEAR ACT I TO UNLOCK", "☠ 首领连战 — 通关第一幕后解锁", "☠ 보스 러시 — 제1막을 클리어하면 잠금 해제");
+  message("bossrush.sub", "{bosses}: one life, fixed loadout. Beat the clock.", "{bosses}：一条命，固定配置，挑战最快用时。", "{bosses}: 단 한 목숨, 고정 무장. 기록에 도전하라.");
+  message("bossrush.boss", "BOSS", "首领", "보스");
   message("bossrush.best", "BEST TIME {t}", "最佳用时 {t}", "최고 기록 {t}");
-  message("bossrush.wave", "BOSS {n} / {total}", "首领 {n} / {total}", "보스 {n} / {total}");
   message("bossrush.cleared", "GAUNTLET CLEARED — {t}", "连战通关 — {t}", "관문 돌파 — {t}");
   message("banner.streak", "⚡ KILL STREAK ×{mult} ⚡", "⚡ 连杀 ×{mult} ⚡", "⚡ 연속 격추 ×{mult} ⚡");
   message("hud.streak", "STREAK", "连杀", "연속");
@@ -1156,4 +1125,24 @@ I18N.KO = {
   message("range.complete", "RANGE COMPLETE", "训练完成", "훈련 완료");
   message("range.bonus", "SWEEP +100", "全歼 +100", "전원 격추 +100");
   message("range.accuracy", "GUN ACCURACY", "机炮命中率", "기관포 명중률");
+  message("awacs.noTarget", "AWACS: NO VALID TARGET", "预警机：无有效目标", "AWACS: 유효 표적 없음");
+  message("hud.execute", "EXECUTE", "处决", "처형");
+  message("banner.rivalWithdraws", "☠ {name} WITHDRAWS — EXPECT A STRONGER RETURN ☠", "☠ {name} 撤离 — 将更强归来 ☠", "☠ {name} 후퇴 — 더 강해져 돌아온다 ☠");
+  message("banner.rivalBreaksOff", "☠ {name} IS BREAKING OFF ☠", "☠ {name} 正在脱离 ☠", "☠ {name} 이탈 중 ☠");
+  message("set.musicVolume", "Music volume", "音乐音量", "음악 볼륨");
+  message("title.start", "▶ START TRAINING FLIGHT", "▶ 开始训练飞行", "▶ 훈련 비행 시작");
+  message("title.turn", "Turn your phone sideways for a wider view.", "把手机横过来，视野更宽。", "휴대폰을 가로로 돌리면 더 넓게 보입니다.");
+  message("tut.steer", "Steer with the keys: S climbs, W dives, Q and E roll. Then level out.", "用键盘操纵：S 爬升，W 俯冲，Q / E 滚转。然后改平。", "키보드로 조종하세요: S 상승, W 하강, Q / E 롤. 그다음 수평으로 맞추세요.");
+  message("tut.steerTouch", "Drag anywhere on the left to steer: up climbs, down dives. Then level out.", "在屏幕左侧任意处拖动来操纵：向上爬升，向下俯冲。然后改平。", "화면 왼쪽 아무 곳이나 끌어 조종하세요: 위로 상승, 아래로 하강. 그다음 수평으로 맞추세요.");
+  message("tut.throttle", "Hold SHIFT until the afterburner lights.", "按住 SHIFT，直到加力点燃。", "애프터버너가 켜질 때까지 SHIFT를 누르고 계세요.");
+  message("tut.throttleTouch", "Slide {button} to the top to light the afterburner.", "把「{button}」滑到顶，点燃加力。", "{button} 슬라이더를 맨 위까지 올려 애프터버너를 켜세요.");
+  message("tut.gun", "Put the ring on the drone ahead and hold SPACE.", "把光环对准前方的靶机，按住空格键射击。", "앞의 표적기에 조준 링을 맞추고 SPACE를 길게 누르세요.");
+  message("tut.gunTouch", "Put the ring on the drone ahead and hold {button}.", "把光环对准前方的靶机，按住「{button}」射击。", "앞의 표적기에 조준 링을 맞추고 {button} 버튼을 길게 누르세요.");
+  message("tut.lock", "Press F, then keep the drone in front until you read {locked}.", "按 F，然后让靶机保持在正前方，直到出现「{locked}」。", "F를 누른 뒤 {locked} 표시가 나올 때까지 표적기를 정면에 두세요.");
+  message("tut.lockTouch", "Tap {button}, then keep the drone in front until you read {locked}.", "点「{button}」，然后让靶机保持在正前方，直到出现「{locked}」。", "{button} 버튼을 누른 뒤 {locked} 표시가 나올 때까지 표적기를 정면에 두세요.");
+  message("tut.missile", "Locked. Press G to fire a missile.", "已锁定。按 G 发射导弹。", "잠금 완료. G를 눌러 미사일을 발사하세요.");
+  message("tut.missileTouch", "Locked. Tap {button} to fire a missile.", "已锁定。点「{button}」发射导弹。", "잠금 완료. {button} 버튼을 눌러 미사일을 발사하세요.");
+  message("tut.roll", "Double-tap Q or E. Nothing can hit you during a barrel roll.", "双击 Q 或 E。横滚期间，任何攻击都打不中你。", "Q 또는 E를 빠르게 두 번 누르세요. 배럴 롤 중에는 어떤 공격도 맞지 않습니다.");
+  message("tut.rollTouch", "Flick the stick left or right twice. Nothing can hit you during a barrel roll.", "把摇杆向左或向右连拨两下。横滚期间，任何攻击都打不中你。", "스틱을 왼쪽이나 오른쪽으로 빠르게 두 번 튕기세요. 배럴 롤 중에는 어떤 공격도 맞지 않습니다.");
+  message("tut.done", "TRAINING COMPLETE", "训练完成", "훈련 완료");
 }

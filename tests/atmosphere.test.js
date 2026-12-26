@@ -1,7 +1,6 @@
-'use strict';
 // Physical sky model (core.js) that bakes the sky texture and derives the DAY/DUSK palettes.
-const assert = require('assert');
-const { atmoScatter, atmoTransmittance, skyPalette } = require('../js/core.js');
+import assert from 'node:assert';
+import { atmoScatter, atmoTransmittance, skyPalette } from '../js/core.js';
 
 const norm = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
 const noon = norm([0.3, 1, 0.2]), dusk = norm([1, 0.07, 0]);

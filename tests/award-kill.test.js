@@ -1,6 +1,5 @@
-'use strict';
-const assert = require('assert');
-const { awardHit, awardKill, COMBO_TIMER, KILLSTREAK_INTERVAL } = require('../js/core.js');
+import assert from 'node:assert';
+import { awardHit, awardKill, COMBO_TIMER, KILLSTREAK_INTERVAL } from '../js/core.js';
 
 const ASSIST_FRAC = 0.4;
 

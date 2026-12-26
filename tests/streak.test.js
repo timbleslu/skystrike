@@ -1,7 +1,6 @@
-'use strict';
-// F5 kill-streak momentum — pure core (js/core.js). Exercises the REAL streakStep (no mirror copy).
-const assert = require('assert');
-const { STREAK, streakStep } = require('../js/core.js');
+// F5 kill-streak momentum — pure core (js/core.js).
+import assert from 'node:assert';
+import { STREAK, streakStep } from '../js/core.js';
 
 const kill = (s, now) => streakStep(s, 'kill', now);
 const die  = (s, now) => streakStep(s, 'death', now);

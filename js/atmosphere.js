@@ -7,8 +7,20 @@
      and along low horizon rays) with a sun-facing in-scatter lobe — aerial perspective, not a grey wall.
      The extra fog uniforms are shared objects attached to every material by a prototype onBeforeCompile
      hook; a material that never gets them reads zeros and degrades to plain height-less fog. */
+import * as THREE from '../vendor/three.module.min.js';
+import { ATMO, clamp, skyPalette } from './core.js';
+import { hemiLight, scene } from './engine.js';
+import { bakeTexture } from './gfx-textures.js';
 
-const SKY_SCALE = 16;   // baked radiance is stored as sqrt(L / SKY_SCALE) in 8 bits
+export const TODS = [
+  // intensities are physical-light scaled (useLegacyLights = false ≈ legacy × π); fog matches the horizon
+  // haze so distant land dissolves into the sky; seaK dims the biome's water colour for the light level
+  { key: 'DAY',  top: 0x2a5fa8, hor: 0xa4c6d8, bot: 0x6e98ae, fog: 0x98b9cb, sun: 0xfff0d6, sunI: 4.2, amb: 0.95, hemi: 0.75, rim: 1.25, stars: 0.0,  disc: 0xfff3d0, sunY: 0.55, seaK: 1.0 },
+  { key: 'DUSK', top: 0x243268, hor: 0xf09a5a, bot: 0x6a4458, fog: 0x9a6a66, sun: 0xffb060, sunI: 3.6, amb: 0.7, hemi: 0.6, rim: 1.1, stars: 0.35, disc: 0xffcf88, sunY: 0.075, seaK: 0.55 },
+  { key: 'NIGHT', top: 0x02040f, hor: 0x142440, bot: 0x070d1c, fog: 0x0f1a2e, sun: 0x9fb6ff, sunI: 1.7, amb: 0.55, hemi: 0.5, rim: 0.95, stars: 1.0, disc: 0xcdd8ff, sunY: 0.6, seaK: 0.15 },
+];
+export let skyMat;
+export const SKY_SCALE = 16;   // baked radiance is stored as sqrt(L / SKY_SCALE) in 8 bits
 const SKY_EXPOSURE = 0.85;
 // single scattering misses the blue multiple-scatter fill, which leaves the horizon a faint green-cyan;
 // this white balance (applied to the bake and to every derived colour) puts it back to blue-white
@@ -62,7 +74,7 @@ function bakeSkyTex(sunDirV, intensity, tint) {
   return tex;
 }
 
-function buildSky() {
+export function buildSky() {
   const geo = new THREE.SphereGeometry(22000, 32, 24);
   const mat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false,
@@ -110,14 +122,16 @@ function _linHex(rgb, k) {
   return c.getHex();
 }
 function _norm1(rgb) { const m = Math.max(rgb[0], rgb[1], rgb[2]) || 1; return [rgb[0] / m, rgb[1] / m, rgb[2] / m]; }
-function todSunDir(T, out) { return (out || new THREE.Vector3()).set(0.5, T.sunY, 0.35).normalize(); }
+export function todSunDir(T, out) { return (out || new THREE.Vector3()).set(0.5, T.sunY, 0.35).normalize(); }
+/** The sky by time of day. @type {Record<string, ReturnType<typeof skyPalette>>} */
+const skies = {};
 // fills each TOD's colour fields from the atmosphere (night: moon-lit, mostly the hand palette)
-function deriveTodColors() {
+export function deriveTodColors() {
   for (let i = 0; i < TODS.length; i++) {
     const T = TODS[i], B = _todBase[i], s = todSunDir(T).toArray();
     const night = T.key === 'NIGHT';
     const P = skyPalette(s, night ? ATMO.sunI * 0.004 : ATMO.sunI);
-    T.atmo = P;
+    skies[T.key] = P;
     if (night) continue;
     const k = SKY_EXPOSURE;
     T.top = _linHex(P.zenith, k);
@@ -134,8 +148,8 @@ function deriveTodColors() {
 }
 
 // per-TOD sky refresh, called from applyTimeOfDay
-const _fogSun = { col: { value: new THREE.Color(0, 0, 0) }, dir: { value: new THREE.Vector3(0, 1, 0) }, falloff: { value: FOG_FALLOFF } };
-function applyAtmosphere(T) {
+export const _fogSun = { col: { value: new THREE.Color(0, 0, 0) }, dir: { value: new THREE.Vector3(0, 1, 0) }, falloff: { value: FOG_FALLOFF } };
+export function applyAtmosphere(T) {
   if (!skyMat) return;
   const night = T.key === 'NIGHT';
   const sd = todSunDir(T);
@@ -146,7 +160,7 @@ function applyAtmosphere(T) {
   skyMat.uniforms.sunDir.value.copy(sd);
   skyMat.uniforms.nightFloor.value = night ? 1 : 0;
   skyMat.uniforms.sunDisc.value = night ? 0.08 : 1;
-  const P = T.atmo;
+  const P = skies[T.key];
   if (P && !night) {
     const k = SKY_EXPOSURE;
     const w = SKY_WB;
@@ -160,7 +174,7 @@ function applyAtmosphere(T) {
 }
 
 /* ---- global fog rewrite ---- */
-function installAtmosphereFog() {
+export function installAtmosphereFog() {
   const C = THREE.ShaderChunk;
   C.fog_pars_vertex = '#ifdef USE_FOG\n  varying float vFogDepth;\n  varying vec3 vFogRay;\n#endif';
   C.fog_vertex = '#ifdef USE_FOG\n  vFogDepth = - mvPosition.z;\n  vFogRay = mvPosition.xyz * mat3( viewMatrix );\n#endif';
@@ -198,6 +212,6 @@ function installAtmosphereFog() {
   // every material gets the shared fog uniforms (custom onBeforeCompile hooks call atmoUniforms themselves)
   THREE.Material.prototype.onBeforeCompile = function (sh) { atmoUniforms(sh); };
 }
-function atmoUniforms(sh) {
+export function atmoUniforms(sh) {
   sh.uniforms.fogSunCol = _fogSun.col; sh.uniforms.fogSunDir = _fogSun.dir; sh.uniforms.fogFalloff = _fogSun.falloff;
 }

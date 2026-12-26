@@ -1,6 +1,6 @@
 # ADR-0002 — Require-safe core seam (CommonJS export footer)
 
-**Status:** Accepted
+**Status:** Superseded by [ADR-0007](./0007-es-modules-without-a-build.md). Tests still import the real code, never a copy; the footers are gone.
 
 ## Context
 Globals + no modules ([ADR-0001](./0001-no-build-globals-script-tags.md)) make unit testing hard: most files reference `THREE` / `store` / DOM at load, so a Node test can't `require()` them. Historically each test carried a **byte-identical mirror copy** of the production logic, guarded by a string-equality assert. Mirrors silently drift — a test can stay green while the real game changes underneath it.

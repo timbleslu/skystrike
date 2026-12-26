@@ -1,21 +1,25 @@
 {
   "name": "skystrike",
   "private": true,
+  "type": "module",
   "version": "0.1.0",
   "description": "SKYSTRIKE // ACE PROTOCOL — arcade jet combat (Three.js)",
   "scripts": {
-    "test": "sh -c 'for f in tests/*.test.js; do node \"$f\" || exit 1; done; echo ALL TESTS PASS'",
-    "verify": "sh -c 'for f in scripts/verify-*.mjs; do echo \"# $f\"; node \"$f\" || { echo \"# retry $f\"; sleep 5; node \"$f\"; } || exit 1; sleep 2; done; echo ALL VERIFY PASS'",
-    "verify:campaign": "node scripts/verify-campaign.mjs",
+    "start": "node scripts/serve.mjs",
+    "test": "node scripts/typecheck.mjs && node scripts/run-tests.mjs",
+    "typecheck": "node scripts/typecheck.mjs",
+    "verify": "node scripts/run-gates.mjs",
     "check": "npm test && npm run verify",
     "i18n": "node scripts/i18n.mjs",
     "build:www": "sh scripts/build-www.sh",
-    "serve:https": "node scripts/serve-https.mjs"
+    "serve:https": "node scripts/serve.mjs --https"
   },
   "devDependencies": {
+    "@types/three": "^0.159.0",
     "compression": "^1.8.2",
-    "playwright": "^1.60.0",
+    "playwright": "^1.63.0",
     "selfsigned": "^5.5.0",
-    "three": "^0.159.0"
+    "three": "^0.159.0",
+    "typescript": "^7.1.2"
   }
 }

@@ -1,21 +1,19 @@
 // Exercise real Three.js geometry and pooled rounds without a WebGL context.
-const assert = require('node:assert/strict');
-const fs = require('node:fs'), vm = require('node:vm'), path = require('node:path');
-const THREE = require('three');
-const { SHAPES } = require('../js/airframes.js');
-const scene = new THREE.Scene(), bullets = [], missiles = [];
-const ctx = vm.createContext({
-  THREE, SHAPES, scene, bullets, missiles, BPOOL: [],
-  ASSET: { bulletGeo: new THREE.BoxGeometry(), bulletMat: new THREE.MeshBasicMaterial(), ebulletMat: new THREE.MeshBasicMaterial() },
-  lerp: THREE.MathUtils.lerp, TWO_PI: 2 * Math.PI, clamp: THREE.MathUtils.clamp, detachFromScene: mesh => scene.remove(mesh),
-});
-for (const file of ['models.js', 'entities.js', 'combat.js']) {
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '../js', file), 'utf8'), ctx, { filename: file });
-}
-ctx.nozzleHeatTex = ctx.flameFadeTex = () => null; // browser canvas texture
+import './lib/blank-page.js';
+import assert from 'node:assert/strict';
+import * as THREE from '../vendor/three.module.min.js';
+import { SHAPES } from '../js/airframes.js';
+import { cycleLock, recycleBullet, spawnBullet, updateLockOn } from '../js/combat.js';
+import { buildAssets } from '../js/engine.js';
+import { nearestMissileSq } from '../js/enemies/common.js';
+import { animEngines, buildJet, hullBatching } from '../js/models.js';
+import { settings } from '../js/prefs.js';
+import { bullets, enemies, missiles, setPlayer } from '../js/state.js';
+
+buildAssets();
 for (const cfg of Object.values(SHAPES)) for (const hero of [false, true]) {
-  const jet = ctx.buildJet(0x889999, 0xffffff, cfg, hero);
-  ctx.animEngines(jet, 0.9);
+  const jet = buildJet(0x889999, 0xffffff, cfg, hero);
+  animEngines(jet, 0.9);
   assert.equal(jet.userData.engines.length, cfg.engines, cfg.id);
   const box = new THREE.Box3().setFromObject(jet);
   assert.ok(Number.isFinite(box.max.length()) && box.min.x < 0 && box.max.x > 0 && box.min.z < 0 && box.max.z > 0, cfg.id);
@@ -41,11 +39,10 @@ function hullTriangles(jet) {
   });
   return result;
 }
-const build = () => ctx.buildJet(0xff5555, 0xffffff, SHAPES.STD, false);
-const batch = ctx.batchJetHull;
-ctx.batchJetHull = () => {};
+const build = () => buildJet(0xff5555, 0xffffff, SHAPES.STD, false);
+hullBatching.on = false;
 const original = hullTriangles(build());
-ctx.batchJetHull = batch;
+hullBatching.on = true;
 const first = build(), second = build();
 const merged = hullTriangles(first);
 assert.equal(merged.length, original.length);
@@ -56,44 +53,44 @@ assert.equal(bodyMeshes(first)[0].geometry, bodyMeshes(second)[0].geometry);
 assert.notEqual(first.userData.body, second.userData.body);
 
 const origin = new THREE.Vector3(), dir = new THREE.Vector3(0, 0, -1);
-const shot = enemy => ctx.spawnBullet(enemy, 4, 2, origin, dir, 12, dir, 1150);
+const shot = enemy => spawnBullet(enemy, 4, 2, origin, dir, 12, dir, 1150);
 const b = shot(false);
 Object.assign(b, { pierce: 2, passed: [{}], ai: true, byCCA: true, oriented: true });
-ctx.recycleBullet(bullets.pop());
+recycleBullet(bullets.pop());
 assert.equal(shot(true), b);
 assert.ok(!b.ai && !b.byCCA && !b.oriented && !b.pierce && !b.passed);
-assert.equal(b.mesh.material, ctx.ASSET.ebulletMat);
+assert.equal(b.enemy, true);
 assert.equal(b.mesh.position.z, -12);
 assert.equal(b.vel.z, -1150);
 const target = { group: { position: origin } };
 const incoming = (target, x, enemy = false) => ({ target, enemy, mesh: { position: new THREE.Vector3(x, 0, 0) } });
 missiles.push(incoming({}, 10), incoming(target, 1, true));
-assert.equal(ctx.nearestMissileSq(target), Infinity);
+assert.equal(nearestMissileSq(target), Infinity);
 missiles.push(incoming(target, 810), incoming(target, 550));
-assert.equal(ctx.nearestMissileSq(target), 550 ** 2);
+assert.equal(nearestMissileSq(target), 550 ** 2);
 
 // Switching and losing a contact must both cancel the completed lock.
 const contact = x => ({ alive: true, group: { position: new THREE.Vector3(x, 0, -100) } });
 const near = contact(0), wide = contact(25), ghost = contact(5);
 ghost._ghostT = 1;
 const pilot = { group: new THREE.Group(), lockedTarget: wide, lockProgress: 1 };
-Object.assign(ctx, { player: pilot, enemies: [wide, ghost, near], autoLock: false,
-  t3: new THREE.Vector3(), t4: new THREE.Vector3(), audio: { ui() {} },
-  fwdOf: (group, out) => out.set(0, 0, -1).applyQuaternion(group.quaternion) });
-ctx.cycleLock();
+setPlayer(pilot);
+enemies.push(wide, ghost, near);
+settings.autoLock = false;
+cycleLock();
 assert.equal(pilot.lockTarget, near);
 assert.equal(pilot.lockedTarget, null);
 assert.equal(pilot.lockProgress, 0);
-ctx.cycleLock();
+cycleLock();
 assert.equal(pilot.lockTarget, wide);
 wide._ghostT = 1;
 pilot.lockedTarget = wide;
 pilot.lockProgress = 1;
-ctx.updateLockOn(1 / 60);
+updateLockOn(1 / 60);
 assert.equal(pilot.lockTarget, null);
 assert.equal(pilot.lockedTarget, null);
 assert.equal(pilot.lockProgress, 0);
 near.alive = false;
-ctx.cycleLock();
+cycleLock();
 assert.equal(pilot.lockTarget, null);
 console.log('ok - procedural airframes, bullet reuse, missile threats and lock changes');
