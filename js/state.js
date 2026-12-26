@@ -21,7 +21,6 @@ function freshFlight() {
     stealthBlown: false,         // cover blown, so the mission goes loud (ADR-0006)
     barrelRollCooldown: 0,
     barrelRollAnim: 0,           // seconds left of the roll in progress
-    barrelRollRequest: false,    // set by a double-tap, cleared by combat.js
   };
 }
 export const game = {
@@ -41,7 +40,17 @@ export const game = {
   campaignPlayerOpId: null,
   ...freshFlight(),
 };
-export function resetFlight() { Object.assign(game, freshFlight()); }
+export function resetFlight() { Object.assign(game, freshFlight()); pilot.barrelRoll = false; }
+
+/* What the pilot's hands ask for, on whatever device. readPilot in controls.js fills it before each step of the fight; a test
+   can fill it itself and fly without a browser. */
+export const pilot = {
+  pitch: 0, roll: 0, yaw: 0,     // the keys: 1 pulls the nose up, rolls left, turns left
+  stick: { pitch: 0, roll: 0 },  // touch stick, mouse or tilt, -1 to 1: -1 climbs, 1 turns right
+  pointing: false,               // the jet flies toward the stick, instead of turning about its own axes
+  accelerate: false, brake: false, fire: false,
+  barrelRoll: false,             // asked for by a double-tap; the roll clears it
+};
 
 /* ---------------- one of each: read them directly, replace them through the function ---------------- */
 

@@ -50,7 +50,7 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 |---|---|
 | `random.js` | The dice, see above |
 | `core.js` | Pure cores: math, weather, boss phases, wave composition (`composeWave` — rng draw order is a contract), AWACS, aim-assist, steering, targeting, enemy tactical state, campaign progression/rewards, raids/convoys/escort outcomes, instruments, units, and the one ground the rules know: `terrainH(x, z)`, `floorH(x, z)` (land or sea) |
-| `state.js` | What is happening now: `game` (flags, timers), `run` (counters, `run.time`), `player`, `mission`, `sortie` (campaign level in progress), `enemies` and the other lists of things in the air, `weather` |
+| `state.js` | What is happening now: `game` (flags, timers), `run` (counters, `run.time`), `pilot` (what the hands ask for), `player`, `mission`, `sortie` (campaign level in progress), `enemies` and the other lists of things in the air, `weather` |
 | `prefs.js` | `settings` (the player's saved choices) and the `SETTINGS` table: default and accepted values of each |
 | `types.d.ts` | What `Player`, `Enemy`, `Missile`, `Mission`, `Level` … contain. Read by the type checker and editors only |
 | `cues.js` · `stage.js` · `feedback.js` | How a rule says what happened: `cue.explode(pos, big)`, `sound.missile()` · what the player then sees and reads, one entry per cue · short flashes and shakes of the screen |
@@ -65,12 +65,13 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 | `fx-flip.js` · `props.js` | Flipbook sprites from `assets/fx` (explosion, smoke, flak, splash; procedural fallback until loaded) · Blender models (`assets/models`, names per `assets/MANIFEST.json`, units and vegetation share adjacent WebP atlases): trees/rocks/towns per biome (`loadProps`), swapped into `buildGroundObjects`, ground/mission units via `unitModel()` (box-model fallback while loading), missiles via `UNIT_MODELS.aam`. Blender sources: `scripts/blender/{veg,rocks,town,units,ordnance,fx,jet_detail}.py` |
 | `airframes.js` · `roster.js` | Jet geometry spec `SHAPES` · jet roster `JETS` |
 | `enemies/` | One file per enemy with everything about it: numbers, looks, reward, how it arrives, how it fights. `index.js` lists them (`KINDS`) and has `spawnEnemy(id)`, `createEnemy(id, pos)`, `updateEnemies(dt)` · `fighter.js` is the dogfight every jet flies · `common.js` shared flying, weapons, places · `rival.js` also stores the nemesis |
-| `player.js` · `specials.js` | `createPlayer` · `SPECIALS`: per jet its special ability, the wingman version, sound, cooldown and passive |
+| `fight.js` | One step of the fight, `stepFlight`: rules only. A test fills `pilot` and calls it |
+| `player.js` · `specials.js` | The player's jet: `createPlayer`, and how it flies by what `pilot` asks for · `SPECIALS`: per jet its special ability, the wingman version, sound, cooldown and passive |
 | `models.js` | `buildEnemy`, `buildAlly`, `buildWingman` (cached opaque hull batches on non-hero jets), detailed jet models (`JET_MODELS`): `buildHeroJet` flies the drawn form until the file has arrived, then wears the model |
-| `combat.js` | Player flight/weapons, shared flare and missile salvos, damage, target selection (`selectLock`), `killEnemy`, AWACS calls |
+| `combat.js` | Guns, missiles and flares, pickups, damage, lock-on (`selectLock`) and gun target, `killEnemy`, AWACS calls |
 | `waves.js` | What attacks and when: `nextWave`/`handleWaves`, `queueEnemy(id, n)`, strike sites, Boss Rush |
 | `range.js` | Training range passes, moving targets, HUD, scoring and per-jet records. Uses `run.time` and bypasses progression. |
-| `main.js` · `smooth.js` · `view.js` | Game loop `animate`, one step of the fight `stepFlight` · movement between two steps · the models of everything in the fight: one row of `SHOWN` per sort of thing (`build`, `light`, `draw`), `lookOf(thing)` for gates |
+| `main.js` · `smooth.js` · `view.js` | Game loop `animate` · movement between two steps · the models of everything in the fight: one row of `SHOWN` per sort of thing (`build`, `light`, `draw`), `lookOf(thing)` for gates |
 | `wingmen.js` | Wingmen and CCA drones, orders, steering and weapons |
 | `meta.js` | Persistent progression (SP, jets, skins, perks, achievements, stars, campaign saves) |
 | `opmap.js` | `OPERATIONS` campaign data with briefingKeys prefixes (one war, 4 acts, 18 missions incl. 2 branch alternates) |
@@ -82,7 +83,7 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 | `ui-campaign.js` | Campaign screens (theater → dossier → sortie map → briefing → debriefs), `launchLevel`, `beginCampaignEnd` |
 | `upgrades.js` | Tech and armory definitions, prerequisites, costs, effects and shared resupply |
 | `ui-hangar.js` · `ui-tech.js` · `ui-settings.js` | Hangar, jet preview, perks · tech tree + armory · settings screen, `changeSetting`, data-i18n labels and data-manual sections in index.html, `applyLang` |
-| `controls.js` | Input seam `flightInput` (touch stick / mouse / motion), touch buttons, haptics |
+| `controls.js` | `readPilot`: fills `pilot` from keys, mouse, touch stick or tilt before each step, the rules read nothing else · touch buttons, haptics |
 | `storage.js` | The ONLY `localStorage` access (`store.get/set`) |
 
 ## Conventions (the non-obvious ones)

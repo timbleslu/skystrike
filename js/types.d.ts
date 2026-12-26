@@ -78,14 +78,15 @@ declare global {
     missiles: number; maxMissiles: number;
     flares: number; maxFlares: number;
     gunCd: number; missileCd: number; flareCd: number;
-    gunHeat?: number;            // 0..1; the gun locks at 1 and re-arms below 0.35
-    gunLocked?: boolean;
+    gunHeat: number;             // 0..1; the gun locks at 1 and re-arms below 0.35
+    gunLocked: boolean;
     noCannon: boolean;
     firingT?: number;            // > 0 just after firing; stealth patrols notice it
 
     lockTarget: Enemy | null;    // candidate being acquired
     lockedTarget: Enemy | null;  // fully locked
     lockProgress: number;
+    acquiring: boolean;          // the seeker sees lockTarget right now
 
     special: SpecialSlot;
     special2: SpecialSlot;
@@ -129,10 +130,9 @@ declare global {
 
     // warnings
     incoming: boolean; gpws: boolean;
-    _gpwsT: number; _missT: number; _lockT: number; _wakeT: number;
     _gunSol?: any;
-    // barrel roll
-    _brQuat0?: Quaternion; _brEnding?: boolean; _brSettle?: boolean;
+    /** A barrel roll in progress: the attitude it began with, and which way it turns. */
+    barrelRoll: { from: Quaternion; side: 1 | -1 } | null;
   }
 
   /** The name of an enemy: a key of KINDS in enemies/index.js. */

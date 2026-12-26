@@ -81,7 +81,7 @@ function advanceTutorial(event) {
   renderTutorial();
 }
 
-/* Watches the flight for the current lesson; runs every simulation step. */
+/* Watches the flight for the current lesson; runs once per picture. */
 export function tickTutorial() {
   if (!tutorial.active || tutorial.done || !player) return;
   const step = TUTORIAL_STEPS[tutorial.step];

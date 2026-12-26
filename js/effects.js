@@ -185,6 +185,7 @@ export function flakPuff(pos) {
 /* ---------------- each frame ---------------- */
 
 export function updateParticles(dt) {
+  updatePdBeams(dt);
   // Only advance particles present at frame start. Debris may append fresh embers.
   for (let i = particles.length - 1; i >= 0; i--) {
     const p = particles[i];
@@ -252,7 +253,7 @@ export function firePdBeam(from, to, color) {
   pdBeams.push({ mesh: b, t: 0.13, max: 0.13 });
   spawnTrail(to, color, 0.9);   // hit flash at the intercept point
 }
-export function updatePdBeams(dt) {
+function updatePdBeams(dt) {
   for (let i = pdBeams.length - 1; i >= 0; i--) {
     const p = pdBeams[i]; p.t -= dt;
     const k = clamp(p.t / p.max, 0, 1);

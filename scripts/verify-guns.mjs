@@ -11,13 +11,13 @@ const r = await page.evaluate(() => {
   const step = () => { player.hp = 1e9; player.invuln = 9; player.group.position.y = 2500; stepFlight(1 / 60); };
   const holdUntil = done => { let steps = 0; while (!done() && steps < 3600) { step(); steps++; } return steps / 60; };
   const seen = { cold: player.gunHeat || 0 };
-  touchBtns.gun = true;
+  pilot.fire = true;
   seen.lockSeconds = holdUntil(() => player.gunLocked);
   seen.lockHeat = player.gunHeat;
   const shots = run.shots;
   for (let i = 0; i < 8; i++) step();
   seen.firedWhileLocked = run.shots - shots; seen.stillLocked = player.gunLocked;
-  touchBtns.gun = false;
+  pilot.fire = false;
   seen.coolSeconds = holdUntil(() => !player.gunLocked);
   seen.rearmHeat = player.gunHeat;
   player.gunHeat = 0.8;

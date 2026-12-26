@@ -2,14 +2,14 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { store } from './storage.js';
 import {
-  altDisplay, AWACS_COOLDOWNS, AWACS_USES_MAX, CAMSHAKE_K, clamp, fogDeckMul, HEAT, instrumentState, pad2, precipFor, RANGE_PASSES, rangeScore, speedDisplay,
-  terrainH
+  altDisplay, AWACS_COOLDOWNS, AWACS_USES_MAX, CAMSHAKE_K, clamp, fogDeckMul, HEAT, instrumentState, lerp, pad2, precipFor, RANGE_PASSES, rangeScore,
+  speedDisplay, terrainH
 } from './core.js';
 import { vary } from './random.js';
 import { JETS } from './roster.js';
 import { settings } from './prefs.js';
 import { enemies, game, player, run, weather, wingmen } from './state.js';
-import { fwdOf, q1, t1, t2, t3, t4, ZERO } from './vec.js';
+import { fwdOf, q1, t1, t2, t3, ZERO } from './vec.js';
 import { prefersReducedMotion } from './theme.js';
 import { feedback } from './feedback.js';
 import { jetText, t, tf } from './i18n.js';
@@ -18,7 +18,7 @@ import { musicSting } from './music.js';
 import { arenaBiome, camera, H, timeOfDay, W } from './engine.js';
 import { meta } from './meta.js';
 import { missionSeq } from './missions.js';
-import { awacsLast, awacsUses, interceptPoint, lowHull } from './combat.js';
+import { awacsLast, awacsUses, interceptPoint, lowHull, pickGunTarget } from './combat.js';
 import { currentCampaignLevel } from './waves.js';
 import { condLabel } from './ui-campaign.js';
 import { down, isTouchEnabled, mouseRight } from './controls.js';
@@ -85,22 +85,6 @@ export function projectPoint(pos, out) {
   const o = out || {};
   o.x = (pp1.x * 0.5 + 0.5) * W; o.y = (-pp1.y * 0.5 + 0.5) * H; o.behind = pp2.dot(pp3) < 0;
   return o;
-}
-
-export function pickGunTarget() {
-  const fwd = fwdOf(player.group, t3), pp = player.group.position;
-  let best = null, bestScore = Infinity;
-  for (let i = 0; i < enemies.length; i++) {
-    const e = enemies[i]; if (!e.alive) continue;
-    const to = t4.copy(e.group.position).sub(pp);
-    const dist = to.length();
-    if (dist < 1 || dist > 2600) continue;
-    const ang = fwd.dot(to) / dist;
-    if (ang < 0.5) continue;
-    const score = dist * (1.7 - ang);
-    if (score < bestScore) { bestScore = score; best = e; }
-  }
-  return best;
 }
 
 // Canvas-HUD size multiplier driven by the global hudScale setting (Settings → UI size).
@@ -280,6 +264,12 @@ function specialChipText(st) {
   if (!st.id) return t('hud.noSpecial');
   return jetText(JETS.find(j => j.id === st.id), 'ability') + ' \u25B8 ' + (st.cd <= 0 ? t('hud.ready') : Math.ceil(st.cd) + t('hud.sec'));
 }
+const beepIn = { ground: 0, incoming: 0, locking: 0 };   // seconds until a warning may sound again
+/* A warning repeats for as long as its cause lasts. */
+function beep(name, on, every, dt, ...how) {
+  beepIn[name] -= dt;
+  if (on && beepIn[name] <= 0) { audio[name](...how); beepIn[name] = every; }
+}
 export function updateDom(dt, hudView) {
   putStyle(el.hp, 'width', clamp(player.hp / player.maxHp * 100, 0, 100).toFixed(1) + '%');
   putStyle(el.shd, 'width', clamp(player.shield / player.maxShield * 100, 0, 100).toFixed(1) + '%');
@@ -355,8 +345,9 @@ export function updateDom(dt, hudView) {
   }
   tog(el.wStealth, player.stealth);
   tog(el.wHighG, player.highG);
-  tog(el.wPull, player.gpws);
-  tog(el.wMissile, player.incoming);
+  tog(el.wPull, player.gpws); beep('ground', player.gpws, 0.5, dt);
+  tog(el.wMissile, player.incoming); beep('incoming', player.incoming, 0.55, dt);
+  beep('locking', player.acquiring, lerp(0.34, 0.07, player.lockProgress), dt, player.lockProgress);
   tog(el.wDrone, enemies.some(e => e.alive && e.kind.id === 'drone'));
   const lockedNow = !!(player.lockedTarget && player.lockedTarget.alive && player.lockProgress >= 1);
   const acquiringNow = !lockedNow && player.lockTarget && player.lockTarget.alive && player.lockProgress > 0.02;

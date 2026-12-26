@@ -197,7 +197,7 @@ function buildPlayer({ jet }) {
 }
 export function drawPlayer(dt) {
   const { group, throttle, stats } = player, boost = player.overdrive > 0;
-  const { model } = lookOf(player), { span, engines, muzzle } = model.userData;
+  const look = lookOf(player), { model } = look, { span, engines, muzzle } = model.userData;
   const pos = group.position;
   fwdOf(group, back).negate(); rightOf(group, right);
 
@@ -212,6 +212,8 @@ export function drawPlayer(dt) {
   rb.conK += (Math.max(hot, high) - rb.conK) * Math.min(1, dt * 3);
   ribbonEmit(rb.conL, from.copy(pos).addScaledVector(right, -3).addScaledVector(back, 10), rb.conK);
   ribbonEmit(rb.conR, from.copy(pos).addScaledVector(right, 3).addScaledVector(back, 10), rb.conK);
+
+  if (player.vectorSurge > 0) leave(look, 'wake', 0.03, dt, player.vel, at => spawnTrail(at.addScaledVector(back, 5), 0x46ffd0, 0.5));   // plasma
 
   for (const { glow, flame } of engines || []) {
     // the glow is only the hot nozzle mouth; the faded flame cone carries the plume

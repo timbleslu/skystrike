@@ -84,7 +84,7 @@ function freshSortie(p) {
   p.pitchRate = 0; p.yawRate = 0; p.rollRate = 0;
   if (p.special) p.special.cd = 0;
   if (p.special2) p.special2.cd = 0;
-  p.gunCd = 0; p.missileCd = 0; p.flareCd = 0; p.firingT = 0;
+  p.gunCd = 0; p.missileCd = 0; p.flareCd = 0; p.firingT = 0; p.gunHeat = 0; p.gunLocked = false; p.barrelRoll = null;
   p.invuln = 0; p.jammer = 0; p.slow = 0; p.overdrive = 0; p.empBurst = 0; p.stealthField = 0;
   p.lockedTarget = null; p.lockTarget = null; p.lockProgress = 0; p.combo = 0; p.comboTimer = 0;
   p.hp = p.maxHp; if (p.maxShield) p.shield = p.maxShield;

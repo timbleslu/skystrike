@@ -69,6 +69,7 @@ for (const { level, mode, want } of runs) {
         else if (target) killEnemy(target, true);
       }
       stepFlight(DT);
+      tickCampaignEnd(DT);
       time += DT;
     }
     const outcome = time >= LIMIT ? 'STALL' : end?.kind === 'win' ? 'COMPLETE' : 'FAILED';

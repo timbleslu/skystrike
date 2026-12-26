@@ -1,31 +1,21 @@
-/* SKYSTRIKE — combat.js: the player's flight and weapons, bullets, missiles, flares, pickups, damage and target selection. */
+/* SKYSTRIKE — combat.js: guns, missiles, flares, pickups, damage and what the player aims at. */
 import * as THREE from '../vendor/three.module.min.js';
 import {
-  advanceLock, aimAssistCfg, aimAssistStep, AWACS_COOLDOWNS, AWACS_JAM_TIME, AWACS_USES_MAX, awacsResolve, awardHit, awardKill, clamp, damp, EVADE, floorH,
-  heatStep, lerp, resolveDamage, STEER, steerCommand, streakStep, sweepHit, TERRAIN_MAX_H, terrainH, TWO_PI
+  advanceLock, AWACS_COOLDOWNS, AWACS_JAM_TIME, AWACS_USES_MAX, awacsResolve, awardHit, awardKill, clamp, EVADE, resolveDamage, streakStep, sweepHit,
+  TERRAIN_MAX_H, terrainH, TWO_PI
 } from './core.js';
 import { dice, ownDice, rand } from './random.js';
 import { DIFFS, settings } from './prefs.js';
 import { bullets, decoys, enemies, flares, game, loots, missiles, mission, player, run, sortie, weather, wingmen } from './state.js';
-import { dirToQuat, fwdOf, placeAt, q1, q2, rightOf, t1, t2, t3, t4, t5, tA, tLead, upOf, UPV, ZAX, ZERO } from './vec.js';
+import { dirToQuat, fwdOf, placeAt, rightOf, t1, t2, t3, t4, tA, upOf, UPV } from './vec.js';
 import { refillAmmo } from './upgrades.js';
 import { cue, sound } from './cues.js';
-import { inCloud } from './weather.js';
-import { updatePdBeams } from './effects.js';
 import { removeEnemy } from './enemies/common.js';
 import { missionKill, onStealthKill } from './missions.js';
-import { pickGunTarget } from './ui-hud.js';
-import { down, flightInput, isTouchEnabled, motionInput, mouseFiring, touchBtns } from './controls.js';
 import { rangeRun } from './range.js';
-import { coolSpecial } from './specials.js';
 import { damageWingman } from './wingmen.js';
 
-const eul = new THREE.Euler();
-const aimT1 = new THREE.Vector3(), aimT2 = new THREE.Vector3(), aimT3 = new THREE.Vector3();   // aim-assist scratch
-
 const LOCK_TIME = 1.3;                 // seconds
-const BARREL_ROLL_INVULN = 0.4, BARREL_ROLL_COOLDOWN = 6, BARREL_ROLL_DURATION = 0.65;   // seconds
-let barrelRollDir = 1;                 // +1 right, -1 left
 // Research points come only from damage, kills and assists the player deals in person, never from wingmen or drones.
 // Per point of damage, and the share of a kill's points for an assist. What a kill is worth is kind.rp.
 const RP_PER_DAMAGE = 0.5, RP_ASSIST_SHARE = 0.4;
@@ -601,6 +591,7 @@ function selectLock(target) {
   player.lockedTarget = null;
 }
 export function updateLockOn(dt) {
+  player.acquiring = false;
   if (!player.lockTarget?.alive) selectLock(settings.autoLock ? nearestEnemyInFront(0.94) : player.lockTarget);
   const tgt = player.lockTarget;
   if (!tgt?.alive) return;
@@ -609,7 +600,7 @@ export function updateLockOn(dt) {
   const to = t4.copy(tgt.group.position).sub(player.group.position);
   const dist = to.length(); to.multiplyScalar(1 / Math.max(dist, 0.001));
   const aligned = fwd.dot(to);
-  const acquiring = aligned > 0.92 && dist < 5200 * (weather.lockRangeMul || 1) && !tgt.isInCloud;
+  const acquiring = player.acquiring = aligned > 0.92 && dist < 5200 * (weather.lockRangeMul || 1) && !tgt.isInCloud;
   const adv = advanceLock(
     { progress: player.lockProgress, target: player.lockedTarget },
     { acquiring: acquiring,
@@ -619,13 +610,27 @@ export function updateLockOn(dt) {
   );
   player.lockProgress = adv.progress;
   if (acquiring) {
-    player._lockT -= dt;
-    if (player._lockT <= 0) { sound.locking(player.lockProgress); player._lockT = lerp(0.34, 0.07, player.lockProgress); }
     if (adv.justLocked) { player.lockedTarget = tgt; sound.lockTone(); cue.locked(); }
   } else {
     if (!adv.locked) player.lockedTarget = null;
     if (aligned < 0.55 || dist > 6500) player.lockTarget = null;
   }
+}
+/* The enemy the gun sight leads: the nearest, but one straight ahead before one at the side. */
+export function pickGunTarget() {
+  const fwd = fwdOf(player.group, t3), pp = player.group.position;
+  let best = null, bestScore = Infinity;
+  for (let i = 0; i < enemies.length; i++) {
+    const e = enemies[i]; if (!e.alive) continue;
+    const to = t4.copy(e.group.position).sub(pp);
+    const dist = to.length();
+    if (dist < 1 || dist > 2600) continue;
+    const ang = fwd.dot(to) / dist;
+    if (ang < 0.5) continue;
+    const score = dist * (1.7 - ang);
+    if (score < bestScore) { bestScore = score; best = e; }
+  }
+  return best;
 }
 // Writes the lead point into `out` (never tA, used internally); null when there is no solution within 6 s.
 export function interceptPoint(shooter, tp, tv, bs, out) {
@@ -636,193 +641,4 @@ export function interceptPoint(shooter, tp, tv, bs, out) {
   else { const disc = b * b - 4 * a * c; if (disc < 0) return null; const sq = Math.sqrt(disc); const r1 = (-b - sq) / (2 * a), r2 = (-b + sq) / (2 * a); t = Math.min(r1, r2); if (t < 0) t = Math.max(r1, r2); }
   if (!(t > 0) || t > 6) return null;
   return out.copy(tp).addScaledVector(tv, t);
-}
-
-/* ---------------- player update ---------------- */
-const PLAYER_TIMERS = ['overdrive', 'empBurst', 'stealthField', 'invuln', 'jammer', 'slow', 'vectorSurge', 'firingT'];
-export function updatePlayer(dt) {
-  const st = player.stats, pos = player.group.position;
-  player.gunCd -= dt; player.missileCd -= dt; player.flareCd -= dt;
-  for (let i = 0; i < PLAYER_TIMERS.length; i++) { const k = PLAYER_TIMERS[i]; if (player[k] > 0) player[k] -= dt; }
-  if (game.barrelRollCooldown > 0) game.barrelRollCooldown -= dt;
-  if (game.barrelRollAnim > 0) game.barrelRollAnim -= dt;
-  if (player.frenzy > 0) player.frenzy = Math.max(0, player.frenzy - dt);
-  coolSpecial(player.special, 1, dt);
-  coolSpecial(player.special2, 2, dt);
-  if (player.comboTimer > 0) { player.comboTimer -= dt; if (player.comboTimer <= 0) player.combo = 0; }
-  if (player.shieldT > 0) player.shieldT -= dt;
-  else if (player.shield < player.maxShield) player.shield = Math.min(player.maxShield, player.shield + 16 * player.shieldRegenMul * dt);
-
-  // keyboard in engine signs; the analog flightInput (point-to-fly signs) is folded in below
-  let pitchIn = down('KeyS') - down('KeyW'), rollIn = down('KeyQ') - down('KeyE'), yawIn = down('KeyA') - down('KeyD');
-  if (settings.invertY) pitchIn = -pitchIn;   // keyboard invert = pitch only; touch invert flips the whole stick (controls.js)
-
-  // currentBank = atan2(-right.y, up.y): same sign frame as roll intent (+ = bank right) for stable feedback
-  const _rgt = rightOf(player.group, t1), _up = upOf(player.group, t2);
-  const currentBank = Math.atan2(-_rgt.y, _up.y);
-  const cmd = steerCommand(settings.controlScheme, flightInput, currentBank, STEER);
-  pitchIn = clamp(pitchIn - cmd.pitchCmd, -1, 1);
-  rollIn = clamp(rollIn - cmd.rollCmd, -1, 1);
-
-  if (game.barrelRollRequest) {
-    game.barrelRollRequest = false;
-    barrelRollDir = (rollIn !== 0) ? Math.sign(rollIn) : 1;
-    game.barrelRollAnim = BARREL_ROLL_DURATION;
-    game.barrelRollCooldown = BARREL_ROLL_COOLDOWN;
-    (player._brQuat0 || (player._brQuat0 = new THREE.Quaternion())).copy(player.group.quaternion);   // the roll is anchored here
-    player.invuln = Math.max(player.invuln, BARREL_ROLL_INVULN);
-    sound.roll();
-    cue.haptic(80);
-    cue.banner('banner.evade');
-  }
-
-  const brake = down('ControlLeft') || down('ControlRight') || touchBtns.brk;
-  const thr = down('ShiftLeft') || down('ShiftRight') || touchBtns.thr;
-  player.highG = !!(brake && (down('KeyS') || (isTouchEnabled && flightInput.pitch < -0.5)));
-
-  const tb = st.turnRate * settings.controlSensitivity * player.turnMul * (player.vectorSurge > 0 ? 1.85 : 1);
-  const tgtPitch = pitchIn * tb * (player.highG ? 2.0 : 1.0);
-  const tgtRoll = rollIn * tb * 1.6;
-  const tgtYaw = yawIn * tb * 0.5;
-  player.pitchRate = damp(player.pitchRate, tgtPitch, player.vectorSurge > 0 ? 6.5 : 4.5, dt);
-  player.rollRate = damp(player.rollRate, tgtRoll, 5.5, dt);
-  player.yawRate = damp(player.yawRate, tgtYaw, 4.5, dt);
-
-  // Directional mode (stick / mouse-flight / motion): fly TOWARD the stick with world-horizon pitch and
-  // world-up yaw, so steering is identical at any bank and never flips inverted; wings auto-level.
-  const motionOn = settings.mobileControl === 'motion';
-  const directional = (motionOn && motionInput.ready) || settings.mouseFlight || (isTouchEnabled && !motionOn);
-
-  if (game.barrelRollAnim > 0) {
-    // pure body-Z roll driven by progress from _brQuat0: at prog=1 it's exactly a full turn, so heading and
-    // pitch are unchanged; pitch/yaw integration and auto-yaw are frozen meanwhile
-    player.rollRate = barrelRollDir * (TWO_PI / BARREL_ROLL_DURATION);   // wingtip vapor / HUD still read rollRate
-    player.invuln = Math.max(player.invuln, game.barrelRollAnim);   // i-frames span the whole roll
-    const prog = clamp(1 - game.barrelRollAnim / BARREL_ROLL_DURATION, 0, 1);
-    player.group.quaternion.copy(player._brQuat0).multiply(q1.setFromAxisAngle(ZAX, barrelRollDir * prog * TWO_PI));
-    player._brEnding = true;
-  } else {
-    if (player._brEnding && player._brQuat0) {   // roll just finished: pin exactly back to the captured orientation
-      player.group.quaternion.copy(player._brQuat0);
-      player._brEnding = false;
-      player.rollRate = player.pitchRate = player.yawRate = 0;
-      player._brSettle = true;   // skip auto-yaw this frame: currentBank is still the stale mid-roll bank
-    }
-    if (directional && !player._brSettle) {
-      // +sx = steer right, +sy = climb (flightInput.pitch is negative-for-climb)
-      let sx = flightInput.roll, sy = -flightInput.pitch;
-      if (down('KeyW')) sy += 1; if (down('KeyS')) sy -= 1;
-      if (down('KeyD')) sx += 1; if (down('KeyA')) sx -= 1;
-      sx = clamp(sx, -1, 1); sy = clamp(sy, -1, 1);
-      player.yawRate   = damp(player.yawRate,   sx * tb * 1.15, 6.0, dt);
-      player.pitchRate = damp(player.pitchRate, sy * tb * 1.00, 5.5, dt);
-      const fwd = fwdOf(player.group, t3);
-      const hr  = t4.copy(fwd).cross(UPV);                  // world-horizontal axis ⟂ heading → bank-independent pitch
-      if (hr.lengthSq() < 1e-5) hr.copy(rightOf(player.group, t4));   // near-vertical: fall back to body right
-      hr.normalize();
-      player.group.quaternion.premultiply(q1.setFromAxisAngle(hr, player.pitchRate * dt));
-      player.group.quaternion.premultiply(q2.setFromAxisAngle(UPV, -player.yawRate * dt));
-      const tgtBank = sx * STEER.autoMaxBank;               // cosmetic bank into the turn; 0 when centred → auto-level
-      const rollStep = clamp((tgtBank - currentBank) * STEER.bankGain, -8, 8) * dt;
-      player.group.quaternion.multiply(q1.setFromAxisAngle(ZAX, -rollStep));
-      player.rollRate = -rollStep / Math.max(dt, 1e-4);
-    } else if (!directional) {
-      eul.set(player.pitchRate * dt, player.yawRate * dt, player.rollRate * dt, 'XYZ');
-      q1.setFromEuler(eul);
-      player.group.quaternion.multiply(q1);
-    }
-  }
-  // 'auto' scheme: world-up yaw ∝ bank, decoupled from pitch so diagonals work. Off during a barrel roll,
-  // whose 360° bank sweep would otherwise feed it a net heading drift.
-  if (settings.controlScheme === 'auto' && !directional && game.barrelRollAnim <= 0 && !player._brSettle) {
-    const autoYaw = -STEER.autoYawGain * Math.sin(currentBank) * tb * dt;
-    if (autoYaw) player.group.quaternion.premultiply(q2.setFromAxisAngle(UPV, autoYaw));
-  }
-  player._brSettle = false;
-
-  // AIM ASSIST: bounded, rate-capped world-axis nudge toward the gun lead pip (same interceptPoint the HUD
-  // pipper draws); yields during a barrel roll so player input always dominates
-  if (settings.aimAssist && !player.noCannon && game.barrelRollAnim <= 0) {
-    const at = pickGunTarget();
-    if (at && at.alive) {
-      const manualAim = down('KeyW') || down('KeyS') || down('KeyQ') || down('KeyE') || down('KeyA') || down('KeyD') || Math.hypot(flightInput.pitch || 0, flightInput.roll || 0) > 0.12;
-      const cfg = aimAssistCfg(settings.aimStrength, manualAim);
-      const relV = aimT1.copy(at.vel || ZERO).addScaledVector(player.vel, -0.9);   // rounds inherit 0.9 of jet vel
-      const ip = interceptPoint(pos, at.group.position, relV, 1400 * player.bulletSpeedMul, tLead);
-      if (ip) {
-        const desired = aimT2.copy(ip).sub(pos);
-        const dist = desired.length();
-        if (dist > 1) {
-          desired.multiplyScalar(1 / dist);
-          const fwdv = fwdOf(player.group, aimT3);
-          const angErr = Math.acos(clamp(fwdv.dot(desired), -1, 1));
-          const step = aimAssistStep(angErr, dist, dt, cfg);
-          if (step > 0) {
-            const axis = aimT1.crossVectors(fwdv, desired);   // relV consumed, aimT1 free
-            if (axis.lengthSq() > 1e-9) player.group.quaternion.premultiply(q2.setFromAxisAngle(axis.normalize(), step));
-          }
-        }
-      }
-    }
-  }
-
-  let tT = player.throttle;
-  if (thr) tT += dt * (0.35 + st.accel * 0.22);
-  if (brake) tT -= dt * (0.5 + st.accel * 0.3);
-  player.throttle = clamp(tT, 0, 1);
-  const boosting = player.throttle > 0.85 || player.overdrive > 0;
-  if (boosting && !player.afterburning) sound.boost();
-  player.afterburning = boosting;
-  let maxS = st.maxSpeed * player.speedMul * (player.overdrive > 0 ? 1.75 : player.vectorSurge > 0 ? 1.4 : 1);
-  if (player.highG) maxS *= 0.42;
-  const tgtSpeed = lerp(st.minSpeed, maxS, player.throttle);
-  player.speed = damp(player.speed, tgtSpeed, (player.highG ? 3.0 : 0.9) * st.accel, dt);
-
-  const fwd = fwdOf(player.group, t1);
-  player.vel.lerp(t2.copy(fwd).multiplyScalar(player.speed), 1 - Math.exp(-3.5 * dt));
-  pos.addScaledVector(player.vel, dt);
-
-  const lowRoute = mission && mission.status === 'active' && mission.type === 'penetrate';
-  const gh = lowRoute ? floorH(pos.x, pos.z) : terrainH(pos.x, pos.z);
-  const agl = pos.y - gh;
-  // On low routes warn for close terrain or a dive, not steady flight at waypoint height.
-  player.gpws = agl < (lowRoute ? Math.min(270, 135 + Math.max(0, -player.vel.y) * 2) : 270) && fwd.y < 0.06;
-  if (agl < 130) player.pitchRate = Math.max(player.pitchRate, tb * 1.7);
-  if (agl < 22) { pos.y = gh + 22; player.vel.y = Math.max(player.vel.y, 30); }
-
-  const B = 12000;
-  pos.x = clamp(pos.x, -B, B); pos.z = clamp(pos.z, -B, B);
-  if (pos.y > 5200) pos.y = 5200;
-
-  player.stealth = player.stealthField > 0 || inCloud(pos);
-
-  player.pulling = (player.highG || Math.abs(player.pitchRate) > tb * 0.8) && player.speed > 240;
-
-  // gun overheat: gunHeat/gunLocked aren't in createPlayer, hence the ?? defaults
-  const wantFire = down('Space') || touchBtns.gun || mouseFiring;
-  const heatRes = heatStep({ heat: player.gunHeat ?? 0, locked: player.gunLocked ?? false }, wantFire && !player.noCannon, dt);
-  player.gunHeat = heatRes.heat; player.gunLocked = heatRes.locked;
-  if (heatRes.justLocked) { sound.overheat(); cue.banner('banner.gunsOverheat'); cue.haptic([40, 60, 40]); }
-  if (heatRes.justArmed) sound.rearm();
-  if (wantFire && !heatRes.locked) fireGun();
-  updateLockOn(dt);
-
-  updatePdBeams(dt);
-
-  // VECTOR SURGE: plasma wake guts anything you cut close past; missiles keep losing lock
-  if (player.vectorSurge > 0) {
-    for (let i = 0; i < missiles.length; i++) { const m = missiles[i]; if (m.enemy && dice() < 0.6) m.decoyed = true; }
-    player._wakeT -= dt;
-    if (player._wakeT <= 0) {
-      const bk = fwdOf(player.group, t4).multiplyScalar(-1);
-      cue.trail(t5.copy(pos).addScaledVector(bk, 5), 0x46ffd0, 0.5);
-      player._wakeT = 0.03;
-    }
-    blastEnemies(pos, 38000, 110 * dt, null, true);
-  }
-
-  player._gpwsT -= dt; if (player.gpws && player._gpwsT <= 0) { sound.ground(); player._gpwsT = 0.5; }
-  player.incoming = false;   // once per frame; the HUD MISSILE warning reads it too
-  for (let i = 0; i < missiles.length; i++) if (missiles[i].enemy) { player.incoming = true; break; }
-  player._missT -= dt; if (player.incoming && player._missT <= 0) { sound.incoming(); player._missT = 0.55; }
 }

@@ -130,10 +130,10 @@ try {
     player.hp = player.maxHp * 0.3;
     damagePlayer(5); damagePlayer(1);
     player.missiles = 0; fireMissile();
-    player.throttle = 1; game.barrelRollRequest = true;
-    player.gunHeat = 0.999; touchBtns.gun = true;
+    player.throttle = 1; pilot.barrelRoll = true;
+    player.gunHeat = 0.999; pilot.fire = true;
     updatePlayer(1 / 60);
-    player.gunHeat = 0.351; touchBtns.gun = false;
+    player.gunHeat = 0.351; pilot.fire = false;
     updatePlayer(1 / 60);
     audio.setEngineJet(player.jet.id, 1, 1);
     const running = audio.engineActive;

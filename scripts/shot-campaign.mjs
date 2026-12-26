@@ -22,6 +22,7 @@ for (const vp of vps) {
       const dt = 1 / 30;
       for (let t = 0; t < seconds && game.state === 'playing' && player; t += dt) {
         stepFlight(dt);
+        tickCampaignEnd(dt);
         updateDom(dt, hudViewState());
       }
     };

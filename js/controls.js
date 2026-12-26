@@ -1,10 +1,9 @@
 /* SKYSTRIKE — flight-input layer (touch stick + mouse + motion tilt + haptics).
-   THE SEAM: every analog source converges on `flightInput = {pitch, roll}`, written once per frame by
-   readFlightInput() and consumed by combat.js, which ADDS the digital keyboard on top before clamping.
+   THE SEAM: every device ends in `pilot` (state.js), written by readPilot() before each step. The rules read nothing else.
    Pure shaping helpers + AGGRESSION live in core.js. */
 import { AGGRESSION, clamp, emaSmooth, mapFlightInput, motionAxis, rollCooldownGate, rollDetect } from './core.js';
 import { settings } from './prefs.js';
-import { game, player } from './state.js';
+import { game, pilot, player } from './state.js';
 import { awacsAction, cycleLock, deployFlares, fireMissile } from './combat.js';
 import { useSpecial } from './specials.js';
 import { cycleCamera, g } from './ui-hud.js';
@@ -16,15 +15,15 @@ import { issueWingOrder, wingCommand } from './wingmen.js';
 
 const keys = {};              // KeyboardEvent.code → held
 export const down = code => +!!keys[code];   // 1 or 0, so opposite keys subtract
-export let mouseRight = false, mouseFiring = false;
+export let mouseRight = false;
+let mouseFiring = false;
 export let isTouchEnabled = false;   // true from the first touch
 /** Stick under the thumb. */
 let joyActive = false, joyTouchId = null, joyBaseCenter = { x: 0, y: 0 };
 const touchInput = { x: 0, y: 0 };
 export const touchBtns = { gun: false, msl: false, flr: false, spc: false, thr: false, brk: false };
 const mouseInput = { x: 0, y: 0, active: false };   // pointer offset from centre, -1..1
-export const flightInput = { pitch: 0, roll: 0 };          // analog axes, -1..1
-export const motionInput = { beta: 0, gamma: 0, ready: false, attached: false };
+const motionInput = { beta: 0, gamma: 0, ready: false, attached: false };
 const motionOffset = { beta: 0, gamma: 0 };         // attitude held as level (recenter)
 const GAME_CODES = new Set(['KeyW','KeyS','KeyA','KeyD','KeyQ','KeyE','KeyG','KeyX','KeyF','KeyR','KeyB','KeyC','KeyV','KeyT','KeyY','Digit1','Digit2','Digit3','Space','ShiftLeft','ShiftRight','ControlLeft','ControlRight']);
 
@@ -33,7 +32,7 @@ let lastRollKey = -999, lastRollFlick = -999;
 /** Asks for a barrel roll when `last` was recent enough. Returns the time to remember. */
 function rollTap(last) {
   const now = performance.now() / 1000;
-  if (rollDetect(now, last, BARREL_ROLL_THRESHOLD) && rollCooldownGate(game.barrelRollCooldown)) game.barrelRollRequest = true;
+  if (rollDetect(now, last, BARREL_ROLL_THRESHOLD) && rollCooldownGate(game.barrelRollCooldown)) pilot.barrelRoll = true;
   return now;
 }
 
@@ -52,37 +51,46 @@ export function stopMotion() {
   clearTimeout(motionWatchdog);
   showMotionStatus('off');
 }
-export function readFlightInput() {
+/* Fills `pilot` from the keys, the mouse, the touch controls and the tilt sensor. */
+export function readPilot() {
   // (Re)bind motion and recapture neutral when play begins — not at the attitude Motion was toggled on in the menu.
   if (game.state === 'playing' && motionPrevState !== 'playing' && settings.mobileControl === 'motion') {
     attachMotionListener();
     if (motionInput.ready) recenterMotion();
   }
   motionPrevState = game.state;
-  let pitch = 0, roll = 0;
+  const tilting = settings.mobileControl === 'motion' && motionInput.ready, { stick } = pilot;
   const a = AGGRESSION[settings.motionAggression] || AGGRESSION.balanced;
-  if (settings.mobileControl === 'motion' && motionInput.ready) {
+  stick.pitch = stick.roll = 0;
+  if (tilting) {
     const rawPitch = motionAxis(motionInput.beta, motionOffset.beta, a.maxAngle);
     const rawRoll = motionAxis(motionInput.gamma, motionOffset.gamma, a.maxAngle);
-    pitch = mapFlightInput(rawPitch, a, !settings.invertY) * a.pitchClamp;  // default push-up=climb -> invert raw beta
-    roll = mapFlightInput(rawRoll, a, false);
+    stick.pitch = mapFlightInput(rawPitch, a, !settings.invertY) * a.pitchClamp;  // default push-up=climb -> invert raw beta
+    stick.roll = mapFlightInput(rawRoll, a, false);
   } else {
     // Directional stick (touch joystick, else mouse offset from centre): the jet flies TOWARD it. Invert flips the
-    // WHOLE stick (pitch AND roll) — deliberately unlike the keyboard invert (combat.js), which flips pitch only.
-    const stick = (isTouchEnabled && joyActive) ? touchInput
-                : (settings.mouseFlight && mouseInput.active && game.state === 'playing') ? mouseInput : null;
-    if (stick) {
+    // WHOLE stick (pitch AND roll) — deliberately unlike the keyboard invert below, which flips pitch only.
+    const from = (isTouchEnabled && joyActive) ? touchInput
+               : (settings.mouseFlight && mouseInput.active && game.state === 'playing') ? mouseInput : null;
+    if (from) {
       const s = settings.invertY ? -1 : 1;
-      pitch = mapFlightInput(s * stick.y, a, false) * a.pitchClamp;
-      roll = mapFlightInput(s * stick.x, a, false);
+      stick.pitch = mapFlightInput(s * from.y, a, false) * a.pitchClamp;
+      stick.roll = mapFlightInput(s * from.x, a, false);
     }
   }
-  flightInput.pitch = clamp(pitch, -1, 1);
-  flightInput.roll = clamp(roll, -1, 1);
+  stick.pitch = clamp(stick.pitch, -1, 1);
+  stick.roll = clamp(stick.roll, -1, 1);
+  pilot.pointing = tilting || settings.mouseFlight || (isTouchEnabled && settings.mobileControl !== 'motion');
+  pilot.pitch = (down('KeyS') - down('KeyW')) * (settings.invertY ? -1 : 1);
+  pilot.roll = down('KeyQ') - down('KeyE');
+  pilot.yaw = down('KeyA') - down('KeyD');
+  pilot.accelerate = !!(down('ShiftLeft') || down('ShiftRight') || touchBtns.thr);
+  pilot.brake = !!(down('ControlLeft') || down('ControlRight') || touchBtns.brk);
+  pilot.fire = !!(down('Space') || touchBtns.gun || mouseFiring);
   paintThrSlider();
 }
 
-// Touch THR slider writes player.throttle directly (combat.js doesn't ramp throttle on touch).
+// Touch THR slider writes player.throttle directly (player.js doesn't ramp throttle on touch).
 let thrTouchId = null;
 let _thrPainted = -1;   // skips the per-frame layout read when nothing changed
 function paintThrSlider() {
