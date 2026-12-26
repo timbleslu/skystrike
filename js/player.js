@@ -1,11 +1,10 @@
 /* SKYSTRIKE — player.js: the player's jet: what it starts a run with, and how it flies by what `pilot` asks for. */
 import * as THREE from '../vendor/three.module.min.js';
-import {
-  aimAssistCfg, aimAssistStep, clamp, damp, floorH, heatStep, lerp, STEER, steerCommand, terrainH, TWO_PI
-} from './core.js';
+import { aimAssistCfg, aimAssistStep, clamp, damp, floorH, heatStep, lerp, STEER, steerCommand, terrainH, TWO_PI, weeklyEffectsFor } from './core.js';
 import { dice } from './random.js';
 import { JETS, jetStats } from './roster.js';
 import { DIFFS, settings } from './prefs.js';
+import { packRuntime } from './content-packs.js';
 import { game, missiles, mission, pilot, player, run, setPlayer } from './state.js';
 import { fwdOf, placeAt, q1, q2, rightOf, t1, t2, t3, t4, tLead, upOf, UPV, ZAX } from './vec.js';
 import { cue, sound } from './cues.js';
@@ -60,12 +59,35 @@ export function createPlayer(idx) {
     wingDmgMul: 1,                                    // the flight's damage
     tp: 0, tech: ['core'], techRepeat: {}, rpMul: 1,
     special: specialSlot(j.id),                       // slot 1: the jet's own (empty on FT-1)
-    special2: specialSlot(null),                      // slot 2: startGame fills from the saved equip
+    special2: specialSlot(null),                      // slot 2: startFight fills it with the one the pilot chose
 
     incoming: false, acquiring: false, barrelRoll: null,
   });
   SPECIALS[j.id]?.passive(player);
   if (player.hpMul) player.hp = player.maxHp = Math.round(player.maxHp * player.hpMul);
+}
+
+/* The Weekly's modifiers: fixed weapon stocks, slower turns, more aces. */
+/** @param {Player} p */
+export function applyWeekly(p, { mods, wavePlan }) {
+  const fx = weeklyEffectsFor(mods, packRuntime.modPool);
+  p._weeklyMods = mods;
+  p._weeklyEffects = fx;
+  p._weeklyAces = fx.extraAces || 0;
+  p._weeklyWavePlan = wavePlan;
+  capWeeklyAmmo(p, true);
+  p.turnMul *= fx.turnMul ?? 1;
+}
+// Tech purchases reapply caps without replenishing spent ammunition.
+/** @param {Player} p */
+export function capWeeklyAmmo(p, refill = false) {
+  const fx = p._weeklyEffects;
+  if (!fx) return;
+  for (const [stock, max] of [['flares', 'maxFlares'], ['missiles', 'maxMissiles']]) {
+    if (fx[stock] == null) continue;
+    p[max] = fx[stock];
+    p[stock] = refill ? p[max] : Math.min(p[stock], p[max]);
+  }
 }
 
 /* ---------------- one step of the flight ---------------- */

@@ -1,6 +1,6 @@
 /* The Daily and the Weekly promise everyone the same fight. Flies one seed the way different players would: on a slow and on
    a fast screen, with other settings, after another run. Second by second everything must be in the same place. */
-import { launchGame, report } from './lib/boot.mjs';
+import { launchGame, parting, report } from './lib/boot.mjs';
 
 const SECONDS = 30;
 const { page, boot, close } = await launchGame();
@@ -18,11 +18,12 @@ await page.evaluate(() => {
     if (shoots) press('keydown', 'Space');
     press('keydown', 'KeyQ');
     const log = [], arrivals = new Set();
-    for (let frame = 0; frame < seconds * fps + fps && log.length < seconds; frame++) {
-      stepFrames(1, 1 / fps);
+    const stepsToSecond = () => (log.length + 1) * 60 - Math.round(run.time * 60);
+    for (let frame = 0; frame < seconds * fps * 2 && log.length < seconds; frame++) {
+      stepFrames(1, Math.min(1 / fps, stepsToSecond() / 60));   // no picture may jump over the end of a second
       if (game.choosingUpgrade) deployFromTech();
       for (const e of enemies) arrivals.add(e);
-      if (Math.round(run.time * 60) !== (log.length + 1) * 60) continue;
+      if (stepsToSecond()) continue;
       const near = nearestEnemyInFront(-1);
       if (near && shoots) {                 // aims, and uses everything the jet has
         dirToQuat(near.group.position.clone().sub(player.group.position).normalize(), player.group.quaternion);
@@ -59,20 +60,12 @@ const jerk = await page.evaluate(() => {
 });
 await close();
 
-/* Where flight b first differs: the second, what was there and what is there now. */
-function parting(b) {
-  for (const [i, second] of b.log.entries()) {
-    const line = [...first.log[i], '-'].findIndex((was, n) => was !== (second[n] ?? '-'));
-    if (line >= 0) return `second ${i + 1}: ${first.log[i][line]} / ${second[line]}`;
-  }
-  return '';
-}
-const same = (who, b) => [`${who} gets the same fight${parting(b) && ', but from ' + parting(b)}`, !parting(b)];
+const same = (who, b) => { const where = parting(first.log, b.log); return [`${who} gets the same fight${where && ', but from ' + where}`, !where]; };
 const met = peaceful.met.length;
 console.log(`${first.met.length} enemies, ${first.kills} kills, ${first.hits} of ${first.shots} rounds hit; the peaceful pilot met ${met}`);
 report('repeat', [
   [`${SECONDS} s of real fighting`, first.log.length === SECONDS && first.kills > 5 && first.hits > 20],
-  ['another seed gives another fight', !!parting(other)],
+  ['another seed gives another fight', !!parting(first.log.slice(0, 10), other.log)],
   same('a fast screen with harder settings, after another run,', fast),
   same('a slow screen with low graphics and easier settings', slow),
   [`movement is smooth between two steps: usually ${jerk.toFixed(2)}% faster or slower from one picture to the next`, jerk < 1],

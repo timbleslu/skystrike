@@ -9,7 +9,7 @@ import { jetText, t, techText, tf } from './i18n.js';
 import { audio } from './audio.js';
 import { clock } from './engine.js';
 import { g, showBanner } from './ui-hud.js';
-import { capWeeklyAmmo } from './ui-flow.js';
+import { capWeeklyAmmo } from './player.js';
 import { openLevelMap } from './ui-campaign.js';
 import { isTouchEnabled } from './controls.js';
 

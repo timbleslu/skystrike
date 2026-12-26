@@ -12,11 +12,10 @@ import { SHAPES } from './airframes.js';
 import { buildHeroJet, loadJetModel } from './models.js';
 import { rival } from './enemies/rival.js';
 import {
-  achEarned, ACHIEVEMENTS, buyJet, buyPatch, buyPerk, buySkin, buySlot2, EMBLEMS, emblemUnlocked, jetCost, jetPaint, jetUnlocked, meta, META_BY_ID,
-  META_PERKS, perkCost, perkLevel, perkMaxed, perkUnlocked, resolveSkin, sanitizeCallsign, selectedSkin, setCallsign, setEmblem, setSkin, skinCost, skinOwned,
-  SKINS, SLOT2_COST, slot2Unlocked, spBalance
+  achEarned, ACHIEVEMENTS, buyJet, buyPatch, buyPerk, buySkin, buySlot2, EMBLEMS, emblemUnlocked, jetCost, jetPaint, jetUnlocked, meta, META_BY_ID, META_PERKS,
+  perkCost, perkLevel, perkMaxed, perkUnlocked, resolveSkin, sanitizeCallsign, selectedSkin, setCallsign, setEmblem, setSkin, skinCost, skinOwned, SKINS,
+  SLOT2_COST, slot2Unlocked, spBalance, unlockedJetIds
 } from './meta.js';
-import { specialSlot } from './specials.js';
 import { g, isShown, showBanner } from './ui-hud.js';
 import { bindTechControls } from './ui-tech.js';
 import { redeployRun, returnToHangar, startBossRush, startDaily, startGame, startWeekly } from './ui-flow.js';
@@ -24,7 +23,7 @@ import { openOperationsSelect } from './ui-campaign.js';
 import { isTouchEnabled } from './controls.js';
 import { tutorial } from './tutorial.js';
 import { applyLang, bindSettings, changeSetting, setTxt, updateBest, updateSpHud } from './ui-settings.js';
-import { startRange } from './range.js';
+import { startRange } from './ui-range.js';
 
 export function renderKillBoard() {
   const list = g('rbList'); if (!list || !rival) return;
@@ -161,12 +160,6 @@ export function initOnboarding() {
 function chooseJet(i) { if (i !== settings.selectedJet) { selectJet(i); audio.ui('jet'); } }
 export function cycleJet(dir) { chooseJet((settings.selectedJet + dir + JETS.length) % JETS.length); }
 
-function unlockedJetIds() { return JETS.filter(j => jetUnlocked(j.id)).map(j => j.id); }
-// OVERCLOCK and GHOST PROTOCOL only speed up slot 1.
-export function equipSpecial2(p, id, currentJetId) {
-  if (!p) return;
-  p.special2 = specialSlot(isEquippableSpecial(id, unlockedJetIds(), JETS, currentJetId) ? id : null);
-}
 function setSpecial2(id) {
   settings.special2Id = id || null;
   saveSettings();

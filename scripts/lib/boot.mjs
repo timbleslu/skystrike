@@ -112,6 +112,16 @@ export const settleScreen = page => page.evaluate(() => Promise.all(document.get
   .filter(a => a.effect.getComputedTiming().endTime !== Infinity)
   .map(a => a.finished.catch(() => {}))));
 
+/* Two flights recorded as a list of lines per second: where the second one first differs, or '' if it never does. */
+export function parting(first, second) {
+  for (let i = 0; i < Math.max(first.length, second.length); i++) {
+    const was = [...first[i] ?? [], '-'], is = [...second[i] ?? [], '-'];
+    const line = was.findIndex((text, n) => text !== is[n]);
+    if (line >= 0) return `second ${i + 1}: ${was[line]} / ${is[line] ?? '-'}`;
+  }
+  return '';
+}
+
 /* Prints one line per check and fails the gate if any did not hold. Each check is [name, passed]. */
 export function report(gate, checks) {
   const failed = checks.filter(([, pass]) => !pass);

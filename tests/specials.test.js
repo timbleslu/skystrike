@@ -1,16 +1,13 @@
 // Special abilities: what each one does for the player and for a wingman, and which ones fit the second slot.
-import './lib/blank-page.js';
 import assert from 'node:assert';
 import * as THREE from '../vendor/three.module.min.js';
 import { equippableSpecials, isEquippableSpecial } from '../js/core.js';
 import { JETS } from '../js/roster.js';
 import { decoys, enemies, missiles, player, startRun, wingmen } from '../js/state.js';
-import { buildAssets } from '../js/engine.js';
 import { createEnemy } from '../js/enemies/index.js';
 import { spawnMissile } from '../js/combat.js';
 import { createPlayer } from '../js/player.js';
 import { SPECIALS, specialSlot, useSpecial, wingmanSpecial } from '../js/specials.js';
-import { cacheEl } from '../js/ui-hud.js';
 import { spawnWingman } from '../js/wingmen.js';
 
 const ROSTER = [
@@ -67,8 +64,6 @@ assert.strictEqual(specialSlot('FT-1').id, null, 'a jet without an ability leave
 assert.strictEqual(specialSlot(null).id, null, 'nothing equipped leaves the slot empty');
 
 // One enemy 300 m ahead, one of its missiles beside it.
-buildAssets();
-cacheEl();
 startRun('endless', 1);
 function scene() {
   createPlayer(0);

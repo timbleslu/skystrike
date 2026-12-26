@@ -13,7 +13,7 @@ import { spawnEnemy } from './enemies/index.js';
 import { rivalDue } from './enemies/rival.js';
 import { landPoint, startObjectives } from './missions.js';
 import { resetAwacs } from './combat.js';
-import { opById } from './ui-campaign.js';
+import { opById } from './opmap.js';
 
 const SPAWN_PER_FRAME = 2;
 

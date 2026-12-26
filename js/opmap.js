@@ -192,6 +192,8 @@ export const OPERATIONS = [
   },
 ];
 
+export const opById = id => OPERATIONS.find(op => op.id === id);
+
 // Mission-card blurb key: explicit lvl.missionBlurbKey, else nameKey with '.name' → '.blurb'.
 /** @param {Level} lvl */
 export function levelBlurbKey(lvl) {

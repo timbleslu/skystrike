@@ -11,7 +11,8 @@ import { levelRunDelta, runKills, STAR_KILL_FRAC, starCondLive } from './meta.js
 import { allies, fmtClock, objectiveText, playerAGL } from './missions.js';
 import { lowHull } from './combat.js';
 import { projectPoint, weatherLabel } from './ui-hud.js';
-import { drawRangeHud, drawRangeSight, rangeRun } from './range.js';
+import { rangeRun } from './range.js';
+import { drawRangeHud, drawRangeSight } from './ui-range.js';
 
 // projectPoint outs (no per-call alloc). Each call site owns one while its result is live.
 const _spA = {}, _spB = {}, _spC = {}, _spRing = {}, _spEnemy = {}, _spMsl = {};

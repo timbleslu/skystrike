@@ -4,6 +4,7 @@
    rivalLevel first. */
 import { loadHealed, store } from './storage.js';
 import { isOpUnlocked, levelState, markLevelCleared, pruneCampaign, vetRank } from './core.js';
+import { JETS } from './roster.js';
 import { settings } from './prefs.js';
 import { OPERATIONS } from './opmap.js';
 
@@ -412,6 +413,7 @@ export function buyPerk(id) {
 }
 
 const JET_LOCK_COST = 250;
+export function unlockedJetIds() { return JETS.filter(jet => jetUnlocked(jet.id)).map(jet => jet.id); }
 export function jetUnlocked(key) { return settings.devUnlockAll || !!(meta && meta.jets[key]); }
 export function jetCost(key) { return JET_LOCK_COST; }
 export function buyJet(key) {

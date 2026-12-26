@@ -1,22 +1,15 @@
 /* SKYSTRIKE — ui-campaign.js: campaign screens: theater, dossier, sortie map, briefing and debriefs; starts and ends a level. */
-import {
-  CAMPAIGN_REPLAY_REWARDS, captureSnapshot, floorH, grantLevelRewards, levelSlots, nextSlotIdx, pad2, rollbackSnapshot, slotCount, slotLetter, slotMembers,
-  terrainH
-} from './core.js';
+import { CAMPAIGN_REPLAY_REWARDS, grantLevelRewards, levelSlots, nextSlotIdx, pad2, rollbackSnapshot, slotCount, slotLetter, slotMembers } from './core.js';
+import { anySeed } from './random.js';
 import { JETS } from './roster.js';
 import { settings } from './prefs.js';
-import { game, player, resetFlight, run, setMission, setPlayer, setSortie, sortie } from './state.js';
-import { refillAmmo } from './upgrades.js';
+import { game, player, run, sortie } from './state.js';
 import { t, tf } from './i18n.js';
 import { audio } from './audio.js';
 import { applyTimeOfDay, buildGroundObjects, clock } from './engine.js';
-import { setWeather } from './weather.js';
-import {
-  campaignClearLevel, campaignLevelState, campaignOpUnlocked, levelConds, levelRunDelta, meta, runKills, saveMeta, snapshotRunCounters, starCondMet
-} from './meta.js';
-import { levelBlurbKey, OPERATIONS } from './opmap.js';
+import { campaignClearLevel, campaignLevelState, campaignOpUnlocked, levelConds, levelRunDelta, meta, runKills, saveMeta, starCondMet } from './meta.js';
+import { levelBlurbKey, opById, OPERATIONS } from './opmap.js';
 import { fmtClock, sweepKills } from './missions.js';
-import { resetAwacs } from './combat.js';
 import { currentCampaignLevel } from './waves.js';
 import { loadJetModel } from './models.js';
 import { loadProps } from './props.js';
@@ -24,13 +17,12 @@ import { showScreen } from './nav.js';
 import {
   clearComms, dismissMissionCard, g, hideLoading, hideOutroStamp, radioKey, showBanner, showLoading, showMissionIntro, showOutroStamp
 } from './ui-hud.js';
-import { openTechScreen } from './ui-tech.js';
+import { openTechScreen, resetDraftState } from './ui-tech.js';
 import { hangarPreview, launchBlocked } from './ui-hangar.js';
-import { clearArenaEntities, endRun, newRunPlayer, refreshBossRushEntry, resetRunWorld, returnToHangar, wireBtn } from './ui-flow.js';
+import { clearArenaEntities, endRun, refreshBossRushEntry, returnToHangar, wireBtn } from './ui-flow.js';
 import { setTxt } from './ui-settings.js';
-import { spawnWingman } from './wingmen.js';
+import { startFight, startLevel } from './fight.js';
 
-export const opById = id => OPERATIONS.find(o => o.id === id);
 export const condText = c => tf('stars.cond.' + c.type, { n: c.n || 0 });
 function operationComplete(result) {
   if (game.state !== 'playing') return;
@@ -39,13 +31,6 @@ function operationComplete(result) {
   showBanner(t('banner.operationComplete'));
   endRun(t('banner.operationComplete'), true, result);
   refreshBossRushEntry();
-}
-
-// clear the live arena between levels but KEEP the player (clearArena nulls the player; we don't want that)
-function clearCampaignArena() {
-  clearArenaEntities();
-  setMission(null);
-  clearComms();
 }
 
 const FAIL_REASONS = ['shotDown', 'assetLost', 'convoyLost', 'timeUp', 'bomberEscaped', 'courierEscaped', 'objective'];
@@ -73,37 +58,6 @@ function levelDebriefStats(lr) {
   const acc = (lr.shots || 0) > 0 ? Math.round((lr.hits || 0) / lr.shots * 100) : 0;
   const secs = Math.max(0, Math.round(lr.timeSecs || 0));
   return { kills: kills, acc: acc, time: fmtClock(secs), dmg: Math.round(lr.damageTaken || 0) };
-}
-
-function freshSortie(p) {
-  if (!p || !p.group) return;
-  p.group.position.set(0, terrainH(0, 3200) + 950, 3200);
-  p.group.quaternion.identity();
-  if (p.vel) p.vel.set(0, 0, -1);
-  p.speed = p.stats.minSpeed * 1.5; p.throttle = 0.6;
-  p.pitchRate = 0; p.yawRate = 0; p.rollRate = 0;
-  if (p.special) p.special.cd = 0;
-  if (p.special2) p.special2.cd = 0;
-  p.gunCd = 0; p.missileCd = 0; p.flareCd = 0; p.firingT = 0; p.gunHeat = 0; p.gunLocked = false; p.barrelRoll = null;
-  p.invuln = 0; p.jammer = 0; p.slow = 0; p.overdrive = 0; p.empBurst = 0; p.stealthField = 0;
-  p.lockedTarget = null; p.lockTarget = null; p.lockProgress = 0; p.combo = 0; p.comboTimer = 0;
-  p.hp = p.maxHp; if (p.maxShield) p.shield = p.maxShield;
-  refillAmmo(p);
-  resetAwacs();
-}
-
-/** @param {Level} lvl */
-function resetArenaForLevel(lvl) {
-  clearCampaignArena();   // idempotent: tears down enemies/projectiles/particles/mission (keeps the player)
-  applyTimeOfDay(lvl.tod);
-  setWeather(lvl.weather);
-  buildGroundObjects();
-  freshSortie(player);
-  // Approach over the bay. The normal ridge launch is already ~650 m over radar.
-  const phase = lvl.objectives?.[sortie.startPhase];
-  if (phase?.type === 'PENETRATE') {
-    player.group.position.set(0, floorH(0, 1800) + Math.min(180, phase.ceiling * 0.65), 1800);
-  }
 }
 
 const CW_ICON = {
@@ -330,39 +284,24 @@ function campaignLoadoutSummary(opId) {
   return parts.join('  ·  ');
 }
 
-function enterOperationRun(opId) {
-  clearCampaignArena();
-  setPlayer(null);
-  resetRunWorld('campaign');
-  newRunPlayer(settings.selectedJet, true);
-  game.campaignPlayerOpId = opId;
-}
-
 export function launchLevel(opId, idx, checkpoint = null) {
-  const op = opById(opId); if (!op) return;
-  const lvl = op.levels[idx]; if (!lvl) return;
+  const op = opById(opId), lvl = op?.levels[idx]; if (!lvl) return;
   if (launchBlocked()) { showBanner(t('meta.buyNeeded')); audio.ui('deny'); return; }
   hangarPreview.clear();
   showLoading();
-  if (game.campaignPlayerOpId !== opId || !player) enterOperationRun(opId);
-  game.campaignOpId = opId; game.campaignLevelIdx = idx;
+  clearArenaEntities();
+  if (game.campaignPlayerOpId !== opId || !player) {
+    startFight(settings.selectedJet, 'campaign', anySeed());
+    resetDraftState();
+    game.campaignPlayerOpId = opId;
+  }
+  applyTimeOfDay(lvl.tod);
+  startLevel(opId, idx, checkpoint);
   player.group.visible = true;
-  setSortie({
-    snapshot: captureSnapshot(player), base: snapshotRunCounters(run), checkpoint,
-    elapsed: checkpoint ? checkpoint.elapsed : 0, startPhase: checkpoint ? checkpoint.phase : 0,
-    noSupport: checkpoint ? checkpoint.noSupport : !!lvl.noSupport,
-    squadronNext: checkpoint ? checkpoint.squadronNext : 0,
-    conditions: levelConds(lvl),
-  });
-  if (checkpoint) Object.assign(run, checkpoint.counters);
-  resetFlight();
-  game.waveTimer = 1.4;
-  game.campaignMode = true;
-  resetArenaForLevel(lvl);
+  buildGroundObjects();
   showScreen('playing'); game.paused = false;
   audio.ui('launch');
-  if (clock) clock.getDelta();
-  if (run.rules.startWingman) spawnWingman();
+  clock.getDelta();
   hideLoading();
   showMissionIntro(op, idx, lvl);
 }
@@ -389,7 +328,7 @@ export function campaignLevelComplete() {
   // Intermediate clears keep the player and defer SP until operation victory.
   game.state = 'dead';
   audio.stopEngine();
-  clearCampaignArena();
+  clearArenaEntities();
   showLevelCleared(opId, idx, lvl, rw, firstClear, result);
 }
 
@@ -457,6 +396,6 @@ function campaignLevelFailed(reason) {
   }
   sortie.snapshot = null;
   if (player) player.group.visible = true;
-  clearCampaignArena();
+  clearArenaEntities();
   showLevelFailed(opId, idx, lvl, reason || 'objective', lr);
 }

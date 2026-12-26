@@ -36,3 +36,5 @@ export const randInt = (a, b) => Math.floor(rand(a, b + 1));
 
 export const vary = (a = 0, b = 1) => a + Math.random() * (b - a);
 export const varyInt = (a, b) => Math.floor(vary(a, b + 1));
+/* For a run whose seed nobody has chosen. */
+export const anySeed = () => varyInt(0, 0x7ffffffe);

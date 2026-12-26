@@ -16,7 +16,7 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 | `npm run typecheck` | Type check alone (0.3 s): misspelled fields, missing imports and functions, wrong arguments, unused names in `js/` |
 | `npm run verify` | ALL headless browser gates `scripts/verify-*.mjs`, four at a time (~40 s, retries a failure once, logs in `.scratch/gates/`) — **merge gate**. `npm run verify -- runs weekly` runs only those two |
 | `node scripts/verify-<name>.mjs` | one gate. `GATE_SHOTS=1` also saves its pictures to `.scratch/gates/` |
-| `node scripts/verify-campaign.mjs [op:idx] [passive]` | campaign bot — all missions, or one (`sarai:2`) |
+| `node tests/campaign-flight.test.js sarai:2 [passive]` | A bot flies one campaign mission (operation:index) in 0.2 s and tells what happens when. `npm test` flies them all |
 | `node scripts/bench-flight.mjs medium --paired` | Seeded 960×540 render benchmark with hull batching off/on/on/off. Each pair of values is median and p95. |
 | `npm run check` | test + verify |
 | `node scripts/i18n.mjs get\|set\|rm\|apply\|check` | edit/inspect strings without opening `js/lang/*` (see Recipes) |
@@ -65,12 +65,12 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 | `fx-flip.js` · `props.js` | Flipbook sprites from `assets/fx` (explosion, smoke, flak, splash; procedural fallback until loaded) · Blender models (`assets/models`, names per `assets/MANIFEST.json`, units and vegetation share adjacent WebP atlases): trees/rocks/towns per biome (`loadProps`), swapped into `buildGroundObjects`, ground/mission units via `unitModel()` (box-model fallback while loading), missiles via `UNIT_MODELS.aam`. Blender sources: `scripts/blender/{veg,rocks,town,units,ordnance,fx,jet_detail}.py` |
 | `airframes.js` · `roster.js` | Jet geometry spec `SHAPES` · jet roster `JETS` |
 | `enemies/` | One file per enemy with everything about it: numbers, looks, reward, how it arrives, how it fights. `index.js` lists them (`KINDS`) and has `spawnEnemy(id)`, `createEnemy(id, pos)`, `updateEnemies(dt)` · `fighter.js` is the dogfight every jet flies · `common.js` shared flying, weapons, places · `rival.js` also stores the nemesis |
-| `fight.js` | One step of the fight, `stepFlight`: rules only. A test fills `pilot` and calls it |
+| `fight.js` | How a fight starts (`startFight`, `startLevel`) and one step of it, `stepFlight`. A test calls these and fills `pilot`, no browser needed: `tests/fight.test.js` |
 | `player.js` · `specials.js` | The player's jet: `createPlayer`, and how it flies by what `pilot` asks for · `SPECIALS`: per jet its special ability, the wingman version, sound, cooldown and passive |
 | `models.js` | `buildEnemy`, `buildAlly`, `buildWingman` (cached opaque hull batches on non-hero jets), detailed jet models (`JET_MODELS`): `buildHeroJet` flies the drawn form until the file has arrived, then wears the model |
 | `combat.js` | Guns, missiles and flares, pickups, damage, lock-on (`selectLock`) and gun target, `killEnemy`, AWACS calls |
 | `waves.js` | What attacks and when: `nextWave`/`handleWaves`, `queueEnemy(id, n)`, strike sites, Boss Rush |
-| `range.js` | Training range passes, moving targets, HUD, scoring and per-jet records. Uses `run.time` and bypasses progression. |
+| `range.js` · `ui-range.js` | Training range: passes, moving targets, scoring · launch, HUD, result and per-jet records |
 | `main.js` · `smooth.js` · `view.js` | Game loop `animate` · movement between two steps · the models of everything in the fight: one row of `SHOWN` per sort of thing (`build`, `light`, `draw`), `lookOf(thing)` for gates |
 | `wingmen.js` | Wingmen and CCA drones, orders, steering and weapons |
 | `meta.js` | Persistent progression (SP, jets, skins, perks, achievements, stars, campaign saves) |
@@ -89,7 +89,7 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 ## Conventions (the non-obvious ones)
 - **New fields:** add any new field on a player, enemy, missile, mission or level to `types.d.ts` with a short note. A function that takes one says so: `/** @param {Enemy} e */`.
 - **Allies vs enemies:** friendly mission units live in `allies` (missions.js), never in `enemies` — enemies are anything lockable/shootable.
-- **Rules and pictures are apart:** a rule never makes, moves, colours or removes a model. To it a jet, a missile or a crate is a place (`placeAt(pos)` in `.group`/`.mesh`, type `Place`); `view.js` hangs the model there and frees it once the thing has left its list. A rule tells what happened with `cue.x(…)`/`sound.x(…)` and never gets an answer; a new cue is one entry in `stage.js`, a new sound one in `audio.js`.
+- **Rules and pictures are apart (test-enforced):** `fight.js` and all it imports never touch the page, a sound or a model. To it a jet, a missile or a crate is a place (`placeAt(pos)` in `.group`/`.mesh`, type `Place`); `view.js` hangs the model there and frees it once the thing has left its list. A rule tells what happened with `cue.x(…)`/`sound.x(…)` and never gets an answer; a new cue is one entry in `stage.js`, a new sound one in `audio.js`.
 - **Time:** in-flight rules and timers read `run.time` (seconds flown this run, stops while paused), never the real clock (test-enforced for rule files).
 - **What an enemy is:** ask its definition (`e.kind.boss`, `e.kind.ground`, `e.kind.points` …), never compare names. A new difference between enemies is a new `EnemyKind` field in `types.d.ts`.
 - **Scratch vectors:** `t1…tA`/`q1/q2` are shared; a hot function that needs scratch while callers may pass one of those as an argument gets its OWN file-local scratch (`explode` → `_xpV`). Reused output objects (`hudViewState`, `projectPoint(pos, out)`) are same-frame only.
@@ -102,7 +102,7 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 ## Recipes
 - **Add a string:** `node scripts/i18n.mjs set <key> --en "…" --zh "…" --ko "…"`, render with `t('<key>')` (dynamic keys keep a literal prefix, e.g. `'fail.tip.' + x`). `npm test` enforces EN/ZH/KO parity, `{placeholder}` parity, and that every literal `t('…')` key exists; `i18n.mjs check` also lists unused keys. Edit aircraft fields and tech, progression and skin rows by hand in `js/lang/messages.js`.
 - **Add a setting:** a `SETTINGS` row in `prefs.js`, a control with `data-setting="<id>"` in `index.html` (checkbox, slider, select, or a group of `data-value` buttons), its label text. Saving, loading and showing it need no code. If it must take effect at once, add it to `AFTER_CHANGE` in `ui-settings.js`.
-- **Add/tune a level or radio line:** `docs/level-authoring.md` → `node scripts/verify-campaign.mjs <op:idx>`.
+- **Add/tune a level or radio line:** `docs/level-authoring.md` → `node tests/campaign-flight.test.js <op:idx>`.
 - **Add a mission verb:** pure machine in `missions.js` `MISSIONS` + `planPhase` fields + props in `spawnMissionProps`; test in `tests/missions.test.js`; star defaults in meta.js `STAR_TYPE_CONDS`.
 - **Add an enemy:** `js/enemies/<name>.js` with a `<name>Kind` function (start from the nearest one: `...fighterKind()`), a line in `KINDS`, a `modulepreload` line, its strings; then `queueEnemy('<name>')` where it should attack. Its looks are in the same file: `model` or `shapes`, `paint`, `trail`, `thrust(e)`, and `draw(e, model, dt)` for what else moves or glows. `verify-enemies` flies, pays and removes every one in the list.
 - **Add a jet:** `roster.js` `JETS` + `airframes.js` `SHAPES` (+ `.glb` in models.js `JET_MODELS`) + `jet.<id>.*` strings + its special and passive in `specials.js` `SPECIALS`; check with `jets-sheet.mjs`.

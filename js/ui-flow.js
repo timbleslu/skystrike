@@ -1,14 +1,11 @@
 /* SKYSTRIKE — ui-flow.js: starts and ends a flight: launch, retry, debrief, rewards and the way back to the hangar. */
 import { store } from './storage.js';
-import { betterTime, dailySeedFor, pad2, weekIdFor, weeklyEffectsFor, weeklyModifiers, weeklySeedFor, weeklyWavePattern } from './core.js';
-import { makeRng, varyInt } from './random.js';
+import { betterTime, dailySeedFor, pad2, weekIdFor, weeklyModifiers, weeklySeedFor, weeklyWavePattern } from './core.js';
+import { anySeed, makeRng } from './random.js';
 import { JETS } from './roster.js';
 import { isReturningPlayer, settings } from './prefs.js';
 import { packRuntime } from './content-packs.js';
-import {
-  bullets, decoys, enemies, flares, game, loots, missiles, pendingSpawns, player, resetFlight, run, setMission, setPlayer, setSortie, SHARED_RULES, startRun,
-  wingmen
-} from './state.js';
+import { game, player, run, setPlayer, setSortie, wingmen } from './state.js';
 import { prefersReducedMotion } from './theme.js';
 import { clearFeedback } from './feedback.js';
 import { t, tf } from './i18n.js';
@@ -17,56 +14,38 @@ import { musicSting } from './music.js';
 import {
   applyTimeOfDay, buildGroundObjects, camera, clearGroundObjects, clock, H, h2d, makePlatform, radarCanvas, radarCtx, removePlatform, timeOfDay, W
 } from './engine.js';
-import { resetWeather } from './weather.js';
 import { explode, particles, releaseParticle } from './effects.js';
 import { clearRibbons } from './trails.js';
-import { createPlayer } from './player.js';
-import { clearLocks } from './enemies/common.js';
 import { rival } from './enemies/rival.js';
 import {
-  applyMetaPerks, bankSP, bestStars, checkAchievements, evalStarsFor, gradeRun, jetCost, jetUnlocked, meta, recordWeeklyBest, runKills, saveMeta, spAward,
-  spBalance, stampVeterancy, starCondMet, STARTER_JETS, weeklyBest
+  bankSP, bestStars, checkAchievements, evalStarsFor, gradeRun, jetCost, jetUnlocked, meta, recordWeeklyBest, runKills, saveMeta, spAward, spBalance,
+  stampVeterancy, starCondMet, STARTER_JETS, weeklyBest
 } from './meta.js';
-import { clearAllies, fmtClock } from './missions.js';
-import { resetAwacs } from './combat.js';
+import { fmtClock } from './missions.js';
 import { spawnBossRushBoss } from './waves.js';
 import { clearHud } from './hud.js';
 import { hideAllScreens, showScreen } from './nav.js';
-import { countUp, el, g, hideMissionIntro, hideOutroStamp, putStyle, replayClass, showBanner } from './ui-hud.js';
+import { clearComms, countUp, el, g, hideMissionIntro, hideOutroStamp, putStyle, replayClass, showBanner } from './ui-hud.js';
 import { startTutorial, tutorial } from './tutorial.js';
 import { resetDraftState } from './ui-tech.js';
-import { closeManual, dropPreviewJet, EMBLEM_GLYPHS, equipSpecial2, hangarPreview, launchBlocked, renderKillBoard, selectJet } from './ui-hangar.js';
+import { closeManual, dropPreviewJet, EMBLEM_GLYPHS, hangarPreview, launchBlocked, renderKillBoard, selectJet } from './ui-hangar.js';
 import { beginCampaignEnd, condText, cwEsc, openOperationsSelect } from './ui-campaign.js';
 import { saveBest, setTxt, updateBest } from './ui-settings.js';
-import { beginRange, finishRange, leaveRange, rangeRun, startRange } from './range.js';
-import { spawnWingman } from './wingmen.js';
+import { rangeRun } from './range.js';
+import { finishRange, leaveRange, showRange, startRange } from './ui-range.js';
+import { clearSky, startFight } from './fight.js';
 
 export function wireBtn(id, label, fn) { const b = g(id); if (b) { b.textContent = label; b.onclick = fn; } return b; }
 function closeUpgrade() { game.choosingUpgrade = false; g('upgrade').classList.remove('show'); }
-// shared by Endless/Daily/Weekly/Boss-rush startGame and a new operation run
-export function newRunPlayer(i, perks) {
-  createPlayer(i);
-  if (perks) applyMetaPerks(player);
-  equipSpecial2(player, settings.special2Id, JETS[i].id);
-}
-export function resetRunWorld(mode, seed = randomSeed()) {
-  startRun(mode, seed, mode === 'daily' || mode === 'weekly' ? SHARED_RULES : settings);
-  resetWeather();
-  buildGroundObjects();
-  resetDraftState();
-  resetAwacs();
-}
-const randomSeed = () => varyInt(0, 0x7ffffffe);
-// THE per-arena entity teardown (enemies, projectiles, particles, decoys, wingmen + spawn/HUD queues),
-// shared by clearArena (→ hangar), clearCampaignArena (between levels) and startGame. Keeps the player.
+/* Takes the last fight out of the sky and off the screen. The player stays. */
 export function clearArenaEntities() {
-  if (player) for (const e of enemies) clearLocks(e);
-  for (let i = 0; i < particles.length; i++) releaseParticle(particles[i].mesh);   // pooled sprites stay warm for the next arena
+  clearSky();
+  for (const p of particles) releaseParticle(p.mesh);   // pooled sprites stay warm for the next arena
+  particles.length = 0;
   clearRibbons();
-  enemies.length = wingmen.length = bullets.length = missiles.length = flares.length = loots.length = particles.length = decoys.length = 0;
-  pendingSpawns.length = 0; clearHud(); clearFeedback();
-  clearAllies();
-  game.campaignEnd = null;
+  clearHud();
+  clearFeedback();
+  clearComms();
   hideOutroStamp();
   hideMissionIntro();
 }
@@ -111,7 +90,7 @@ export function returnToHangar() {
 // belongs to the run, even through a checkpoint retry or the last boss debrief.
 export function startGame(i, mode = settings.opMode ? 'campaign' : 'endless', challenge) {
   const seeded = mode === 'daily' || mode === 'weekly';
-  const rush = mode === 'bossRush', training = mode === 'range';
+  const rush = mode === 'bossRush';
   if (game.state !== 'hangar') return;
   if (!seeded && !jetUnlocked(JETS[i].id)) { showBanner(tf('meta.jetLocked', { c: jetCost(JETS[i].id) })); audio.ui('deny'); return; }
   if (!seeded && !rush && launchBlocked()) { showBanner(t('meta.buyNeeded')); audio.ui('deny'); return; }   // previewing an UNOWNED skin → must BUY it first (weekly uses the seed jet, not the hangar preview)
@@ -123,20 +102,16 @@ export function startGame(i, mode = settings.opMode ? 'campaign' : 'endless', ch
   closeManual();
   dropPreviewJet();
   removePlatform();
-
   clearArenaEntities();
-  resetFlight();
-  setMission(null);
   closeUpgrade();
-  resetRunWorld(mode, challenge?.seed);
-  newRunPlayer(i, !rush && !training);   // boss-rush is a FIXED loadout — no meta perks
-  if (mode === 'weekly') applyWeeklyMods(player, challenge);
+  startFight(i, mode, challenge?.seed ?? anySeed(), challenge);
+  buildGroundObjects();
+  resetDraftState();
   showScreen('playing');
   audio.ui('launch');
-  if (training) return beginRange();
+  if (mode === 'range') return showRange();
   if (!rush && !isReturningPlayer && !tutorial.done) startTutorial();
   else if (el.tut) el.tut.classList.remove('show');
-  if (run.rules.startWingman) spawnWingman();
   showBanner(t('banner.getReady'));
 }
 export function redeployRun() {
@@ -324,27 +299,6 @@ export function weeklyThisWeek() {
 }
 function weeklyModNames(ids) {
   return (ids || []).map(id => t('weekly.mod.' + id)).join('  ·  ');
-}
-// Tech purchases reapply caps without replenishing spent ammunition.
-/** @param {Player} p */
-export function capWeeklyAmmo(p, refill = false) {
-  const fx = p._weeklyEffects;
-  if (!fx) return;
-  for (const [stock, max] of [['flares', 'maxFlares'], ['missiles', 'maxMissiles']]) {
-    if (fx[stock] == null) continue;
-    p[max] = fx[stock];
-    p[stock] = refill ? p[max] : Math.min(p[stock], p[max]);
-  }
-}
-/** @param {Player} p */
-function applyWeeklyMods(p, { mods, wavePlan }) {
-  p._weeklyMods = mods;
-  const fx = weeklyEffectsFor(mods, packRuntime.modPool);
-  p._weeklyEffects = fx;
-  p._weeklyAces = fx.extraAces || 0;
-  p._weeklyWavePlan = wavePlan;
-  capWeeklyAmmo(p, true);
-  if (fx.turnMul != null)  { p.turnMul = (p.turnMul || 1) * fx.turnMul; }
 }
 export function refreshWeeklyEntry() {
   const wk = weeklyThisWeek();

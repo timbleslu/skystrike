@@ -14,6 +14,7 @@ import { openTechScreen } from './ui-tech.js';
 import { bossRushComplete, gameOver } from './ui-flow.js';
 import { beginCampaignEnd } from './ui-campaign.js';
 import { haptic } from './controls.js';
+import { finishRange } from './ui-range.js';
 
 const dust = new THREE.Vector3();
 
@@ -63,4 +64,5 @@ export const stage = {
   gameOver,
   levelOver: beginCampaignEnd,
   bossRushWon: bossRushComplete,
+  rangeOver: finishRange,
 };

@@ -1,14 +1,11 @@
 // Exercise actual player and wingman weapons with repeatable spread and target order.
-import './lib/blank-page.js';
 import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.min.js';
 import { loadDice, seedDice } from '../js/random.js';
 import { deployFlares, lureFor, spawnMissile } from '../js/combat.js';
-import { buildAssets } from '../js/engine.js';
 import { JETS } from '../js/roster.js';
 import { specialSlot, useSpecial, wingmanSpecial } from '../js/specials.js';
 import { enemies, flares, missiles, run, setPlayer } from '../js/state.js';
-import { cacheEl } from '../js/ui-hud.js';
 import { wingmanDeployFlares } from '../js/wingmen.js';
 
 const V = THREE.Vector3;
@@ -21,8 +18,6 @@ ally.logicQuat.setFromEuler(new THREE.Euler(-0.5, 0.3, 0));
 ally.target = enemies[0];
 Object.assign(player, { mslEvade: 0, missileDmgMul: 1.3, wingDmgMul: 1.4, mslSwarm: 0, flarePro: true });
 setPlayer(player);
-buildAssets();
-cacheEl();
 seedDice(183);
 
 spawnMissile(new V(), new V(0, 0, -1), null, true, 1);

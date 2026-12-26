@@ -5,15 +5,16 @@ missions on any path, 2 branch points). Every mission is built around ONE signat
 barrage, chase, betrayal, …) and is a scripted sequence of 2–4 **beats** (`objectives` phases) with a
 mid-mission twist (`events`) and a checkpoint. Story lives in the radio, not the briefing: keep `blurb` to
 2–3 sentences. You can add or retune a level without touching
-engine code: edit the row, add its strings, run the campaign gate.
+engine code: edit the row, add its strings, let the bot fly it.
 
 ## Workflow (add / change a level)
 1. Edit the level row in `js/opmap.js` (schema below). **Never renumber or rename `id`s** — saves key on them.
 2. Add strings with the CLI, all three languages in one call (no need to open `js/lang/*.js`):
    `node scripts/i18n.mjs set comms.xx.1 --en "…" --zh "…" --ko "…"`
-3. `node scripts/verify-campaign.mjs <opId>:<levelIndex>` — the bot must COMPLETE it. ESCORT/DEFEND levels
-   also: `… <opId>:<idx> passive` must FAIL (raiders have to be a real threat).
-4. `npm test` (level-table invariants + every radio line resolves ×3 languages + i18n parity).
+3. `node tests/campaign-flight.test.js <opId>:<levelIndex>` — a bot flies it at once and prints every beat, radio line
+   and banner with its time. It must WIN. In ESCORT/DEFEND levels, `… <opId>:<idx> passive` must lose (raiders have to
+   be a real threat).
+4. `npm test` flies all levels, also from their last checkpoint, and checks the level table and the three languages.
 5. Visual check if you changed screens/HUD: `node scripts/shot-campaign.mjs <label>`.
 
 ## Level row
