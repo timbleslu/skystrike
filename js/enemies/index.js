@@ -4,9 +4,8 @@
 import * as THREE from '../../vendor/three.module.min.js';
 import { dice, randInt } from '../random.js';
 import { enemies, game, run } from '../state.js';
+import { placeAt } from '../vec.js';
 import { cue } from '../cues.js';
-import { makeMarker, scene } from '../engine.js';
-import { buildEnemy } from '../models.js';
 import { damageEnemy } from '../combat.js';
 import { rangeTargetKind } from '../range.js';
 import { aceKind, hostileAceKind, squadronAceKind, turncoatKind } from './aces.js';
@@ -52,7 +51,7 @@ const USUAL = {
   paint: { emissive: 0x3a0606, intensity: 0.7 },
   speed: 0, turnRate: 0, fireCd: 0, missileCd: 0, gunRunCd: 0,
   bulletAmmo: 0, missileAmmo: 0, flareAmmo: 0, flares: 0, roundDmg: 4,
-  missileRadius: 60, counts: ['kills'], holdsWave: true, wingWeight: 1, blip: 4,
+  missileRadius: 60, counts: ['kills'], holdsWave: true, wingWeight: 1, blip: 4, pop: 0.14,
 };
 
 /** @type {Partial<Record<KindId, EnemyKind>>} */
@@ -67,24 +66,21 @@ export function createEnemy(id, pos, opts) {
   const kind = enemyKind(id);
   const shapes = opts?.shape ? [opts.shape] : kind.shapes?.();
   const shapeKey = !shapes ? null : shapes.length > 1 ? shapes[randInt(0, shapes.length - 1)] : shapes[0];
-  const group = buildEnemy(kind, shapeKey), hp = kind.hp(game.wave);
-  scene.add(group); group.position.copy(pos);
+  const hp = kind.hp(game.wave);
   /** @type {Enemy} */
   const e = {
-    kind, group, hp, maxHp: hp, aggressive: false, aimingPlayer: false,
+    kind, group: placeAt(pos), hp, maxHp: hp, aggressive: false, aimingPlayer: false,
     vel: new THREE.Vector3(), speed: roll(kind.speed), turnRate: roll(kind.turnRate),
-    logicQuat: group.quaternion.clone(), bank: 0, baseScale: group.scale.x,
-    fireCd: roll(kind.fireCd), missileCd: roll(kind.missileCd), flareCd: 0, trailT: 0,
+    logicQuat: new THREE.Quaternion(), bank: 0,
+    fireCd: roll(kind.fireCd), missileCd: roll(kind.missileCd), flareCd: 0,
     gunRun: 0, gunRunCd: roll(kind.gunRunCd),
     orbitSign: dice() < 0.5 ? -1 : 1,
     archetype: 'duelist', jinkCd: 0, pincerPartner: null,
-    state: 'engage', alive: true, isInCloud: false, hitFlash: 0,
-    marker: kind.marker == null ? null : makeMarker(kind.marker),
+    state: 'engage', alive: true, isInCloud: false,
     callsign: null, shapeKey,
     bulletAmmo: kind.bulletAmmo, missileAmmo: kind.missileAmmo, flareAmmo: kind.flareAmmo,
     flares: Array.isArray(kind.flares) ? randInt(kind.flares[0], kind.flares[1]) : kind.flares,
   };
-  if (e.marker) scene.add(e.marker);
   run.spawned++;
   enemies.push(e);
   kind.setup?.(e, opts);
@@ -108,11 +104,7 @@ export function updateEnemies(dt) {
 }
 /** @param {Enemy} e */
 function tickStatus(e, dt) {
-  if (e.stun > 0) {
-    e.stun -= dt;
-    e.stunSparkT = (e.stunSparkT || 0) - dt;
-    if (e.stunSparkT <= 0) { e.stunSparkT = 0.08; cue.trail(e.group.position, 0x6cc8ff, 0.7); }
-  }
+  if (e.stun > 0) e.stun -= dt;
   if (e.burnT > 0) {
     e.burnT -= dt;
     e.burnTickT = (e.burnTickT || 0) - dt;

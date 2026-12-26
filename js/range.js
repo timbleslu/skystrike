@@ -1,13 +1,13 @@
 /* SKYSTRIKE — range.js: the training range. It uses the live flight model, weapons and hits; targets, score and clock are its own. */
 import { store } from './storage.js';
-import { clamp, RANGE_PASS_SECONDS, RANGE_PASSES, RANGE_SECONDS, rangeScore, rangeStage } from './core.js';
+import { clamp, RANGE_PASS_SECONDS, RANGE_PASSES, RANGE_SECONDS, rangeScore, rangeStage, terrainH } from './core.js';
 import { settings } from './prefs.js';
 import { enemies, game, player, run } from './state.js';
 import { fwdOf, UPV } from './vec.js';
 import { HUD, HUDFONT, rgba } from './theme.js';
 import { cue, sound } from './cues.js';
 import { jetText, t } from './i18n.js';
-import { H, h2d, terrainH, W } from './engine.js';
+import { H, h2d, W } from './engine.js';
 import { removeEnemy } from './enemies/common.js';
 import { droneKind } from './enemies/drone.js';
 import { createEnemy } from './enemies/index.js';
@@ -67,8 +67,8 @@ function startRangePass() {
 export function rangeTargetKind() {
   return {
     ...droneKind(), hp: () => 1, speed: 0, turnRate: 0, bracket: 'arcs',
+    size: 2, trail: undefined, draw(e, model, dt) { model.rotation.y += dt * 2; },
     setup(e, path) {
-      e.group.scale.setScalar(2);
       e.path = path;
       moveRangeTarget(e, 0);
     },
@@ -90,7 +90,6 @@ function moveRangeTarget(e, dt) {
   pos.y = Math.max(pos.y + rise, terrainH(pos.x, pos.z) + 180);
   if (dt > 0) e.vel.subVectors(pos, e.vel).divideScalar(dt);
   else e.vel.copy(forward).multiplyScalar(150);
-  e.group.rotation.y += dt * 2;
 }
 
 /** @param {Enemy} e */

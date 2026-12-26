@@ -1,17 +1,14 @@
 /* SKYSTRIKE — enemies/fighter.js: the plain fighter, and the dogfight every enemy jet flies. */
-import { clamp, enemyIsAimingPlayer, enemyTacticalState, gunRunCadence, lerp, pickArchetype, pincerSign, shouldJink } from '../core.js';
+import { clamp, enemyIsAimingPlayer, enemyTacticalState, gunRunCadence, lerp, pickArchetype, pincerSign, shouldJink, terrainH } from '../core.js';
 import { dice, rand } from '../random.js';
 import { DIFFS } from '../prefs.js';
 import { enemies, game, player, run, wingmen } from '../state.js';
 import { fwdQ, t1, t2, t3, t4, t5, tA, tLead, UPV } from '../vec.js';
-import { terrainH } from '../engine.js';
 import { FIGHTER_SHAPES } from '../airframes.js';
-import { animEngines } from '../models.js';
 import { interceptPoint } from '../combat.js';
 import { firstAliveWingman } from '../wingmen.js';
 import {
-  activeEnemyMissiles, applyEvade, enemyFireGun, enemyFireMissile, enemyFlares, flyFighter, genCallsign, isScrambled, leaveTrail, nearestMissileSq,
-  roll, tickHitFlash, updateMarker
+  activeEnemyMissiles, applyEvade, enemyFireGun, enemyFireMissile, enemyFlares, flyFighter, genCallsign, isScrambled, nearestMissileSq, roll
 } from './common.js';
 import { holdFormation } from './formation.js';
 
@@ -19,6 +16,8 @@ import { holdFormation } from './formation.js';
 export function fighterKind() {
   return {
     shapes: () => FIGHTER_SHAPES, marker: 0xff4040, trail: { color: 0xffb4b4, opacity: 0.4, every: 0.06 },
+    trails: e => !e.formation && e.speed > 160,
+    thrust: e => e.formation ? 0.7 : clamp(e.speed / 700, 0.35, 1),
     hp: wave => 46 + wave * 4, speed: [150, 205], turnRate: [0.85, 1.15],
     fireCd: [0.6, 2], missileCd: [3, 7], gunRunCd: [2.5, 5.5], bulletAmmo: 42, missileAmmo: 1, flares: 1,
     dogfight: dogfightNumbers(),
@@ -67,7 +66,6 @@ export function dogfight(e, dt) {
   const dist = toP.length();
   toP.multiplyScalar(1 / Math.max(dist, 0.001));
   const fwd = fwdQ(e.logicQuat, t3);
-  animEngines(e.group, clamp((e.speed || 480) / 700, 0.35, 1));
 
   const prev = e.state;
   const missileSq = nearestMissileSq(e);
@@ -133,9 +131,6 @@ export function dogfight(e, dt) {
   if (elite && e.sprintTimer > 0) { e.sprintTimer -= dt; e.speed = lerp(e.speed, 340, dt * 2.5); }
 
   const nf = flyFighter(e, desired, fwd, turnMul, dt);
-  leaveTrail(e, dt, e.speed > 160);
-  updateMarker(e);
-  tickHitFlash(e, dt, 0.14);
 
   const scrambled = isScrambled(e);
   if (scrambled) { e.fireCd = Math.max(e.fireCd, 1.4); e.missileCd = Math.max(e.missileCd, 3); }

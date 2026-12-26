@@ -1,7 +1,7 @@
 /* What the game's main objects look like. Only the type checker (npm run typecheck) and editors read this file;
    the game never loads it. When you add a field to one of these objects, add it here with a short note.
    A "?" means the field appears only once something sets it. */
-import type { Group, Mesh, Object3D, Quaternion, Sprite, Vector3 } from 'three';
+import type { Object3D, Quaternion, Vector3 } from 'three';
 
 declare module 'three' {
   interface Object3D {   // traverse() hands out plain Object3D; these exist on its meshes and sprites
@@ -38,6 +38,8 @@ declare global {
   }
 
   /* ---------------- aircraft ---------------- */
+  /** Where a thing of the fight is and which way it points: all that the rules know of its body. Its model is up to view.js. */
+  type Place = Pick<Object3D, 'position' | 'quaternion'>;
   type Jet = (typeof import('./roster.js').JETS)[number];
   type JetStats = ReturnType<typeof import('./roster.js').jetStats>;
   interface SpecialSlot { id: string | null; cd: number; max: number }   // id: the jet whose ability it is
@@ -55,7 +57,7 @@ declare global {
   interface Player {
     jet: Jet;
     stats: JetStats;
-    group: Group;
+    group: Place & { visible: boolean };
     vel: Vector3;
     speed: number;
     throttle: number;
@@ -155,9 +157,14 @@ declare global {
     shapes?(): string[];         // keys of SHAPES
     hero?: boolean;              // flies the detailed jet model
     paint: { body?: number; emissive: number; intensity: number; glow?: number; flame?: number };
+    size?: number;               // drawn this many times larger than its model
     marker?: number;             // colour of its light in the sky; none without it
     markerScale?: number;
-    trail?: { color: number; opacity: number; every: number };
+    trail?: { color: number; opacity: number; every: number }; // one puff every so many seconds, never inside a cloud
+    trails?(e: Enemy): boolean;  // is it leaving its trail now? always, if left out
+    thrust?(e: Enemy): number;   // strength of its engine flames, 0..1
+    pop: number;                 // how much it swells for a moment when hit
+    draw?(e: Enemy, model: Object3D, dt: number): void;        // what else moves on its model in each picture; decides nothing
 
     // starting numbers
     hp(wave: number): number;
@@ -207,11 +214,11 @@ declare global {
   /** What a kind's file returns. It may leave out what USUAL in enemies/index.js covers. */
   type KindSpec = Omit<EnemyKind, 'id' | UsualField> & Partial<Pick<EnemyKind, UsualField>>;
   type UsualField = 'paint' | 'speed' | 'turnRate' | 'fireCd' | 'missileCd' | 'gunRunCd' | 'bulletAmmo' | 'missileAmmo' | 'flareAmmo' | 'flares'
-    | 'roundDmg' | 'missileRadius' | 'counts' | 'holdsWave' | 'wingWeight' | 'blip';
+    | 'roundDmg' | 'missileRadius' | 'counts' | 'holdsWave' | 'wingWeight' | 'blip' | 'pop';
 
   interface Enemy {
     kind: EnemyKind;
-    group: Group;
+    group: Place;
     alive: boolean;
     state: string;
     hp: number; maxHp: number;
@@ -219,8 +226,7 @@ declare global {
     vel: Vector3;
     speed: number; turnRate: number;
     logicQuat: Quaternion;       // heading without bank; group.quaternion adds the bank
-    bank: number; baseScale: number;
-    marker: Sprite | null;
+    bank: number;
     callsign: string | null;
     shapeKey: string | null;     // fighter airframe, a key of SHAPES
     archetype: string;
@@ -237,10 +243,9 @@ declare global {
     pincerPartner: Enemy | null;
     sprintTimer?: number; desprintUsed?: boolean;
 
-    hitFlash: number; trailT: number;
     lastHitT?: number;           // when the pilot last hit it
     _lastPlayerWp?: 'gun' | 'missile';
-    stun?: number; stunSparkT?: number;
+    stun?: number;
     burnT?: number; burnDps?: number; burnTickT?: number;
 
     fleeing?: boolean;           // the rival, breaking off to return in a later run
@@ -274,35 +279,35 @@ declare global {
 
   /** A wingman, or a CCA drone (cca) that leaves after a while (temp). */
   interface Wingman {
-    group: Group;
+    group: Place;
     alive: boolean;
     name: string; jetName: string;
     shape: string;               // a key of SHAPES
-    cca: boolean; temp: boolean;
-    expire: number;              // seconds until a temporary wingman leaves
+    cca: boolean;                // a drone that leaves after a while, not a wingman
+    expire: number;              // seconds until a drone leaves
     rtb: number;                 // seconds until a downed wingman returns
     hp: number; maxHp: number;
     vel: Vector3; _spd: number;
-    logicQuat: Quaternion; bank: number; baseScale: number;
+    logicQuat: Quaternion; bank: number;
     side: 1 | -1;                // which side of the player it holds
     target: Enemy | null; forced: Enemy | null;
     retargetCd: number; priorityCd: number;
     defend: number;
     fireCd: number; missileCd: number; flareCd: number; specialCd?: number;
     flares: number;
-    sprintT: number; trailT: number; hitFlash: number;
+    sprintT: number;
   }
 
   /* ---------------- ordnance and effects ---------------- */
   interface Bullet {
-    mesh: Mesh; vel: Vector3; life: number; dmg: number;
+    mesh: Place; vel: Vector3; life: number; dmg: number;
     enemy: boolean;
     ai: boolean; byCCA: boolean; // fired by a wingman / a CCA drone
     pierce: number; passed: Enemy[] | null;
     oriented: boolean;
   }
   interface Missile {
-    mesh: Object3D; exhaust: Sprite | undefined;
+    mesh: Place;
     vel: Vector3; speed: number; maxSpeed: number;
     life: number; armed: number; dmg: number;
     enemy: boolean;
@@ -312,22 +317,21 @@ declare global {
     decoy: Flare | null; holo?: Decoy; decoyed: boolean;
     splash?: number; splashDmg?: number;
     ai?: boolean; byCCA?: boolean; fromGround?: boolean;
-    smokeT: number; trailColor: number;
   }
-  interface Flare { mesh: Mesh; vel: Vector3; life: number; owner: 'player' | 'enemy'; smokeT?: number }
-  interface Decoy { mesh: Group; vel: Vector3; life: number; max: number; spin: number; bobT: number }
-  interface Loot { mesh: Object3D; kind: 'drop' | 'crate'; life: number; t: number; radius: number; give: { bullets: number; missiles: number; flares: number; hp: number } }
+  interface Flare { mesh: Place; vel: Vector3; life: number; owner: 'player' | 'enemy' }
+  interface Decoy { mesh: Place; vel: Vector3; life: number; spin: number; bobT: number }
+  interface Loot { mesh: Place; kind: 'drop' | 'crate'; life: number; t: number; radius: number; give: { bullets: number; missiles: number; flares: number; hp: number } }
 
   /* ---------------- missions and campaign ---------------- */
   interface Ally {
     kind: 'truck' | 'transport' | 'outpost' | 'ship';
-    group: Group; marker: Sprite;
+    group: Place;
     alive: boolean; friendly: true; air: boolean; static: boolean;
     hp: number; maxHp: number;
     label: string;
     route: { x: number; z: number }[] | null; leg: number; speed: number;
     delivered: boolean;
-    hitFlash: number; smokeT: number; lastHitT: number;
+    lastHitT: number;
     _halfLoss?: boolean;
   }
   interface Mission {

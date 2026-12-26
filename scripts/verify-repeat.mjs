@@ -41,7 +41,7 @@ const fly = (...how) => page.evaluate(how => flyDaily(...how), how);
 const first = await fly(4242, 60, SECONDS);
 const other = await fly(99, 20, 10);
 const fast = await fly(4242, 90, SECONDS, { difficulty: 2, groundWar: false, startWingman: false });
-const slow = await fly(4242, 20, SECONDS, { difficulty: 0, rivalEnabled: false });
+const slow = await fly(4242, 20, SECONDS, { difficulty: 0, rivalEnabled: false, gfxQuality: 'low' });
 const peaceful = await fly(4242, 20, 15, {}, false);
 // On a 144 Hz screen most pictures fall between two steps. The camera's speed must not change from one to the next.
 const jerk = await page.evaluate(() => {
@@ -74,7 +74,7 @@ report('repeat', [
   [`${SECONDS} s of real fighting`, first.log.length === SECONDS && first.kills > 5 && first.hits > 20],
   ['another seed gives another fight', !!parting(other)],
   same('a fast screen with harder settings, after another run,', fast),
-  same('a slow screen with easier settings', slow),
+  same('a slow screen with low graphics and easier settings', slow),
   [`movement is smooth between two steps: usually ${jerk.toFixed(2)}% faster or slower from one picture to the next`, jerk < 1],
   ['a pilot who never shoots meets the same enemies', met > 5 && peaceful.met.join() === first.met.slice(0, met).join()],
 ]);

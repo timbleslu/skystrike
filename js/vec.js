@@ -16,3 +16,5 @@ export function rightOf(o, out) { return (out || new THREE.Vector3()).set(1, 0, 
 export function upOf(o, out) { return (out || new THREE.Vector3()).set(0, 1, 0).applyQuaternion(o.quaternion); }
 export function fwdQ(qq, out) { return (out || new THREE.Vector3()).set(0, 0, -1).applyQuaternion(qq); }
 export function dirToQuat(dir, out) { m4.lookAt(ZERO, dir, UPV); return (out || new THREE.Quaternion()).setFromRotationMatrix(m4); }
+/* A thing of the fight is a place and a direction to the rules. What hangs there is up to view.js. */
+export function placeAt(pos) { const place = new THREE.Object3D(); place.position.copy(pos); return place; }

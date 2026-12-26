@@ -1,22 +1,19 @@
 /* SKYSTRIKE — combat.js: the player's flight and weapons, bullets, missiles, flares, pickups, damage and target selection. */
 import * as THREE from '../vendor/three.module.min.js';
 import {
-  advanceLock, aimAssistCfg, aimAssistStep, AWACS_COOLDOWNS, AWACS_JAM_TIME, AWACS_USES_MAX, awacsResolve, awardHit, awardKill, clamp, damp, EVADE, heatStep,
-  lerp, resolveDamage, STEER, steerCommand, streakStep, sweepHit, TERRAIN_MAX_H, TWO_PI
+  advanceLock, aimAssistCfg, aimAssistStep, AWACS_COOLDOWNS, AWACS_JAM_TIME, AWACS_USES_MAX, awacsResolve, awardHit, awardKill, clamp, damp, EVADE, floorH,
+  heatStep, lerp, resolveDamage, STEER, steerCommand, streakStep, sweepHit, TERRAIN_MAX_H, terrainH, TWO_PI
 } from './core.js';
-import { dice, ownDice, rand, vary } from './random.js';
+import { dice, ownDice, rand } from './random.js';
 import { DIFFS, settings } from './prefs.js';
 import { bullets, decoys, enemies, flares, game, loots, missiles, mission, player, run, sortie, weather, wingmen } from './state.js';
-import { dirToQuat, fwdOf, q1, q2, rightOf, t1, t2, t3, t4, t5, tA, tLead, upOf, UPV, ZAX, ZERO } from './vec.js';
+import { dirToQuat, fwdOf, placeAt, q1, q2, rightOf, t1, t2, t3, t4, t5, tA, tLead, upOf, UPV, ZAX, ZERO } from './vec.js';
 import { refillAmmo } from './upgrades.js';
 import { cue, sound } from './cues.js';
-import { ASSET, buildCrate, buildMissileMesh, despawnObject, detachFromScene, holoTint, scene, terrainH } from './engine.js';
 import { inCloud } from './weather.js';
 import { updatePdBeams } from './effects.js';
-import { SHAPES } from './airframes.js';
-import { buildJet } from './models.js';
 import { removeEnemy } from './enemies/common.js';
-import { allyGroundY, missionKill, onStealthKill } from './missions.js';
+import { missionKill, onStealthKill } from './missions.js';
 import { pickGunTarget } from './ui-hud.js';
 import { down, flightInput, isTouchEnabled, motionInput, mouseFiring, touchBtns } from './controls.js';
 import { rangeRun } from './range.js';
@@ -39,13 +36,11 @@ const spentBullets = [];               // reused, so firing makes no garbage
 /** @returns {Bullet} */
 export function spawnBullet(enemy, dmg, life, pos, forward, offset, direction, speed) {
   /** @type {any} */
-  const b = spentBullets.pop() || { mesh: new THREE.Mesh(ASSET.bulletGeo, ASSET.bulletMat), vel: new THREE.Vector3() };
+  const b = spentBullets.pop() || { mesh: new THREE.Object3D(), vel: new THREE.Vector3() };
   // Pooled AP rounds must forget both their victims and the previous shooter's kill credit.
   b.ai = b.byCCA = b.oriented = false;
   b.pierce = 0; b.passed = null;
   b.enemy = enemy; b.dmg = dmg; b.life = life;
-  b.mesh.material = enemy ? ASSET.ebulletMat : ASSET.bulletMat;
-  b.mesh.scale.setScalar(enemy ? 1.8 : 1);
   b.mesh.position.copy(pos).addScaledVector(forward, offset);
   b.vel.copy(direction).multiplyScalar(speed);
   bullets.push(b);
@@ -160,15 +155,13 @@ export function fireMissile() {
   cue.haptic(25);
 }
 export function spawnMissile(pos, dir, target, enemy, dmgMul) {
-  const mesh = buildMissileMesh(enemy);
-  mesh.position.copy(pos).addScaledVector(dir, 11);
-  scene.add(mesh);
+  const mesh = placeAt(pos);
+  mesh.position.addScaledVector(dir, 11);
   /** @type {Missile} */
   const obj = {
-    mesh, exhaust: mesh.userData.exhaust,
-    vel: dir.clone().multiplyScalar(enemy ? 500 : 600), speed: enemy ? 500 : 600,
+    mesh, vel: dir.clone().multiplyScalar(enemy ? 500 : 600), speed: enemy ? 500 : 600,
     maxSpeed: enemy ? 880 : 1050, target, enemy, life: 7, dmg: (enemy ? 16 : 34) * dmgMul,
-    armed: 0.22, decoy: null, decoyed: false, smokeT: 0, trailColor: enemy ? 0xd9d2cc : 0xdfe2e6, hardHome: false, ambush: false,
+    armed: 0.22, decoy: null, decoyed: false, hardHome: false, ambush: false,
   };
   missiles.push(obj);
   return obj;
@@ -217,15 +210,12 @@ export function updateMissiles(dt, ts) {
     m.mesh.position.addScaledVector(m.vel, sdt);
     dirToQuat(cur, m.mesh.quaternion);
 
-    if (m.exhaust) m.exhaust.scale.setScalar(5.5 + 1.6 * (m.speed / m.maxSpeed) + vary(-0.5, 0.5));
-    m.smokeT -= sdt; if (m.smokeT <= 0) { cue.missileTrail(m.mesh.position, m.trailColor); m.smokeT = 0.02; }
-
     let hit = false;
     if (m.enemy) {
       // POINT-DEFENSE LASER
       if (player.pointDefense && m.armed <= 0 && m.mesh.position.distanceToSquared(player.group.position) < 810000 && dice() < player.pointDefense * sdt * 3.2) {
         cue.pdBeam(player.group.position, m.mesh.position, 0x9ff0ff);
-        cue.explode(m.mesh.position, false); sound.blip(1500, 0.05, 'square', 0.07, 900); hit = true;
+        cue.explode(m.mesh.position, false); sound.pointDefense(); hit = true;
       }
       // GUARDIAN ESCORTS: wingmen run their own point-defense
       if (!hit && player.escortPD && m.armed <= 0) {
@@ -233,7 +223,7 @@ export function updateMissiles(dt, ts) {
           const w = wingmen[wi]; if (!w.alive) continue;
           if (m.mesh.position.distanceToSquared(w.group.position) < 422500 && dice() < 0.55 * sdt * 3.2) {
             cue.pdBeam(w.group.position, m.mesh.position, w.cca ? 0x49b6ff : 0x2dffb0);
-            cue.explode(m.mesh.position, false); sound.blip(1400, 0.05, 'square', 0.06, 850); hit = true; break;
+            cue.explode(m.mesh.position, false); sound.pointDefense(true); hit = true; break;
           }
         }
       }
@@ -266,7 +256,7 @@ export function updateMissiles(dt, ts) {
     if (!hit && m.holo && m.holo.life > 0 && m.mesh.position.distanceToSquared(m.holo.mesh.position) < 2500) { cue.explode(m.mesh.position, false); m.holo.life -= 1.2; hit = true; }
     if (!hit && m.decoy && m.decoy.life > 0 && m.mesh.position.distanceToSquared(m.decoy.mesh.position) < 1600) { cue.explode(m.mesh.position, false); hit = true; }
     if (!hit && hitsTerrain(m.mesh.position, 4)) { cue.explode(m.mesh.position, true); hit = true; }
-    if (hit || m.life <= 0) { detachFromScene(m.mesh); missiles.splice(i, 1); }
+    if (hit || m.life <= 0) missiles.splice(i, 1);
   }
 }
 
@@ -274,9 +264,8 @@ export function updateMissiles(dt, ts) {
 // Wingmen share the player's flak bloom, but only a pilot burst redirects incoming missiles.
 export function friendlyFlares(pos, back, up, count, life) {
   for (let i = 0; i < count; i++) {
-    const mesh = new THREE.Mesh(ASSET.flareGeo, ASSET.flareMat);
-    scene.add(mesh);
-    mesh.position.copy(pos).addScaledVector(up, rand(-6, 6));
+    const mesh = placeAt(pos);
+    mesh.position.addScaledVector(up, rand(-6, 6));
     const vel = back.clone().multiplyScalar(rand(60, 150));
     vel.x += rand(-60, 60);
     vel.y += rand(-90, -30);
@@ -306,11 +295,9 @@ export function updateFlares(dt) {
   for (let i = flares.length - 1; i >= 0; i--) {
     const f = flares[i]; f.life -= dt; f.vel.y -= 120 * dt; f.vel.multiplyScalar(1 - 0.5 * dt);
     f.mesh.position.addScaledVector(f.vel, dt);
-    f.smokeT = (f.smokeT || 0) - dt;
-    if (f.smokeT <= 0) { cue.smoke(f.mesh.position, 0xffcc66, 0.45); f.smokeT = 0.028; }
     if (f.life <= 0) {
       if (f.owner === 'player' && player.flakFlares) missileSplash(f.mesh.position, player.flakFlares, 260, null);   // FLAK BLOOM
-      detachFromScene(f.mesh); flares.splice(i, 1);
+      flares.splice(i, 1);
     }
   }
 }
@@ -318,15 +305,12 @@ export function updateFlares(dt) {
 /* ---------------- holographic decoys (Tejas) ---------------- */
 export function spawnDecoys(n) {
   for (let i = 0; i < n; i++) {
-    const g = buildJet(0x39e6ff, 0x9af6ff, SHAPES[player.jet.shape]);
-    holoTint(g);
-    const ang = (i / n) * TWO_PI + rand(-0.4, 0.4);
-    g.position.copy(player.group.position).add(new THREE.Vector3(Math.cos(ang) * rand(45, 95), rand(-25, 25), Math.sin(ang) * rand(45, 95)));
-    g.quaternion.copy(player.group.quaternion);
+    const mesh = placeAt(player.group.position), ang = (i / n) * TWO_PI + rand(-0.4, 0.4);
+    mesh.position.add(new THREE.Vector3(Math.cos(ang) * rand(45, 95), rand(-25, 25), Math.sin(ang) * rand(45, 95)));
+    mesh.quaternion.copy(player.group.quaternion);
     const vel = fwdOf(player.group, new THREE.Vector3()).multiplyScalar(Math.max(160, player.speed * rand(0.7, 1.0)));
     vel.x += rand(-50, 50); vel.z += rand(-50, 50);
-    scene.add(g);
-    decoys.push({ mesh: g, vel, life: 6, max: 6, spin: rand(-0.5, 0.5), bobT: rand(0, 6) });
+    decoys.push({ mesh, vel, life: 6, spin: rand(-0.5, 0.5), bobT: rand(0, 6) });
   }
 }
 export function updateDecoys(dt) {
@@ -335,10 +319,7 @@ export function updateDecoys(dt) {
     d.mesh.position.addScaledVector(d.vel, dt);
     d.vel.multiplyScalar(1 - 0.25 * dt);
     d.bobT += dt; d.mesh.position.y += Math.sin(d.bobT * 3) * 6 * dt;
-    d.mesh.rotation.z += d.spin * dt;
-    const op = 0.42 * Math.min(1, d.life / 1.0) * (0.72 + 0.28 * Math.sin(run.time * 20 + i));
-    d.mesh.traverse(o => { if (o.isMesh && o.material) o.material.opacity = op; });
-    if (d.life <= 0) { despawnObject(d.mesh); decoys.splice(i, 1); }   // frees the per-decoy holo material clones
+    if (d.life <= 0) decoys.splice(i, 1);
   }
 }
 
@@ -346,15 +327,12 @@ export function updateDecoys(dt) {
 const MAX_CRATES = 3;
 
 function spawnLoot(pos) {
-  const m = new THREE.Mesh(ASSET.lootGeo, ASSET.lootMat);
-  m.position.copy(pos); scene.add(m);
-  loots.push({ mesh: m, kind: 'drop', life: 20, t: rand(0, TWO_PI), radius: 70,
+  loots.push({ mesh: placeAt(pos), kind: 'drop', life: 20, t: rand(0, TWO_PI), radius: 70,
     give: { bullets: 120, missiles: 4, flares: 4, hp: 14 } });
 }
 
 function spawnCrate(pos) {
-  const grp = buildCrate(); grp.position.copy(pos); scene.add(grp);
-  loots.push({ mesh: grp, kind: 'crate', life: 34, t: rand(0, TWO_PI), radius: 95,
+  loots.push({ mesh: placeAt(pos), kind: 'crate', life: 34, t: rand(0, TWO_PI), radius: 95,
     give: { bullets: 260, missiles: 6, flares: 6, hp: 18 } });
 }
 
@@ -389,17 +367,7 @@ function collectLoot(l) {
 export function updateLoot(dt) {
   for (let i = loots.length - 1; i >= 0; i--) {
     const l = loots[i]; l.life -= dt; l.t += dt;
-    if (l.kind === 'crate') {
-      const u = l.mesh.userData;
-      l.mesh.position.y += Math.sin(run.time * 2 + l.t) * 8 * dt;
-      if (u.box) u.box.rotation.y += dt * 0.8;
-      if (u.ring) u.ring.rotation.z += dt * 1.6;
-      if (u.beacon) u.beacon.material.opacity = 0.6 + 0.4 * Math.sin(run.time * 6);
-      if (u.edges) u.edges.material.opacity = (l.life < 5 && Math.sin(run.time * 20) < 0) ? 0.25 : 1;
-    } else {
-      l.mesh.rotation.y += dt * 2; l.mesh.rotation.x += dt * 1.3;
-      l.mesh.position.y += Math.sin(run.time * 3 + l.t) * 6 * dt;
-    }
+    l.mesh.position.y += l.kind === 'crate' ? Math.sin(run.time * 2 + l.t) * 8 * dt : Math.sin(run.time * 3 + l.t) * 6 * dt;
     // TRACTOR FIELD: draw small pickups toward the player
     if (player.lootMagnet && l.kind === 'drop') {
       const dx = player.group.position.x - l.mesh.position.x;
@@ -414,9 +382,8 @@ export function updateLoot(dt) {
       }
     }
     if (l.mesh.position.distanceToSquared(player.group.position) < l.radius * l.radius) {
-      collectLoot(l); detachFromScene(l.mesh); loots.splice(i, 1); continue;
-    }
-    if (l.life <= 0) { detachFromScene(l.mesh); loots.splice(i, 1); }
+      collectLoot(l); loots.splice(i, 1);
+    } else if (l.life <= 0) loots.splice(i, 1);
   }
 }
 
@@ -484,13 +451,13 @@ export function damageEnemy(e, amt, wp, byPlayer = true, byCCA = false) {
       execThresh: player.execThresh, rpMul: player.rpMul, tpDmg: RP_PER_DAMAGE }
   );
   amt = dr.amt; lastCrit = dr.crit;
-  e.hp = dr.hp; e.hitFlash = 0.12;
+  e.hp = dr.hp;
   cue.damageNumber(wp || e.group.position, Math.round(amt), lastCrit);
   const hr = awardHit({ combo: player.combo }, { amt, scoreMul: player.scoreMul });
   player.combo = hr.combo; player.comboTimer = hr.comboTimer; player.score += hr.score;
   if (byPlayer) { e.playerDmg = dr.playerDmg; player.tp += dr.rp; e.lastHitT = run.time; }   // lastHitT: a raider you hit turns to fight
   sound.hit();
-  if (lastCrit) sound.blip(1700, 0.05, 'sine', 0.09, 1250);
+  if (lastCrit) sound.crit();
   if (dr.executed) {
     cue.executed(e.group.position);
     if (player.execBlast) missileSplash(e.group.position, player.execBlast, 320, e);
@@ -653,7 +620,7 @@ export function updateLockOn(dt) {
   player.lockProgress = adv.progress;
   if (acquiring) {
     player._lockT -= dt;
-    if (player._lockT <= 0) { sound.blip(820 + player.lockProgress * 700, 0.04, 'square', 0.05); player._lockT = lerp(0.34, 0.07, player.lockProgress); }
+    if (player._lockT <= 0) { sound.locking(player.lockProgress); player._lockT = lerp(0.34, 0.07, player.lockProgress); }
     if (adv.justLocked) { player.lockedTarget = tgt; sound.lockTone(); cue.locked(); }
   } else {
     if (!adv.locked) player.lockedTarget = null;
@@ -816,7 +783,7 @@ export function updatePlayer(dt) {
   pos.addScaledVector(player.vel, dt);
 
   const lowRoute = mission && mission.status === 'active' && mission.type === 'penetrate';
-  const gh = lowRoute ? allyGroundY(pos.x, pos.z) : terrainH(pos.x, pos.z);
+  const gh = lowRoute ? floorH(pos.x, pos.z) : terrainH(pos.x, pos.z);
   const agl = pos.y - gh;
   // On low routes warn for close terrain or a dive, not steady flight at waypoint height.
   player.gpws = agl < (lowRoute ? Math.min(270, 135 + Math.max(0, -player.vel.y) * 2) : 270) && fwd.y < 0.06;

@@ -1,12 +1,12 @@
 /* SKYSTRIKE — enemies/ground.js: what stands or drives on the ground: SAM launcher, flak gun, radar, supply truck. */
 import * as THREE from '../../vendor/three.module.min.js';
+import { terrainH } from '../core.js';
 import { rand } from '../random.js';
 import { enemies, game, missiles, player } from '../state.js';
 import { t1, t2 } from '../vec.js';
 import { cue, sound } from '../cues.js';
-import { surfaceH, terrainH } from '../engine.js';
 import { damagePlayer } from '../combat.js';
-import { activeEnemyMissiles, enemyFireMissile, removeEnemy, tickHitFlash, updateMarker } from './common.js';
+import { activeEnemyMissiles, enemyFireMissile, faceAlong, removeEnemy } from './common.js';
 import { createEnemy } from './index.js';
 
 /* What all four share. `act` is what the unit does each frame; it gets the distance to the player. */
@@ -17,28 +17,22 @@ function groundUnit(act) {
     gunRadius: 17, points: 450, rp: 28, loot: 1, wingWeight: 2.4,
     counts: ['ground'], holdsWave: 'strike',
     color: '255,165,55',
-    setup(e) { const p = e.group.position; p.y = Math.max(p.y, surfaceH(p.x, p.z)); },   // never below the visible surface
-    update(e, dt) {
-      faceTurret(e);
-      act(e, dt, e.group.position.distanceTo(player.group.position));
-      if (!e.alive) return;
-      tickHitFlash(e, dt, 0.1);
-      updateMarker(e);
-    },
+    pop: 0.1, draw: turnToPlayer,
+    update(e, dt) { act(e, dt, e.group.position.distanceTo(player.group.position)); },
     killed: strikeWavePay,
   };
 }
 /** @param {KindId} id @param {any} [opts] */
 export function groundAt(id, x, z, opts) { return createEnemy(id, new THREE.Vector3(x, terrainH(x, z), z), opts); }
 
-/* yaw-only traverse to face the player (Blender units turn the turret; box units the whole group) */
+/* Launcher and gun face the player: a Blender model turns its turret (its front is -Z), a box model as a whole. A dish goes round. */
 /** @param {Enemy} e */
-function faceTurret(e) {
-  const tur = e.group.userData.turret;
-  if (!tur) return;
-  const pp = player.group.position, gp = e.group.position, a = Math.atan2(pp.x - gp.x, pp.z - gp.z);
-  if (e.group.userData.unitGLB) tur.rotation.y = a + Math.PI - e.group.rotation.y;   // model forward is -Z
-  else e.group.rotation.set(0, a, 0);
+function turnToPlayer(e, model, dt) {
+  const { turret, dish, unitGLB } = model.userData, to = player.group.position, at = e.group.position;
+  const angle = Math.atan2(to.x - at.x, to.z - at.z);
+  if (dish) dish.rotation.y += dt * 1.2;
+  if (turret && unitGLB) turret.rotation.y = angle + Math.PI;
+  else if (turret) model.rotation.y = angle;
 }
 /* Endless strike waves pay once the whole site is down. A campaign strike pays for its core (siteFlattened). */
 function strikeWavePay() {
@@ -90,7 +84,7 @@ function flakBurst() {
 /** Harmless itself; boosts every SAM launcher while it stands. @returns {KindSpec} */
 export function radarKind() {
   return {
-    ...groundUnit((e, dt) => { if (e.group.userData.dish) e.group.userData.dish.rotation.y += dt * 1.2; }),
+    ...groundUnit(() => {}),
     model: 'radar', hp: () => 110,
     killed() { cue.banner('banner.radarDown'); strikeWavePay(); },
   };
@@ -102,14 +96,14 @@ export function truckKind() {
   const unit = groundUnit((e, dt, d) => {
     const p = e.group.position;
     p.addScaledVector(e.truckDir, dt * e.speed);
-    p.y = Math.max(terrainH(p.x, p.z), surfaceH(p.x, p.z));
+    p.y = terrainH(p.x, p.z);
     if (d > 7800) { removeEnemy(e); cue.banner('banner.convoyEscaped'); }
   });
   return {
     ...unit, model: 'truck', hp: () => 45, holdsWave: false,
     setup(e, { dir = new THREE.Vector3(rand(-1, 1), 0, rand(-1, 1)).normalize(), speed = 46 } = {}) {
-      unit.setup(e, null);
       e.truckDir = dir; e.speed = speed;
+      faceAlong(e, dir);
     },
   };
 }

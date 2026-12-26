@@ -1,11 +1,10 @@
-/* SKYSTRIKE — enemies/common.js: what several enemies share: where they appear, how they fly, their weapons, trails and markers. */
+/* SKYSTRIKE — enemies/common.js: what several enemies share: where they appear, how they fly, their weapons. */
 import * as THREE from '../../vendor/three.module.min.js';
-import { clamp, clearLockIf, damp, EVADE, evadeDecision, TWO_PI } from '../core.js';
+import { clamp, clearLockIf, damp, EVADE, evadeDecision, floorH, terrainH, TWO_PI } from '../core.js';
 import { dice, rand, randInt } from '../random.js';
 import { decoys, flares, missiles, player, run } from '../state.js';
-import { dirToQuat, fwdQ, q1, q2, t1, t2, t4, t5, tLead, ZAX } from '../vec.js';
-import { cue, sound } from '../cues.js';
-import { ASSET, despawnEnemy, scene, SEA_LEVEL_Y, terrainH } from '../engine.js';
+import { dirToQuat, fwdQ, placeAt, q1, q2, t1, t2, t4, t5, tLead, ZAX } from '../vec.js';
+import { sound } from '../cues.js';
 import { inCloud } from '../weather.js';
 import { interceptPoint, spawnBullet, spawnMissile } from '../combat.js';
 
@@ -14,7 +13,7 @@ import { interceptPoint, spawnBullet, spawnMissile } from '../combat.js';
 /** A number, or one drawn from a [low, high] pair. @param {Draw} range */
 export function roll(range) { return Array.isArray(range) ? rand(range[0], range[1]) : range; }
 
-/* A jet's colours: hull, hull light and its strength, engine glow (its radar marker too) and engine flame. */
+/* A jet's colours: hull, hull light and its strength, engine glow (its light in the sky too) and engine flame. */
 export function livery(body, emissive, intensity, glow, flame = glow) {
   return { paint: { body, emissive, intensity, glow, flame }, marker: glow };
 }
@@ -41,7 +40,7 @@ export function raidPoint(target) {
   const c = target ? target.group.position : player.group.position;
   const ang = rand(0, TWO_PI), r = rand(3400, 4400);
   const x = c.x + Math.cos(ang) * r, z = c.z + Math.sin(ang) * r;
-  const gy = Math.max(terrainH(x, z), SEA_LEVEL_Y);
+  const gy = floorH(x, z);
   return new THREE.Vector3(x, clamp(Math.max(c.y, gy) + rand(500, 1000), gy + 500, 4200), z);
 }
 /** @param {Enemy} e */
@@ -49,7 +48,7 @@ export function faceAlong(e, dir) { dirToQuat(dir, e.logicQuat); e.group.quatern
 
 /* Takes it out of the game without a kill. */
 /** @param {Enemy} e */
-export function removeEnemy(e) { e.alive = false; despawnEnemy(e); clearLocks(e); }
+export function removeEnemy(e) { e.alive = false; clearLocks(e); }
 
 /* ---------------- flying ---------------- */
 
@@ -74,29 +73,6 @@ export function flyFighter(e, desired, fwd, turnMul, dt) {
   moveEnemy(e, nf, dt);
   return nf;
 }
-
-/* A puff of its trail every kind.trail.every seconds, none inside a cloud. */
-/** @param {Enemy} e */
-export function leaveTrail(e, dt, shown = true) {
-  const trail = e.kind.trail;
-  e.trailT -= dt;
-  if (e.trailT <= 0 && !e.isInCloud && shown) { cue.trail(e.group.position, trail.color, trail.opacity); e.trailT = trail.every; }
-}
-
-/** @param {Enemy} e */
-export function updateMarker(e) {
-  e.marker.position.copy(e.group.position);
-  const md = e.group.position.distanceTo(player.group.position);
-  let ms = clamp(md * 0.055, 26, 300) * (e.kind.markerScale || 1);
-  const locked = player.lockedTarget === e;
-  if (locked) ms *= 1 + 0.22 * Math.sin(run.time * 12);
-  e.marker.scale.setScalar(ms);
-  e.marker.material.opacity = e.isInCloud ? 0.22 : (locked ? 1.0 : 0.8);
-}
-
-/* hit feedback: brief scale "pop" while hitFlash counts down */
-/** @param {Enemy} e */
-export function tickHitFlash(e, dt, pop) { if (e.hitFlash > 0) { e.hitFlash -= dt; e.group.scale.setScalar(e.baseScale * (1 + (e.hitFlash > 0 ? pop : 0))); } }
 
 /* ---------------- locks and missiles against it ---------------- */
 
@@ -178,7 +154,6 @@ export function enemyFlares(e) {
 function spawnEnemyFlares(e, n, spread) {
   sound.flare(e.group.position);
   for (let i = 0; i < n; i++) {
-    const m = new THREE.Mesh(ASSET.flareGeo, ASSET.flareMat); m.position.copy(e.group.position); scene.add(m);
-    flares.push({ mesh: m, vel: new THREE.Vector3(rand(-spread, spread), rand(-30, -90), rand(-spread, spread)), life: 3, owner: 'enemy' });
+    flares.push({ mesh: placeAt(e.group.position), vel: new THREE.Vector3(rand(-spread, spread), rand(-30, -90), rand(-spread, spread)), life: 3, owner: 'enemy' });
   }
 }

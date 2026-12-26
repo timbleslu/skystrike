@@ -177,6 +177,10 @@ export class AudioEngine {
   enemyGun(position) {
     if (!this.sample('cannon', 'enemy', 0.085, 0.78, 0.065, position)) this.blip(440, 0.05, 'sawtooth', 0.05, 280);
   }
+  wingGun()     { if (vary() < 0.5) this.blip(900, 0.035, 'square', 0.04, 560); }
+  wingMissile() { this.blip(320, 0.4, 'sawtooth', 0.06, 80); }
+  /** Point defense shot a missile down: the pilot's own or, a little lower, a wingman's. */
+  pointDefense(escort = false) { if (escort) this.blip(1400, 0.05, 'square', 0.06, 850); else this.blip(1500, 0.05, 'square', 0.07, 900); }
   missile(own = false, position) {
     if (this.sample('launch', own ? 'release' : 'incoming', own ? 0.36 : 0.14, own ? 1 : 0.82, 0.12, position)) return;
     this.burst(0.5, 0.22, 'lowpass', 1300, 220);
@@ -197,6 +201,13 @@ export class AudioEngine {
   incoming() { this.blip(900, 0.1, 'square', 0.13); }
   warn()     { this.blip(720, 0.12, 'square', 0.12); }
   hit()      { this.blip(1300, 0.04, 'square', 0.08, 1700); }
+  crit()     { this.blip(1700, 0.05, 'sine', 0.09, 1250); }
+  /** Rises while the seeker locks on. */
+  locking(progress) { this.blip(820 + progress * 700, 0.04, 'square', 0.05); }
+  drone()    { this.warn(); this.blip(360, 0.18, 'sawtooth', 0.12, 140); }
+  bossCharge()    { this.warn(); this.blip(300, 0.2, 'sawtooth', 0.13, 90); }
+  bossVolley(pos) { this.missile(false, pos); this.blip(220, 0.3, 'sawtooth', 0.12, 70); }
+  bossPulse(pos)  { this.explode(true, pos); this.blip(120, 0.5, 'sine', 0.16, 40); }
   command(order) {
     const target = { ENGAGE: 1420, COVER: 960, REGROUP: 470, FREE: 680, strike: 1750, resupply: 1140, jam: 320 };
     this.radio();

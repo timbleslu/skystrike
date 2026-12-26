@@ -1,12 +1,10 @@
 /* SKYSTRIKE — enemies/formation.js: fighters that arrive in formation and hold it until the fight starts. */
 import * as THREE from '../../vendor/three.module.min.js';
-import { clamp, damp, formationBreak, FORMATIONS, formationSlots, lerp } from '../core.js';
+import { clamp, damp, formationBreak, FORMATIONS, formationSlots, lerp, terrainH } from '../core.js';
 import { randInt } from '../random.js';
 import { player } from '../state.js';
 import { dirToQuat, fwdQ, q1, q2, t1, t2, t3, t4, t5, UPV, ZAX } from '../vec.js';
-import { terrainH } from '../engine.js';
-import { animEngines } from '../models.js';
-import { airPoint, faceAlong, moveEnemy, tickHitFlash, updateMarker } from './common.js';
+import { airPoint, faceAlong, moveEnemy } from './common.js';
 import { createEnemy } from './index.js';
 
 export function spawnFighterFormation(n, forceType) {
@@ -37,7 +35,7 @@ export function spawnFighterFormation(n, forceType) {
 
 const FORMATION_LEAD = 320;
 /* A follower (leaders have no e.formation) holds a leader-relative slot until formationBreak, then fights on its
-   own for good. Returns true while holding, with its marker and hit flash already done. */
+   own for good. Returns true while holding. */
 /** @param {Enemy} e */
 export function holdFormation(e, dt) {
   const f = e.formation;
@@ -69,9 +67,6 @@ export function holdFormation(e, dt) {
   const tgt = clamp(cruise + behind * 0.9, 140, 420);       // close the gap, brake when ahead of the slot
   e.speed = lerp(e.speed, tgt, dt * 3);
   moveEnemy(e, nf, dt);
-  tickHitFlash(e, dt, 0.14);
-  animEngines(e.group, 0.7);
-  updateMarker(e);
   e.aimingPlayer = false;
   return true;
 }

@@ -115,7 +115,7 @@ for (const { id, shape } of JETS.filter(j => j.ability)) {
   assert.strictEqual(missiles.length, shots, id + ' waits for its cooldown');
 
   s = scene();
-  spawnWingman(false, shape);
+  spawnWingman(shape);
   const w = wingmen[0];
   w.group.position.copy(s.enemy.group.position).x += 100; w.target = s.enemy;
   wingmanSpecial(w);

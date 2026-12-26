@@ -1,11 +1,11 @@
 /* SKYSTRIKE — effects.js: what flashes, burns, smokes or leaves a trail: particles, explosions, rings, laser bolts, and drawing them all at once. */
 import * as THREE from '../vendor/three.module.min.js';
-import { clamp, TWO_PI } from './core.js';
+import { clamp, SEA_LEVEL_Y, terrainH, TWO_PI } from './core.js';
 import { vary, varyInt } from './random.js';
 import { bullets } from './state.js';
 import { dirToQuat } from './vec.js';
 import { audio } from './audio.js';
-import { ASSET, camera, cloudPuffs, cloudPuffTex, cumulusTex, drawsCloudVolume, fireTex, glowTex, scene, SEA_LEVEL_Y, terrainH } from './engine.js';
+import { ASSET, camera, cloudPuffs, cloudPuffTex, cumulusTex, drawsCloudVolume, fireTex, glowTex, scene } from './engine.js';
 import { clouds } from './weather.js';
 import { FLIPBOOKS, flipReady, flipSprite, setFlipFrame } from './fx-flip.js';
 
@@ -293,7 +293,7 @@ export function buildEffectRenderer() {
   });
   const frustum = new THREE.Frustum(), bounds = new THREE.Sphere();
   const matrix = new THREE.Matrix4(), rotation = new THREE.Quaternion(), spin = new THREE.Quaternion();
-  const z = new THREE.Vector3(0, 0, 1), visible = [];
+  const z = new THREE.Vector3(0, 0, 1), size = new THREE.Vector3(), visible = [];
   function collect(p, offset) {
     bounds.center.copy(p.position);
     if (offset) bounds.center.add(offset);
@@ -349,9 +349,9 @@ export function buildEffectRenderer() {
       batch.count = 0;
       for (const b of bullets) {
         if (Number(!!b.enemy) !== i) continue;
-        b.mesh.updateMatrix();
-        bounds.copy(batch.geometry.boundingSphere).applyMatrix4(b.mesh.matrix);
-        if (frustum.intersectsSphere(bounds)) batch.setMatrixAt(batch.count++, b.mesh.matrix);
+        matrix.compose(b.mesh.position, b.mesh.quaternion, size.setScalar(b.enemy ? 1.8 : 1));
+        bounds.copy(batch.geometry.boundingSphere).applyMatrix4(matrix);
+        if (frustum.intersectsSphere(bounds)) batch.setMatrixAt(batch.count++, matrix);
       }
       upload(batch);
     }

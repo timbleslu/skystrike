@@ -49,14 +49,14 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 | File | Owns |
 |---|---|
 | `random.js` | The dice, see above |
-| `core.js` | Pure cores: math, weather, boss phases, wave composition (`composeWave` — rng draw order is a contract), AWACS, aim-assist, steering, targeting, enemy tactical state, campaign progression/rewards, raids/convoys/escort outcomes, terrain height, instruments, units |
+| `core.js` | Pure cores: math, weather, boss phases, wave composition (`composeWave` — rng draw order is a contract), AWACS, aim-assist, steering, targeting, enemy tactical state, campaign progression/rewards, raids/convoys/escort outcomes, instruments, units, and the one ground the rules know: `terrainH(x, z)`, `floorH(x, z)` (land or sea) |
 | `state.js` | What is happening now: `game` (flags, timers), `run` (counters, `run.time`), `player`, `mission`, `sortie` (campaign level in progress), `enemies` and the other lists of things in the air, `weather` |
 | `prefs.js` | `settings` (the player's saved choices) and the `SETTINGS` table: default and accepted values of each |
 | `types.d.ts` | What `Player`, `Enemy`, `Missile`, `Mission`, `Level` … contain. Read by the type checker and editors only |
 | `cues.js` · `stage.js` · `feedback.js` | How a rule says what happened: `cue.explode(pos, big)`, `sound.missile()` · what the player then sees and reads, one entry per cue · short flashes and shakes of the screen |
-| `vec.js` · `theme.js` | Shared scratch vectors (`t1…tA`, `q1/q2`) and direction helpers · HUD palettes, menu skins, reduced motion |
+| `vec.js` · `theme.js` | Shared scratch vectors (`t1…tA`, `q1/q2`), direction helpers, `placeAt(pos)` · HUD palettes, menu skins, reduced motion |
 | `i18n.js` + `lang/messages.js` | `t(key)`/`tf(key,vars)`/`jetText`/`techText`/`metaText`; one row per key (EN, ZH, KO) |
-| `engine.js` | Renderer, biomes, ground scatter, how the weather looks, post (bloom, grade, sun lens flare; `renderFrame()` — never `renderer.render`), env map |
+| `engine.js` | Renderer, biomes, ground scatter, how the weather looks, post (bloom, grade, sun lens flare; `renderFrame()` — never `renderer.render`), env map, `surfaceH` (the ground as drawn, for looks only) |
 | `weather.js` · `effects.js` | What the weather does to a flight, and the clouds to hide in · explosions, smoke, flak, trails, particle pool |
 | `audio.js` | Cue levels, variation, spatial playback and the assets/audio WAV list |
 | `music.js` | Soundtrack: which loop fits the moment, download, bar-line blending, stings. Volume `musicVolume`; 0 downloads nothing |
@@ -66,11 +66,11 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 | `airframes.js` · `roster.js` | Jet geometry spec `SHAPES` · jet roster `JETS` |
 | `enemies/` | One file per enemy with everything about it: numbers, looks, reward, how it arrives, how it fights. `index.js` lists them (`KINDS`) and has `spawnEnemy(id)`, `createEnemy(id, pos)`, `updateEnemies(dt)` · `fighter.js` is the dogfight every jet flies · `common.js` shared flying, weapons, places · `rival.js` also stores the nemesis |
 | `player.js` · `specials.js` | `createPlayer` · `SPECIALS`: per jet its special ability, the wingman version, sound, cooldown and passive |
-| `models.js` | Friendly and hostile model builders (cached opaque hull batches on non-hero jets), detailed jet models (`JET_MODELS`): `buildHeroJet` flies the drawn form until the file has arrived, then wears the model |
+| `models.js` | `buildEnemy`, `buildAlly`, `buildWingman` (cached opaque hull batches on non-hero jets), detailed jet models (`JET_MODELS`): `buildHeroJet` flies the drawn form until the file has arrived, then wears the model |
 | `combat.js` | Player flight/weapons, shared flare and missile salvos, damage, target selection (`selectLock`), `killEnemy`, AWACS calls |
 | `waves.js` | What attacks and when: `nextWave`/`handleWaves`, `queueEnemy(id, n)`, strike sites, Boss Rush |
 | `range.js` | Training range passes, moving targets, HUD, scoring and per-jet records. Uses `run.time` and bypasses progression. |
-| `main.js` · `smooth.js` · `view.js` | Game loop `animate`, one step of the fight `stepFlight` · movement between two steps · how the player's jet looks in each picture |
+| `main.js` · `smooth.js` · `view.js` | Game loop `animate`, one step of the fight `stepFlight` · movement between two steps · the models of everything in the fight: one row of `SHOWN` per sort of thing (`build`, `light`, `draw`), `lookOf(thing)` for gates |
 | `wingmen.js` | Wingmen and CCA drones, orders, steering and weapons |
 | `meta.js` | Persistent progression (SP, jets, skins, perks, achievements, stars, campaign saves) |
 | `opmap.js` | `OPERATIONS` campaign data with briefingKeys prefixes (one war, 4 acts, 18 missions incl. 2 branch alternates) |
@@ -88,11 +88,12 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 ## Conventions (the non-obvious ones)
 - **New fields:** add any new field on a player, enemy, missile, mission or level to `types.d.ts` with a short note. A function that takes one says so: `/** @param {Enemy} e */`.
 - **Allies vs enemies:** friendly mission units live in `allies` (missions.js), never in `enemies` — enemies are anything lockable/shootable.
+- **Rules and pictures are apart:** a rule never makes, moves, colours or removes a model. To it a jet, a missile or a crate is a place (`placeAt(pos)` in `.group`/`.mesh`, type `Place`); `view.js` hangs the model there and frees it once the thing has left its list. A rule tells what happened with `cue.x(…)`/`sound.x(…)` and never gets an answer; a new cue is one entry in `stage.js`, a new sound one in `audio.js`.
 - **Time:** in-flight rules and timers read `run.time` (seconds flown this run, stops while paused), never the real clock (test-enforced for rule files).
 - **What an enemy is:** ask its definition (`e.kind.boss`, `e.kind.ground`, `e.kind.points` …), never compare names. A new difference between enemies is a new `EnemyKind` field in `types.d.ts`.
 - **Scratch vectors:** `t1…tA`/`q1/q2` are shared; a hot function that needs scratch while callers may pass one of those as an argument gets its OWN file-local scratch (`explode` → `_xpV`). Reused output objects (`hudViewState`, `projectPoint(pos, out)`) are same-frame only.
 - **Per-frame DOM writes** go through change-guarded `putText`/`putStyle`/`putVar` (ui-hud.js); anything else writing those nodes must too.
-- **Disposal:** `disposeGroup` skips `userData.shared` geometry/materials (tag anything shared); particles come from and return to the pool (`particleSprite`/`releaseParticle`); enemy death/despawn calls `clearLocks(e)`.
+- **Disposal:** `disposeGroup` skips `userData.shared` geometry/materials (tag anything shared); particles come from and return to the pool (`particleSprite`/`releaseParticle`); a rule that takes an enemy away calls `clearLocks(e)`.
 - **Shaders:** custom fragment shaders end with `#include <tonemapping_fragment>` + `#include <colorspace_fragment>`.
 - **Levels are data:** retune/add campaign content in `opmap.js` per `docs/level-authoring.md`; engine code shouldn't need changes.
 - **Settings:** see the recipe. Read `settings.x` where it is needed; nothing copies it.
@@ -102,7 +103,7 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 - **Add a setting:** a `SETTINGS` row in `prefs.js`, a control with `data-setting="<id>"` in `index.html` (checkbox, slider, select, or a group of `data-value` buttons), its label text. Saving, loading and showing it need no code. If it must take effect at once, add it to `AFTER_CHANGE` in `ui-settings.js`.
 - **Add/tune a level or radio line:** `docs/level-authoring.md` → `node scripts/verify-campaign.mjs <op:idx>`.
 - **Add a mission verb:** pure machine in `missions.js` `MISSIONS` + `planPhase` fields + props in `spawnMissionProps`; test in `tests/missions.test.js`; star defaults in meta.js `STAR_TYPE_CONDS`.
-- **Add an enemy:** `js/enemies/<name>.js` with a `<name>Kind` function (start from the nearest one: `...fighterKind()`), a line in `KINDS`, a `modulepreload` line, its strings; then `queueEnemy('<name>')` where it should attack. `verify-enemies` flies, pays and removes every one in the list.
+- **Add an enemy:** `js/enemies/<name>.js` with a `<name>Kind` function (start from the nearest one: `...fighterKind()`), a line in `KINDS`, a `modulepreload` line, its strings; then `queueEnemy('<name>')` where it should attack. Its looks are in the same file: `model` or `shapes`, `paint`, `trail`, `thrust(e)`, and `draw(e, model, dt)` for what else moves or glows. `verify-enemies` flies, pays and removes every one in the list.
 - **Add a jet:** `roster.js` `JETS` + `airframes.js` `SHAPES` (+ `.glb` in models.js `JET_MODELS`) + `jet.<id>.*` strings + its special and passive in `specials.js` `SPECIALS`; check with `jets-sheet.mjs`.
 - **Add a browser gate:** `scripts/verify-<name>.mjs` via `scripts/lib/boot.mjs`, ending in `report(name, checks)` — `npm run verify` picks it up.
 

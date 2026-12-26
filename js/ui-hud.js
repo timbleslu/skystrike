@@ -2,7 +2,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { store } from './storage.js';
 import {
-  altDisplay, AWACS_COOLDOWNS, AWACS_USES_MAX, CAMSHAKE_K, clamp, fogDeckMul, HEAT, instrumentState, pad2, precipFor, RANGE_PASSES, rangeScore, speedDisplay
+  altDisplay, AWACS_COOLDOWNS, AWACS_USES_MAX, CAMSHAKE_K, clamp, fogDeckMul, HEAT, instrumentState, pad2, precipFor, RANGE_PASSES, rangeScore, speedDisplay,
+  terrainH
 } from './core.js';
 import { vary } from './random.js';
 import { JETS } from './roster.js';
@@ -14,7 +15,7 @@ import { feedback } from './feedback.js';
 import { jetText, t, tf } from './i18n.js';
 import { audio } from './audio.js';
 import { musicSting } from './music.js';
-import { arenaBiome, camera, H, terrainH, timeOfDay, W } from './engine.js';
+import { arenaBiome, camera, H, timeOfDay, W } from './engine.js';
 import { meta } from './meta.js';
 import { missionSeq } from './missions.js';
 import { awacsLast, awacsUses, interceptPoint, lowHull } from './combat.js';

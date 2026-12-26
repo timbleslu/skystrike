@@ -1,12 +1,12 @@
 /* SKYSTRIKE — hud.js: canvas HUD renderer. Reads global game state, writes the 2D canvas context. No DOM. */
-import { clamp, DEG, lerp, nextWaypoint, resolveWeather, TWO_PI } from './core.js';
+import { clamp, DEG, lerp, nextWaypoint, resolveWeather, terrainH, TWO_PI } from './core.js';
 import { enemies, game, loots, missiles, mission, player, run, sortie, weather, wingmen } from './state.js';
 import { fwdOf, fwdQ, rightOf, t1, t2, t3, t4, t5, upOf } from './vec.js';
 import { HUD, HUDFONT, prefersReducedMotion, rgba } from './theme.js';
 import { feedback, hitFrom } from './feedback.js';
 import { t, tf } from './i18n.js';
 import { audio } from './audio.js';
-import { camera, H, h2d, radarCanvas, radarCtx, terrainH, timeOfDay, W } from './engine.js';
+import { camera, H, h2d, radarCanvas, radarCtx, timeOfDay, W } from './engine.js';
 import { levelRunDelta, runKills, STAR_KILL_FRAC, starCondLive } from './meta.js';
 import { allies, fmtClock, objectiveText, playerAGL } from './missions.js';
 import { lowHull } from './combat.js';

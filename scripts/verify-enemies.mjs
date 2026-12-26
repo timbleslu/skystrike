@@ -15,20 +15,21 @@ const { kills, exits } = await page.evaluate(() => {
     Object.assign(player, { hp: player.maxHp, shield: player.maxShield, invuln: 0, combo: 0, streak: undefined });
     player.group.position.set(0, 3000, 0);
   };
-  const inScene = e => [e.group, e.marker].filter(part => part?.parent).length;
+  const isShown = e => !!lookOf(e) || !!e.group.parent || e.group.children.length > 0;
   const bossRow = OPERATIONS.flatMap(op => op.levels).find(level => level.boss).boss;
   const kills = Object.keys(KINDS).filter(id => id !== 'rangeTarget').map(id => {
     arena();
     spawnEnemy(id, id === 'campaignBoss' ? bossRow : undefined);
     const e = enemies[0], { kind } = e;
     stepFrames(60);
-    const flew = e.alive && [...e.group.position, e.hp, e.speed].every(Number.isFinite);
+    const flew = e.alive && isShown(e) && [...e.group.position, e.hp, e.speed].every(Number.isFinite);
     const shown = !!(HUD[kind.color] || /^\d+,\d+,\d+$/.test(kind.color)) && (kind.shapes?.() || []).every(shape => SHAPES[shape]);
     const score = player.score;
     player.combo = 0;
     killEnemy(e, true);
-    return { id, flew, shown, paid: player.score - score === kind.points,
-      counted: ['kills', 'ground', 'boss'].every(counter => run[counter] === +kind.counts.includes(counter)), left: inScene(e) };
+    const paid = player.score - score === kind.points, counted = ['kills', 'ground', 'boss'].every(counter => run[counter] === +kind.counts.includes(counter));
+    stepFrames(1);
+    return { id, flew, shown, paid, counted, left: isShown(e) };
   });
 
   const leave = (id, change, frames = 1) => {
@@ -36,7 +37,7 @@ const { kills, exits } = await page.evaluate(() => {
     const e = createEnemy(id, player.group.position.clone().add(new THREE.Vector3(0, 0, -900)));
     change(e);
     stepFrames(frames);
-    return { gone: !enemies.includes(e) && inScene(e) === 0, kills: run.kills + run.ground, hurt: player.shield + player.hp < player.maxShield + player.maxHp };
+    return { gone: !enemies.includes(e) && !isShown(e), kills: run.kills + run.ground, hurt: player.shield + player.hp < player.maxShield + player.maxHp };
   };
   const level = rival.level;
   const exits = {
@@ -58,7 +59,7 @@ report('enemies', [
   all('have a colour and an airframe that exist', kill => kill.shown),
   all('pay their points', kill => kill.paid),
   all('add to the right counters', kill => kill.counted),
-  all('leave the scene when shot down', kill => kill.left === 0),
+  all('leave the scene when shot down', kill => !kill.left),
   ['a drone that hits the player hurts and disappears', exits.ram.gone && exits.ram.hurt],
   ['a drone that runs out of time disappears without harm', exits.timeout.gone && !exits.timeout.hurt],
   ['a bomber and a truck that get away disappear and pay nothing', [exits.bomber, exits.truck].every(exit => exit.gone && exit.kills === 0)],

@@ -7,8 +7,8 @@
    long-range sun visibility (ridges cast shadows kilometres long, far past the shadow map's reach).
    The sun term is re-baked when the time of day moves the sun (bakeTerrainSun). */
 import * as THREE from '../vendor/three.module.min.js';
-import { biomeFor, clamp, GROUNDOBJ_WATER_MARGIN, TERRAIN_MAX_H, TERRAIN_TIER, terrainDetailH, valueNoise2 } from './core.js';
-import { arenaBiome, gfxTier, scene, SEA_LEVEL_Y, TERRAIN_SIZE, terrainH, timeOfDay } from './engine.js';
+import { biomeFor, clamp, GROUNDOBJ_WATER_MARGIN, SEA_LEVEL_Y, TERRAIN_MAX_H, TERRAIN_TIER, terrainDetailH, terrainH, valueNoise2 } from './core.js';
+import { arenaBiome, gfxTier, scene, TERRAIN_SIZE, timeOfDay } from './engine.js';
 import { loadTerrainPhotos, terrainTextures } from './gfx-textures.js';
 import { atmoUniforms, TODS } from './atmosphere.js';
 

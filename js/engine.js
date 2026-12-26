@@ -1,12 +1,12 @@
 /* SKYSTRIKE — engine.js: the renderer: scene, camera, light, weather, glow, ground scatter, and the particle and effect pools. */
 import * as THREE from '../vendor/three.module.min.js';
 import {
-  biomeFor, clamp, fogDeckMul, fogDensityFor, GROUNDOBJ_WATER_MARGIN, lerp, planGroundObjects, precipFor, resolveQuality, SEA_TIER, TERRAIN_TIER,
-  terrainDetailH, terrainHeight, TWO_PI
+  biomeFor, clamp, floorH, fogDeckMul, fogDensityFor, GROUNDOBJ_WATER_MARGIN, lerp, planGroundObjects, precipFor, resolveQuality, SEA_LEVEL_Y, SEA_TIER,
+  TERRAIN_TIER, terrainDetailH, terrainH, TWO_PI
 } from './core.js';
 import { vary, varyInt } from './random.js';
 import { settings } from './prefs.js';
-import { enemies, game, player, run, weather } from './state.js';
+import { game, player, run, weather } from './state.js';
 import { t1, UPV } from './vec.js';
 import { prefersReducedMotion } from './theme.js';
 import { react } from './feedback.js';
@@ -23,7 +23,6 @@ import { OPERATIONS } from './opmap.js';
 import { g } from './ui-hud.js';
 import { initTouchControls, isTouchEnabled } from './controls.js';
 
-export const terrainH = terrainHeight;
 
 const FOG_BASE = 0.000058;    // FogExp2 density in clear weather; weather.fogMul scales it
 /** @type {import('three').Scene & { fog: import('three').FogExp2, background: import('three').Color }} */
@@ -241,25 +240,6 @@ export function renderFrame() {
   postPass(P.composite, null);
 }
 
-const GFX_CULL_FAR = 9000, GFX_CULL_JET = 6500;   // low-tier draw distances, well past radar reach
-// Draw-distance cull of distant enemy meshes. VISUAL-ONLY: toggles e.group.visible, NEVER
-// despawns (markers/locks/AI keep running on hidden foes). High tier forces everything visible (so toggling
-// quality high mid-run instantly restores draw). Jets hide sooner than ground units as a cheap far-LOD; bosses
-// and the rival (kind.major) stay drawn: they anchor the fight and are rarely beyond cull range.
-export function cullDistantEnemies() {
-  if (!player || !player.group) return;
-  const high = gfxTier !== 'low';
-  const px = player.group.position;
-  for (let i = 0; i < enemies.length; i++) {
-    const e = enemies[i];
-    if (!e.alive || !e.group) continue;
-    if (high) { if (!e.group.visible) e.group.visible = true; continue; }
-    if (e.kind.major) { if (!e.group.visible) e.group.visible = true; continue; }
-    const r = e.kind.ground ? GFX_CULL_FAR : GFX_CULL_JET;
-    const vis = e.group.position.distanceToSquared(px) <= r * r;
-    if (e.group.visible !== vis) e.group.visible = vis;
-  }
-}
 const GFX_SHADOW = {
   low:    { map: 1024, far: 3000 },
   medium: { map: 2048, far: 4500 },
@@ -368,7 +348,7 @@ function retintClouds(T) {
 }
 
 export let seaMesh, seaMat, seaTierBuilt = null;
-export const SEA_SIZE = 70000, SEA_LEVEL_Y = -10;
+export const SEA_SIZE = 70000;
 function seaCfg() { return SEA_TIER[gfxTier] || SEA_TIER.low; }
 function seaGeoFor(cfg) { const g = new THREE.PlaneGeometry(SEA_SIZE, SEA_SIZE, cfg.seg, cfg.seg); g.rotateX(-Math.PI / 2); return g; }
 function buildScenery() {
@@ -786,7 +766,7 @@ export function updatePlayerShadow() {
   if (!playerShadow) makePlayerShadow();
   if (!player || !player.group || game.state !== 'playing') { playerShadow.visible = false; return; }
   const p = player.group.position;
-  const gh = Math.max(terrainH(p.x, p.z), SEA_LEVEL_Y);
+  const gh = floorH(p.x, p.z);
   const agl = p.y - gh;
   if (agl > 700 || agl < 0) { playerShadow.visible = false; return; }
   playerShadow.visible = true;
@@ -885,24 +865,20 @@ export function buildAssets() {
   ASSET.missileTrimPlayer = new THREE.MeshStandardMaterial({ color: 0x20262c, metalness: 0.45, roughness: 0.5 });
   ASSET.missileTrimEnemy  = new THREE.MeshStandardMaterial({ color: 0x241a14, metalness: 0.45, roughness: 0.55 });
   ASSET.mslExhaust    = new THREE.SpriteMaterial({ map: fireTex(), color: 0xffb267, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.8, depthWrite: false, fog: false });
-  // every missile shares these — tag so disposeGroup (boss/tip-missile teardown) never frees them
-  [ASSET.missileHullGeo, ASSET.missileTrimGeo].forEach(g => { g.userData.shared = true; });
-  [ASSET.missileMatPlayer, ASSET.missileMatEnemy, ASSET.missileTrimPlayer, ASSET.missileTrimEnemy,
-   ASSET.mslExhaust].forEach(m => { m.userData.shared = true; });
   ASSET.flareGeo = new THREE.SphereGeometry(3.2, 5, 4);
   ASSET.flareMat = new THREE.MeshBasicMaterial({ color: 0xffb33a, fog: false });
   ASSET.sparkGeo = new THREE.BoxGeometry(0.9, 0.9, 6);
   ASSET.fragGeo = new THREE.TetrahedronGeometry(2.1, 0); ASSET.fragGeo.scale(1, 0.55, 1.6);
   ASSET.fragMat = new THREE.MeshStandardMaterial({ color: 0x2e2b28, metalness: 0.35, roughness: 0.75, flatShading: true });
-  ASSET.ringGeo = new THREE.RingGeometry(2, 3.6, 30); ASSET.ringGeo.userData.shared = true;
-  ASSET.bigRingGeo = new THREE.RingGeometry(4, 7, 40); ASSET.bigRingGeo.userData.shared = true;
+  ASSET.ringGeo = new THREE.RingGeometry(2, 3.6, 30);
+  ASSET.bigRingGeo = new THREE.RingGeometry(4, 7, 40);
   ASSET.lootGeo = new THREE.OctahedronGeometry(8, 0);
   ASSET.lootMat = new THREE.MeshStandardMaterial({ color: 0x33ffcc, emissive: 0x119977, emissiveIntensity: 1.0, flatShading: true });
-  ASSET.lootMat.userData.shared = true;   // every drop shares it (drops are detached, never disposed)
   ASSET.crateBoxGeo = new THREE.BoxGeometry(16, 16, 16);
   ASSET.crateEdgeGeo = new THREE.EdgesGeometry(ASSET.crateBoxGeo);
   ASSET.crateRingGeo = new THREE.TorusGeometry(15, 1.1, 8, 24);
   ASSET.crateBeamGeo = new THREE.CylinderGeometry(3, 3, 900, 6, 1, true);
+  for (const part of Object.values(ASSET)) part.userData.shared = true;   // disposeGroup must never free them
 }
 
 export function buildMissileMesh(enemy) {
@@ -994,39 +970,14 @@ export function buildCrate() {
   return grp;
 }
 
-/* Free GPU geometry + materials of a removed object subtree. Skips geometry AND
-   materials tagged userData.shared (cached jet geometry, pooled missile assets)
-   plus textures (.map, shared/cached e.g. the drone glow sprite) — disposing any
-   of these would corrupt other live objects. */
+/* Frees what the graphics card holds for a model that is gone. What other things still use is tagged userData.shared
+   and stays, and so do textures and the one shape that all sprites share. */
 export function disposeGroup(group) {
-  if (!group) return;
-  group.traverse(o => {
-    if (o.isMesh || o.isSprite) {
-      if (o.geometry && o.geometry.dispose && !o.geometry.userData.shared) o.geometry.dispose();
-      const mats = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
-      for (const m of mats) if (m && m.dispose && !(m.userData && m.userData.shared)) m.dispose();
-    }
+  group?.traverse(o => {
+    if (!o.material) return;
+    if (!o.isSprite && !o.geometry.userData.shared) o.geometry.dispose();
+    for (const m of [o.material].flat()) if (!m.userData.shared) m.dispose();
   });
-}
-
-/* Full enemy despawn: drop the body group from the scene, free its per-instance
-   GPU resources (disposeGroup spares userData.shared), and remove the radar
-   marker WITHOUT disposing it (marker geo/mat is shared/cached). */
-export function despawnEnemy(e) {
-  if (!e) return;
-  if (e.group) { scene.remove(e.group); disposeGroup(e.group); }
-  if (e.marker) scene.remove(e.marker);   // marker geometry/material may be shared — never dispose it
-}
-
-export function despawnObject(obj) {
-  if (!obj) return;
-  scene.remove(obj); disposeGroup(obj);
-}
-
-/* Remove a mesh from the scene WITHOUT disposing it — for objects whose GPU
-   resources outlive the scene membership (pooled bullets, shared-asset flares). */
-export function detachFromScene(obj) {
-  if (obj) scene.remove(obj);
 }
 
 export function holoTint(group) {

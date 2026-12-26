@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { clamp, lerp, TWO_PI } from './core.js';
 import { vary } from './random.js';
-import { disposeGroup, gfxTier, glowTex, makeMarker, scene } from './engine.js';
+import { disposeGroup, gfxTier, glowTex } from './engine.js';
 import { atmoUniforms } from './atmosphere.js';
 import { unitModel } from './props.js';
 import { loadModel } from './gltf.js';
@@ -569,23 +569,26 @@ export function buildHeroJet(color, accent, cfg, opts = {}) {
   }
   return jet;
 }
+/* Recolours a jet: hull, the light of its hull, and glow and flame of its engines. */
+/** @param {THREE.Object3D} form @param {EnemyKind['paint']} paint */
+function dress(form, paint) {
+  const { body, engines = [] } = form.userData;
+  if (body) {
+    if (paint.body != null) body.color.setHex(paint.body);
+    body.emissive = new THREE.Color(paint.emissive); body.emissiveIntensity = paint.intensity;
+  }
+  if (paint.glow != null) for (const engine of engines) { engine.glow.material.color.setHex(paint.glow); engine.flame.material.color.setHex(paint.flame); }
+}
 const buildBomber = () => buildHeroJet(0x8a9468, 0xffb060, SHAPES.BOMBER, { enemy: true });
 const ENEMY_MODELS = { boss: buildBoss, bomber: buildBomber, drone: buildDrone, sam: buildGround, aaa: buildAAA, radar: buildRadar, truck: buildTruck };
 /* The model of an enemy: its own, or a jet with the airframe `shapeKey`, in the kind's paint. */
 /** @param {EnemyKind} kind @param {string | null} shapeKey */
 export function buildEnemy(kind, shapeKey) {
-  const paint = kind.paint, cfg = SHAPES[shapeKey] || SHAPES.ENEMY;
-  const dress = form => {
-    const { body, engines = [] } = form.userData;
-    if (body) {
-      if (paint.body != null) body.color.setHex(paint.body);
-      body.emissive = new THREE.Color(paint.emissive); body.emissiveIntensity = paint.intensity;
-    }
-    if (paint.glow != null) for (const engine of engines) { engine.glow.material.color.setHex(paint.glow); engine.flame.material.color.setHex(paint.flame); }
-  };
-  if (shapeKey && kind.hero) return buildHeroJet(0xff5a5a, 0xff2a2a, cfg, { enemy: true, dress });
+  const cfg = SHAPES[shapeKey] || SHAPES.ENEMY;
+  if (shapeKey && kind.hero) return buildHeroJet(0xff5a5a, 0xff2a2a, cfg, { enemy: true, dress: form => dress(form, kind.paint) });
   const g = shapeKey ? buildJet(0xff5a5a, 0xff2a2a, cfg) : ENEMY_MODELS[kind.model]();
-  dress(g);
+  dress(g, kind.paint);
+  if (kind.size) g.scale.multiplyScalar(kind.size);
   return g;
 }
 function buildBoss() {
@@ -674,14 +677,14 @@ function buildDrone() {
   return g;
 }
 
-const ALLY_GREEN = 0x46ff8c;
+export const ALLY_GREEN = 0x46ff8c;
 
 function allyBeacon(g, scale, x, y, z, opacity) {
   const b = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: ALLY_GREEN, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity }));
   b.scale.setScalar(scale); b.position.set(x, y, z); g.add(b); g.userData.beacon = b;
 }
 
-export function buildShip() {
+function buildShip() {
   const u = unitModel('ship_frigate', 1.2);
   if (u) { allyBeacon(u, 22, 0, 52, 4, 0.9); return u; }
   const g = new THREE.Group();
@@ -696,17 +699,12 @@ export function buildShip() {
   allyBeacon(g, 22, 0, 52, 4, 0.9);
   return g;
 }
-export function buildTransport() {
+function buildTransport() {
   const g = buildHeroJet(0x8f9c94, 0x46ff8c, SHAPES.BOMBER);
   allyBeacon(g, 18, 0, 9, 6, 0.85);
   return g;
 }
-export function friendlyMarker() {
-  const m = makeMarker(ALLY_GREEN);
-  scene.add(m);
-  return m;
-}
-export function buildOutpost() {
+function buildOutpost() {
   const u = unitModel('outpost', 2.6);
   if (u) {   // keep a spinning radar on the compound (the outpost model has none)
     const radar = buildRadar(); radar.position.set(-30, 0, -14); u.add(radar);
@@ -728,7 +726,7 @@ export function buildOutpost() {
   allyBeacon(g, 26, -28, 40, -10, 0.9);
   return g;
 }
-export function buildFriendlyTruck() {
+function buildFriendlyTruck() {
   // own silhouettes (cab-over truck / armoured carrier), never the enemy truck's shared materials
   const u = unitModel(vary() < 0.5 ? 'truck_friendly' : 'transport', 2.2);
   if (u) { allyBeacon(u, 22, 0, 16, 0, 0.85); return u; }
@@ -737,4 +735,18 @@ export function buildFriendlyTruck() {
   allyBeacon(g, 14, 0, 10, 0, 0.85);
   g.scale.setScalar(1.6);
   return g;
+}
+const ALLY_MODELS = { truck: buildFriendlyTruck, transport: buildTransport, outpost: buildOutpost, ship: buildShip };
+/** @param {Ally} a */
+export const buildAlly = a => ALLY_MODELS[a.kind]();
+
+const WINGMAN = { hull: 0x1f7d68, accent: 0x2dffb0, size: 0.95, paint: { emissive: 0x05322a, intensity: 0.7 } };
+const CCA_DRONE = { hull: 0x0d9cd4, accent: 0x00ffee, size: 0.82, paint: { emissive: 0x003a6e, intensity: 1.5, glow: 0x00ffee, flame: 0x00ddff } };
+/** @param {Wingman} w */
+export function buildWingman(w) {
+  const { hull, accent, size, paint } = w.cca ? CCA_DRONE : WINGMAN;
+  const jet = buildJet(hull, accent, SHAPES[w.shape]);
+  dress(jet, paint);
+  jet.scale.setScalar(size);
+  return jet;
 }

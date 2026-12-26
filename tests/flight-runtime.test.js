@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as THREE from '../vendor/three.module.min.js';
 import { SHAPES } from '../js/airframes.js';
 import { cycleLock, recycleBullet, spawnBullet, updateLockOn } from '../js/combat.js';
-import { ASSET, buildAssets } from '../js/engine.js';
+import { buildAssets } from '../js/engine.js';
 import { nearestMissileSq } from '../js/enemies/common.js';
 import { animEngines, buildJet, hullBatching } from '../js/models.js';
 import { settings } from '../js/prefs.js';
@@ -59,7 +59,7 @@ Object.assign(b, { pierce: 2, passed: [{}], ai: true, byCCA: true, oriented: tru
 recycleBullet(bullets.pop());
 assert.equal(shot(true), b);
 assert.ok(!b.ai && !b.byCCA && !b.oriented && !b.pierce && !b.passed);
-assert.equal(b.mesh.material, ASSET.ebulletMat);
+assert.equal(b.enemy, true);
 assert.equal(b.mesh.position.z, -12);
 assert.equal(b.vel.z, -1150);
 const target = { group: { position: origin } };

@@ -36,16 +36,15 @@ async function high() {
     startGame(JETS.findIndex(j => j.shape === 'J36'));
     window.ace = createEnemy('ace', player.group.position.clone().add(new THREE.Vector3(0, 0, -900)), { shape: 'J36' });
     stepFrames(3);
-    return [player, ace].map(({ group }) => ({ body: !!group.userData.body, engines: group.userData.engines.length, form: group.userData.form.uuid }));
+    return [player, ace].map(thing => lookOf(thing).model.userData).map(({ body, engines, form }) => ({ body: !!body, engines: engines.length, form: form.uuid }));
   });
   release();
   await page.waitForFunction(() => jetGLTF.J36);
   const worn = await page.evaluate(() => {
     stepFrames(3);
-    return [player, ace].map(({ group }) => ({
-      model: !group.userData.body, engines: group.userData.engines.length, form: group.userData.form.uuid,
-      parts: group.children.filter(o => o.isGroup).length, span: group.userData.span,
-      glow: group.userData.engines[0].glow.material.color.getHex(), muzzle: group.children.includes(player.group.userData.muzzle),
+    return [player, ace].map(thing => lookOf(thing).model).map(({ children, userData: { body, engines, form, span, muzzle } }) => ({
+      model: !body, engines: engines.length, form: form.uuid, parts: children.filter(o => o.isGroup).length, span,
+      glow: engines[0].glow.material.color.getHex(), muzzle: children.includes(muzzle),
     })).concat({ paint: ace.kind.paint.glow });
   });
   checks.push(['a jet flies in its drawn form until its model is here', drawn.every(j => j.body && j.engines === 3)]);

@@ -34,12 +34,23 @@ export function bossKind() {
     },
     update(e, dt) {
       const dist = dogfight(e, dt);
-      e.group.userData.ring.rotation.z += dt * 2;
       if (!(e.stun > 0)) tickSpecial(e, dt, dist);
     },
+    draw: glow,
     damaged: advancePhase,
     killed() { cue.banner('banner.bossDestroyed'); cue.flash(0.5); },
   };
+}
+
+/* Hull and core glow more in each phase. While it winds up for a special attack the ring grows and the core flares up. */
+/** @param {Enemy} e */
+function glow(e, model, dt) {
+  const { body, core, ring } = model.userData;
+  const windUp = e.attack ? 1 - clamp(e.tele / e.teleMax, 0, 1) : 0;
+  body.emissiveIntensity = [0.7, 1.8, 2.4][e.phase - 1];
+  core.material.emissiveIntensity = e.attack ? 1.2 + windUp * 4.8 + Math.sin(run.time * 30) * 0.6 : [1.2, 3.5, 5.5][e.phase - 1];
+  ring.rotation.z += dt * 2;
+  ring.scale.setScalar(1 + windUp * 0.55);
 }
 
 /* ---------------- phases ---------------- */
@@ -55,8 +66,6 @@ function enterPhase(e, ph) {
   e.phase = ph;
   applyPhase(e, ph);
   cue.flash(ph >= 3 ? 0.6 : 0.45);
-  if (e.group.userData.body) e.group.userData.body.emissiveIntensity = ph >= 3 ? 2.4 : 1.8;
-  if (e.group.userData.core) e.group.userData.core.material.emissiveIntensity = ph >= 3 ? 5.5 : 3.5;
   if (ph >= 3) for (let i = 0; i < 6; i++) cue.smoke(e.group.position, 0xff5a8a, 2.2);   // armor shed
   cue.banner(ph >= 3 ? 'banner.bossPhase3' : 'banner.bossPhase2');
   const say = e._phaseCfg?.[ph - 1]?.say;
@@ -81,18 +90,11 @@ export function applyPhase(e, ph) {
 /** @param {Enemy} e */
 function tickSpecial(e, dt, dist) {
   if (e.specialCd == null) { e.specialCd = rand(5, 8); e.attack = null; e.tele = 0; e.teleMax = 1; }
-  const u = e.group.userData;
-
   if (e.attack) {
     e.tele -= dt;
-    const f = 1 - clamp(e.tele / e.teleMax, 0, 1);
-    if (u.core) u.core.material.emissiveIntensity = 1.2 + f * 4.8 + Math.sin(run.time * 30) * 0.6;
-    if (u.ring) u.ring.scale.setScalar(1 + f * 0.55);
     if (e.tele <= 0) {
       fireSpecial(e);
       e.attack = null;
-      if (u.core) u.core.material.emissiveIntensity = 1.2;
-      if (u.ring) u.ring.scale.setScalar(1);
       e.specialCd = (e.phase >= 3 ? rand(2.6, 4.2) : e.phase >= 2 ? rand(3.5, 5.5) : rand(6, 9)) / (e.phaseState?.fireMul || 1);
     }
     return;
@@ -105,7 +107,7 @@ function tickSpecial(e, dt, dist) {
     e.attack = dist < 1000 && roll < 0.4 ? 'pulse' : roll < 0.7 ? 'barrage' : 'drones';
     e.tele = e.teleMax = e.attack === 'pulse' ? 0.9 : 1.2;
     cue.banner({ pulse: 'banner.shockwavePulse', barrage: 'banner.missileBarrage', drones: 'banner.droneDeploy' }[e.attack]);
-    sound.warn(); sound.blip(300, 0.2, 'sawtooth', 0.13, 90);
+    sound.bossCharge();
   }
 }
 /** @param {Enemy} e */
@@ -123,13 +125,13 @@ function fireSpecial(e) {
       dir.y += rand(-0.05, 0.13); dir.normalize();
       spawnMissile(pp, dir, null, true, 0.8);
     }
-    sound.missile(false, pp); sound.blip(220, 0.3, 'sawtooth', 0.12, 70);
+    sound.bossVolley(pp);
   } else if (e.attack === 'drones') {
     spawnEnemy('drone', { n: p3 ? 6 : enr ? 5 : 3, origin: pp });
   } else if (e.attack === 'pulse') {
     cue.pulseRing(pp);
     cue.flash(0.5);
-    sound.explode(true, pp); sound.blip(120, 0.5, 'sine', 0.16, 40);
+    sound.bossPulse(pp);
     if (player.invuln <= 0 && pp.distanceTo(player.group.position) < 900) {
       damagePlayer(p3 ? 46 : enr ? 38 : 26, pp);
     }

@@ -49,6 +49,7 @@ try {
       for (let i = 0; i < 120; i++) spawnMissileTrail(point());
       const dir = new V(0, 0, -1);
       for (let i = 0; i < 180; i++) spawnBullet(i % 3 === 0, 1, 2, point(), dir, 0, dir, 1400);
+      drawThings(0, 0);   // gives the jets their models
       if (particles.length !== 520 || enemies.length !== 24) throw Error('Unexpected load');
       const samples = { bulletsUs: [], submitMs: [], intervalMs: [], calls: [], triangles: [] };
       let previous;

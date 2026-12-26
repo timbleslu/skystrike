@@ -1,11 +1,10 @@
 /* SKYSTRIKE — waves.js: what attacks and when: Endless and campaign waves, strike sites, Boss Rush. How each enemy arrives is in its own file. */
 import * as THREE from '../vendor/three.module.min.js';
-import { BOSS_RUSH_TOTAL, bossRushDone, bossRushNext, composeWave, groundSpawnsAllowed, isStrikeWave, shouldOpenTechScreen, TWO_PI } from './core.js';
+import { BOSS_RUSH_TOTAL, bossRushDone, bossRushNext, composeWave, groundSpawnsAllowed, isStrikeWave, shouldOpenTechScreen, terrainH, TWO_PI } from './core.js';
 import { dice, ownDice, rand } from './random.js';
 import { DIFFS } from './prefs.js';
 import { enemies, game, mission, pendingSpawns, player, run, sortie } from './state.js';
 import { cue } from './cues.js';
-import { terrainH } from './engine.js';
 import { setWeather } from './weather.js';
 import { groundPoint } from './enemies/common.js';
 import { spawnFighterFormation } from './enemies/formation.js';

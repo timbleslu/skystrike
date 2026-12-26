@@ -4,14 +4,12 @@ import { enemies, game, player, run } from './state.js';
 import { fadeFeedback } from './feedback.js';
 import { audio } from './audio.js';
 import { tickMusic } from './music.js';
-import {
-  camera, clock, cullDistantEnemies, drawWeather, drawWeatherOverlay, h2d, platform, renderFrame, seaMat, updatePlayerShadow, updateSunRig
-} from './engine.js';
+import { camera, clock, drawWeather, drawWeatherOverlay, h2d, platform, renderFrame, seaMat, updatePlayerShadow, updateSunRig } from './engine.js';
 import { stepWeather } from './weather.js';
 import { updateParticles } from './effects.js';
 import { updateRibbons } from './trails.js';
 import { drawAhead, rememberPoses } from './smooth.js';
-import { drawPlayer } from './view.js';
+import { drawPlayer, drawThings } from './view.js';
 import { updateEnemies } from './enemies/index.js';
 import { updateMission } from './missions.js';
 import { maybeSpawnCrate, updateBullets, updateDecoys, updateFlares, updateLoot, updateMissiles, updatePlayer } from './combat.js';
@@ -91,11 +89,11 @@ export function animate() {
 }
 /* Everything in the picture that moves with time and not only with the fight. */
 function draw(dt) {
+  const flying = game.state === 'playing', worldDt = flying ? dt * worldSpeed() : 0;
+  drawThings(flying ? dt : 0, worldDt);
   if (game.state === 'hangar') {
     if (platform) platform.children[1].rotation.z += dt * 0.6;
-  } else if (game.state === 'playing') {
-    const worldDt = dt * worldSpeed();
-    cullDistantEnemies();
+  } else if (flying) {
     drawPlayer(dt);
     updateParticles(worldDt);
     updateCamera(dt);

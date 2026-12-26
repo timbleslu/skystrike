@@ -1,13 +1,12 @@
 /* SKYSTRIKE — enemies/drone.js: kamikaze drones. They come in a swarm, home in and blow up on contact. */
 import * as THREE from '../../vendor/three.module.min.js';
-import { lerp, TWO_PI } from '../core.js';
+import { lerp, terrainH, TWO_PI } from '../core.js';
 import { rand } from '../random.js';
 import { player, run } from '../state.js';
 import { dirToQuat, fwdQ, q1, t1, t2, t3, t4, t5, UPV } from '../vec.js';
 import { cue, sound } from '../cues.js';
-import { terrainH } from '../engine.js';
 import { damagePlayer } from '../combat.js';
-import { airPoint, faceAlong, isScrambled, leaveTrail, moveEnemy, removeEnemy, tickHitFlash } from './common.js';
+import { airPoint, faceAlong, isScrambled, moveEnemy, removeEnemy } from './common.js';
 import { createEnemy } from './index.js';
 
 const LIFETIME = 16;   // seconds, then it blows itself up, so drones can never keep a wave from ending
@@ -16,7 +15,7 @@ const HIT_DAMAGE = 16;
 /** @returns {KindSpec} */
 export function droneKind() {
   return {
-    model: 'drone', trail: { color: 0xff5a3a, opacity: 0.5, every: 0.04 },
+    model: 'drone', trail: { color: 0xff5a3a, opacity: 0.5, every: 0.04 }, pop: 0.2,
     hp: wave => 16 + wave * 2.2,   // steep growth keeps late swarms from being one-tapped
     speed: [150, 190], turnRate: [1.55, 2.05],
     gunRadius: 16, missileRadius: 50, missileKills: true,
@@ -31,10 +30,20 @@ export function droneKind() {
       const base = origin ? origin.clone() : airPoint(2200, 3600, -200, 500, 350, 4300);
       for (let i = 0; i < n; i++) createEnemy('drone', base.clone().add(new THREE.Vector3(rand(-220, 220), rand(-130, 130), rand(-220, 220))));
       cue.banner('banner.droneSwarm');
-      sound.warn(); sound.blip(360, 0.18, 'sawtooth', 0.12, 140);
+      sound.drone();
     },
     update: homeIn,
+    draw: pulse,
   };
+}
+/* The shell spins, core and glow throb together. */
+/** @param {Enemy} e */
+function pulse(e, model, dt) {
+  const { shell, core, glow } = model.userData;
+  const beat = Math.sin(run.time * 20 + e.wob);
+  shell.rotation.y += dt * 5;
+  core.material.emissiveIntensity = 1.2 + 0.6 * beat;
+  glow.material.opacity = 0.6 + 0.35 * beat;
 }
 
 /* Cloak and EMP break its tracking. */
@@ -42,7 +51,6 @@ export function droneKind() {
 function homeIn(e, dt) {
   const toP = t1.copy(player.group.position).sub(e.group.position);
   const dist = toP.length(); toP.multiplyScalar(1 / Math.max(dist, 0.001));
-  const u = e.group.userData;
 
   const canSee = !player.stealth && !isScrambled(e);
   e.speed = lerp(e.speed, canSee ? 320 : 70, dt * (canSee ? 0.9 : 1.6));
@@ -64,13 +72,6 @@ function homeIn(e, dt) {
   const nf = fwdQ(e.logicQuat, t4);
   e.group.quaternion.copy(e.logicQuat);
   moveEnemy(e, nf, dt);
-
-  leaveTrail(e, dt);
-  if (u.shell) u.shell.rotation.y += dt * 5;
-  const pulse = Math.sin(run.time * 20 + (e.wob || 0));   // core + glow throb in phase
-  if (u.core) u.core.material.emissiveIntensity = 1.2 + 0.6 * pulse;
-  if (u.glow) u.glow.material.opacity = 0.6 + 0.35 * pulse;
-  tickHitFlash(e, dt, 0.2);
 
   const contact = canSee && player.invuln <= 0 && dist < 36;
   if (contact) damagePlayer(HIT_DAMAGE, e.group.position);

@@ -1,11 +1,12 @@
 /* SKYSTRIKE — stage.js: what the player sees, feels and reads when the fight gives a cue (cues.js). One entry per cue; sounds are in audio.js. */
+import * as THREE from '../vendor/three.module.min.js';
+import { vary } from './random.js';
 import { JETS } from './roster.js';
 import { mission, player } from './state.js';
 import { jetText, t, tf } from './i18n.js';
 import { showLightning, showWeather } from './engine.js';
-import { explode, firePdBeam, flakPuff, spawnMissileTrail, spawnPulseRing, spawnShockwave, spawnSmoke, spawnTrail } from './effects.js';
+import { explode, firePdBeam, flakPuff, spawnPulseRing, spawnShockwave, spawnSmoke, spawnTrail } from './effects.js';
 import { feedback, hitFrom, react } from './feedback.js';
-import { flashMuzzle } from './view.js';
 import { objectiveText } from './missions.js';
 import { fireObjectiveCallout, spawnDamageNumber, spawnHitMarker } from './hud.js';
 import { afterMissionIntro, radioKey, showBanner, showMissionCard, weatherLabel } from './ui-hud.js';
@@ -14,11 +15,15 @@ import { bossRushComplete, gameOver } from './ui-flow.js';
 import { beginCampaignEnd } from './ui-campaign.js';
 import { haptic } from './controls.js';
 
+const dust = new THREE.Vector3();
+
 export const stage = {
   /* ---------------- in the air ---------------- */
   explode, flakPuff,
   shockwave: spawnShockwave, pulseRing: spawnPulseRing, pdBeam: firePdBeam,
-  smoke: spawnSmoke, trail: spawnTrail, missileTrail: spawnMissileTrail,
+  smoke: spawnSmoke, trail: spawnTrail,
+  /** Rounds hit a friendly unit: now and then dust flies up from it. */
+  strafed(at) { if (vary() < 0.35) spawnSmoke(dust.set(at.x + vary(-14, 14), at.y + 4, at.z + vary(-14, 14)), 0x3a3a3a, 0.8); },
   weather: showWeather, lightning: showLightning,
 
   /* ---------------- on the screen, in the hand ---------------- */
@@ -27,7 +32,7 @@ export const stage = {
   flash(strength) { react('flash', strength); },
   /** @param {number} strength 0..1 */
   shake(strength) { react('shake', strength); },
-  gunFired() { flashMuzzle(); react('recoil', 0.12); haptic(8); },
+  gunFired() { react('muzzle', 0.045); react('recoil', 0.12); haptic(8); },
   locked() { feedback.lock = 0.42; haptic([18, 40, 18]); },
   hitMarker: spawnHitMarker, damageNumber: spawnDamageNumber,
   /** The hit finished an enemy that still had a little life left. */

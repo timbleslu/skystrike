@@ -4,7 +4,7 @@ import { launchGame, report } from './lib/boot.mjs';
 
 const { page, boot, shoot, close } = await launchGame();
 await boot();
-await page.evaluate(() => { startGame(settings.selectedJet); spawnWingman(false); stepFrames(30); });
+await page.evaluate(() => { startGame(settings.selectedJet); spawnWingman(); stepFrames(30); });
 const checks = [];
 for (const [key, order] of [['Digit4', 'ENGAGE'], ['Digit5', 'COVER'], ['Digit6', 'REGROUP']]) {
   await page.keyboard.press(key);

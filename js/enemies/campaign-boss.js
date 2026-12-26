@@ -1,13 +1,12 @@
 /* SKYSTRIKE — enemies/campaign-boss.js: the named ace at the end of an operation. Its phases are data on the level (opmap.js). */
 import * as THREE from '../../vendor/three.module.min.js';
-import { clamp, lerp } from '../core.js';
+import { clamp, lerp, terrainH } from '../core.js';
 import { rand } from '../random.js';
 import { jetNameForShape } from '../roster.js';
 import { player } from '../state.js';
 import { t1, tA, tLead } from '../vec.js';
 import { cue, sound } from '../cues.js';
 import { t } from '../i18n.js';
-import { terrainH } from '../engine.js';
 import { interceptPoint } from '../combat.js';
 import { aceKind } from './aces.js';
 import { advancePhase, applyPhase } from './boss.js';
@@ -21,6 +20,7 @@ export function campaignBossKind() {
   return {
     ...aceKind(), ...livery(0xc8389a, 0x40002a, 1.1, 0xff50dc),
     boss: true, major: true,
+    draw(e, { userData: { body } }) { if (body) body.emissiveIntensity = [1.1, 1.8, 2.4][e.phase - 1]; },
     hp: () => 1150, speed: 260, turnRate: 1.55, gunRunCd: [1.2, 2.2], bulletAmmo: 500, missileAmmo: 18, flareAmmo: 6, flares: 4,
     dogfight: dogfightNumbers({ salvo: e => (e.phase >= 2 ? 2 : 1) + Math.ceil((e.phaseState?.extraMissiles || 0) / 2) }),
     counts: ['boss'],

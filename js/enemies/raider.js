@@ -1,24 +1,22 @@
 /* SKYSTRIKE — enemies/raider.js: a fighter that attacks a friendly convoy, transport, outpost or ship before it turns on the player. */
-import { lerp, raidMode } from '../core.js';
-import { vary } from '../random.js';
+import { floorH, lerp, raidMode, terrainH } from '../core.js';
 import { DIFFS } from '../prefs.js';
 import { player, run } from '../state.js';
 import { fwdOf, fwdQ, t1, t2, t3, t4, t5 } from '../vec.js';
 import { cue, sound } from '../cues.js';
 import { t } from '../i18n.js';
-import { SEA_LEVEL_Y, terrainH } from '../engine.js';
-import { animEngines } from '../models.js';
 import { spawnBullet } from '../combat.js';
 import { damageAlly, missionNotes, pickRaidTarget } from '../missions.js';
-import { faceAlong, flyFighter, leaveTrail, raidPoint, tickHitFlash, updateMarker } from './common.js';
+import { faceAlong, flyFighter, raidPoint } from './common.js';
 import { dogfight, fighterKind, fighterSetup } from './fighter.js';
 import { createEnemy } from './index.js';
 
 /** @returns {KindSpec} */
 export function raiderKind() {
   const raiding = e => !!e.raid && !!e.raidMode && e.raidMode !== 'engage';
+  const fighter = fighterKind();
   return {
-    ...fighterKind(), raiding,
+    ...fighter, raiding, thrust: e => raiding(e) ? 0.85 : fighter.thrust(e),
     label: e => raiding(e) ? '⚠ ' + t('hud.raider') : e.callsign,
     setup(e, { target = null } = {}) {
       fighterSetup(e);
@@ -53,7 +51,7 @@ function raid(e, dt) {
   e.raidMode = r.mode; e.raidExtendT = r.extendT;
   if (r.mode === 'engage') return false;
   e.aimingPlayer = false;
-  const groundY = tg.air ? tp.y - 30 : Math.max(terrainH(tp.x, tp.z), SEA_LEVEL_Y);
+  const groundY = tg.air ? tp.y - 30 : floorH(tp.x, tp.z);
   const desired = t2;
   if (r.mode === 'extend') {                       // pull off + climb
     desired.set(-dx / (dT || 1), 0.45, -dz / (dT || 1));
@@ -69,8 +67,6 @@ function raid(e, dt) {
   if (agl < 160) desired.y = Math.max(desired.y, 0.5);
   desired.normalize();
   const nf = flyFighter(e, desired, fwdQ(e.logicQuat, t3), 1.15, dt);
-  animEngines(e.group, 0.85);
-  leaveTrail(e, dt);
   // strafe: tracers are visual; damage is deterministic while lined up and in range
   if (r.mode === 'strafe' && dT < 950) {
     const toT = t5.set(dx, groundY + 4 - ep.y, dz).normalize();
@@ -80,12 +76,10 @@ function raid(e, dt) {
         e.raidFireCd = 0.2;
         spawnBullet(true, 4, 1.1, ep, nf, 12, toT, 1150);
         damageAlly(tg, (RAID_DMG[tg.kind] || 2) * DIFFS[run.rules.difficulty].dmg);
-        if (vary() < 0.35) cue.smoke(t1.set(tp.x + vary(-14, 14), tp.y + 4, tp.z + vary(-14, 14)), 0x3a3a3a, 0.8);
+        cue.strafed(tp);
         sound.enemyGun(e.group.position);
       }
     }
   }
-  updateMarker(e);
-  tickHitFlash(e, dt, 0.14);
   return true;
 }

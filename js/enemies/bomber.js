@@ -1,17 +1,15 @@
 /* SKYSTRIKE — enemies/bomber.js: big, slow and passing through: the bomber, the courier to chase, the bomber on a raid. */
 import * as THREE from '../../vendor/three.module.min.js';
-import { clamp, damp } from '../core.js';
+import { clamp, damp, terrainH } from '../core.js';
 import { rand } from '../random.js';
 import { DIFFS } from '../prefs.js';
 import { player, run } from '../state.js';
 import { dirToQuat, fwdOf, fwdQ, q1, q2, t1, t2, t3, t4, t5, ZAX } from '../vec.js';
 import { cue } from '../cues.js';
 import { t, tf } from '../i18n.js';
-import { terrainH } from '../engine.js';
 import { dropBombs, pickRaidTarget } from '../missions.js';
 import {
-  activeEnemyMissiles, airPoint, enemyFireGun, enemyFireMissile, enemyFlares, faceAlong, leaveTrail, moveEnemy, nearestMissileSq, raidPoint,
-  removeEnemy, tickHitFlash, updateMarker
+  activeEnemyMissiles, airPoint, enemyFireGun, enemyFireMissile, enemyFlares, faceAlong, moveEnemy, nearestMissileSq, raidPoint, removeEnemy
 } from './common.js';
 import { createEnemy } from './index.js';
 
@@ -19,7 +17,7 @@ import { createEnemy } from './index.js';
 export function bomberKind() {
   return {
     model: 'bomber', bigBlast: true, wingPriority: true, holdsWave: false,
-    marker: 0xffb060, trail: { color: 0xffd0a0, opacity: 0.45, every: 0.05 },
+    marker: 0xffb060, trail: { color: 0xffd0a0, opacity: 0.45, every: 0.05 }, pop: 0.08,
     hp: wave => 240 + wave * 8, speed: 150, turnRate: 0.5, fireCd: [0.6, 2], missileCd: [3, 7], bulletAmmo: 90, missileAmmo: 2, flareAmmo: 4,
     gunRadius: 22, missileRadius: 95,
     points: 3000, rp: 150, loot: 1,
@@ -106,9 +104,6 @@ function crossSky(e, dt) {
   q2.setFromAxisAngle(ZAX, e.bank);
   e.group.quaternion.copy(e.logicQuat).multiply(q2);
   moveEnemy(e, nf, dt);
-  leaveTrail(e, dt);
-  updateMarker(e);
-  tickHitFlash(e, dt, 0.08);
   const d = e.group.position.distanceTo(player.group.position);
   const canShoot = !player.stealth && player.empBurst <= 0 && !(e.stun > 0);
   if (d < 1500 && canShoot && e.bulletAmmo > 0) { e.fireCd -= dt; if (e.fireCd <= 0) { enemyFireGun(e); e.fireCd = rand(0.5, 1.0) * DIFFS[run.rules.difficulty].fire; } }

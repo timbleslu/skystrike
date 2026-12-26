@@ -1,17 +1,15 @@
 /* SKYSTRIKE — enemies/rival.js: the nemesis that returns from run to run, stronger each time. */
 import { store } from '../storage.js';
-import { lerp } from '../core.js';
+import { lerp, terrainH } from '../core.js';
 import { varyInt } from '../random.js';
 import { aceShapePool, jetNameForShape } from '../roster.js';
 import { game, player, run, wingmen } from '../state.js';
 import { fwdQ, t1, t2, t3 } from '../vec.js';
 import { cue, sound } from '../cues.js';
 import { t } from '../i18n.js';
-import { terrainH } from '../engine.js';
-import { animEngines } from '../models.js';
 import { spawnMissile } from '../combat.js';
 import { aceKind, aceLabel, acePoint } from './aces.js';
-import { clearLocks, enemyFlares, flyFighter, leaveTrail, livery, nearestMissileSq, removeEnemy, tickHitFlash, updateMarker } from './common.js';
+import { clearLocks, enemyFlares, flyFighter, livery, nearestMissileSq, removeEnemy } from './common.js';
 import { dogfight, temper } from './fighter.js';
 import { createEnemy } from './index.js';
 
@@ -85,12 +83,16 @@ export function rivalSpecialFor(shape) {
 
 /* ---------------- in the air ---------------- */
 
-const BODY_GLOW = 1, SPECIAL_GLOW = 2.2;
+const BODY_GLOW = 1, SPECIAL_GLOW = 2.2, SPECIAL_EVERY = 12;
 /** @returns {KindSpec} */
 export function rivalKind() {
+  const ace = aceKind();
   return {
-    ...aceKind(), ...livery(0xff5a2a, 0x551100, BODY_GLOW, 0xff5a2a, 0xff7a3a),
+    ...ace, ...livery(0xff5a2a, 0x551100, BODY_GLOW, 0xff5a2a, 0xff7a3a),
     major: true, shapes: () => [rival.shape],
+    thrust: e => e.fleeing ? 1 : ace.thrust(e),
+    /** The hull lights up for half a second as it uses its special. */
+    draw(e, { userData: { body } }) { if (body) body.emissiveIntensity = e.rivalSpCd > SPECIAL_EVERY - 0.5 ? SPECIAL_GLOW : BODY_GLOW; },
     hp: wave => rivalHpFor(wave, rival.level), turnRate: 1.55, gunRunCd: [1.2, 2.5], bulletAmmo: 120, missileAmmo: 3, flareAmmo: 2,
     color: 'rival', label: e => '☠ ' + aceLabel(e) + ' · ' + t('hud.lv') + rival.level,
     setup(e) {
@@ -111,10 +113,9 @@ export function rivalKind() {
     update(e, dt) {
       if (!e.fleeing && e.hp / e.maxHp < 0.2) { e.fleeing = true; cue.banner('banner.rivalBreaksOff', { name: e.callsign }); }
       if (e._ghostT > 0) e._ghostT -= dt;
-      e.marker.visible = !(e._ghostT > 0);
       if (e.fleeing) return flee(e, dt);
       e.rivalSpCd -= dt;
-      if (e.rivalSpCd <= 0) { e.rivalSpCd = 12; useSpecial(e); }
+      if (e.rivalSpCd <= 0) { e.rivalSpCd = SPECIAL_EVERY; useSpecial(e); }
       if (e._volley > 0) {
         e._volleyT -= dt;
         if (e._volleyT <= 0 && e.missileAmmo > 0) {
@@ -134,8 +135,7 @@ export function rivalKind() {
 }
 /** @param {Enemy} e */
 function useSpecial(e) {
-  const kind = rivalSpecialFor(e.shapeKey), body = e.group.userData.body;
-  if (body) { body.emissiveIntensity = SPECIAL_GLOW; setTimeout(() => { body.emissiveIntensity = BODY_GLOW; }, 500); }
+  const kind = rivalSpecialFor(e.shapeKey);
   if (kind === 'OVERDRIVE') { e.sprintTimer = 4; sound.special('F-22', e.group.position); }
   else if (kind === 'VOLLEY') { e._volley = 3; e._volleyT = 0; }
   else if (kind === 'FLARESTORM') { enemyFlares(e); enemyFlares(e); enemyFlares(e); }
@@ -155,12 +155,8 @@ function flee(e, dt) {
   e.aimingPlayer = false;
   e.speed = lerp(e.speed, FLEE_SPEED, dt * 2);
   flyFighter(e, away, fwdQ(e.logicQuat, t3), 1.4, dt);
-  animEngines(e.group, 1);
-  leaveTrail(e, dt);
   e.flareCd -= dt;
   if (e.flareCd <= 0 && e.flareAmmo > 0 && nearestMissileSq(e) < Infinity) { enemyFlares(e); e.flareCd = 1.6; }
-  updateMarker(e);
-  tickHitFlash(e, dt, 0.14);
   if (dist > 5000) {
     removeEnemy(e);
     rivalEscaped({ missiles: run.pMissiles, gunKills: run.pGunKills, flares: run.pFlares, wingmen: wingmen.length });

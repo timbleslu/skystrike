@@ -4,9 +4,7 @@ import { clamp, TWO_PI } from '../core.js';
 import { rand } from '../random.js';
 import { game, player } from '../state.js';
 import { fwdQ, t3, UPV } from '../vec.js';
-import { animEngines } from '../models.js';
 import { blowStealthCover } from '../missions.js';
-import { updateMarker } from './common.js';
 import { dogfight, fighterKind, fighterSetup } from './fighter.js';
 
 const CONE_HALF = 0.62;            // rad (~36°), half the angle of its scan cone
@@ -18,8 +16,11 @@ const INVESTIGATE_SPEED_MUL = 1.5;
 
 /** @returns {KindSpec} */
 export function patrolKind() {
+  const fighter = fighterKind();
   return {
-    ...fighterKind(), marker: 0xffa23a, cone: CONE_HALF,
+    ...fighter, marker: 0xffa23a, cone: CONE_HALF,
+    trails: e => game.stealthBlown && fighter.trails(e),
+    thrust: e => game.stealthBlown ? fighter.thrust(e) : e.investigating ? 0.85 : 0.55,
     setup(e, { side = 1, radius = 800 } = {}) {
       fighterSetup(e);
       e.aggressive = false; e.stealthThreat = true; e.detectR = radius; e.orbitSign = side;
@@ -71,8 +72,6 @@ function search(e, dt) {
   e.group.position.addScaledVector(fwd, spd * dt);
   const ay = e.patrolAlt - e.group.position.y;
   e.group.position.y += clamp(ay, -120, 120) * dt;
-  animEngines(e.group, e.investigating ? 0.85 : 0.55);
-  updateMarker(e);
 }
 const _turn = new THREE.Quaternion();
 /** @param {Enemy} e */

@@ -8,7 +8,7 @@ import { buffFlight, permWingmen, spawnWingman } from './wingmen.js';
 export const MAX_WINGMEN = 6;
 /* Adds a wingman in the airframe the player picked, then repairs and up-armours the flight. */
 function reinforceFlight(shape, extra) {
-  if (permWingmen() < MAX_WINGMEN) spawnWingman(false, shape);
+  if (permWingmen() < MAX_WINGMEN) spawnWingman(shape);
   buffFlight(extra);
 }
 /** @param {Player} p */

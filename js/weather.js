@@ -1,10 +1,9 @@
 /* SKYSTRIKE — weather.js: the weather as the fight feels it: locks, clouds to hide in, gusts and lightning. How it looks is in engine.js. */
 import * as THREE from '../vendor/three.module.min.js';
-import { gustStrength, lightningScrambleChance, resolveWeather, TWO_PI, WEATHER_BLEND_SECS, weatherLockRangeAt } from './core.js';
+import { floorH, gustStrength, lightningScrambleChance, resolveWeather, TWO_PI, WEATHER_BLEND_SECS, weatherLockRangeAt } from './core.js';
 import { dice, makeRng, ownDice, rand } from './random.js';
 import { missiles, player, weather } from './state.js';
 import { cue } from './cues.js';
-import { SEA_LEVEL_Y, terrainH } from './engine.js';
 
 /* ---------------- clouds ---------------- */
 
@@ -50,7 +49,7 @@ export function resetWeather() {
 /* How hard a storm shakes the player: hardest close to the ground. */
 export function gustAtPlayer() {
   const p = player.group.position;
-  return gustStrength(weather.type, p.y - Math.max(terrainH(p.x, p.z), SEA_LEVEL_Y)) * weather.blend;
+  return gustStrength(weather.type, p.y - floorH(p.x, p.z)) * weather.blend;
 }
 export function stepWeather(dt) {
   for (const c of clouds) { c.position.x += 14 * dt; if (c.position.x > 13000) c.position.x = -13000; }

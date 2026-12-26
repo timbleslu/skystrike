@@ -1,26 +1,18 @@
-/* SKYSTRIKE — player.js: builds the player for a run: jet, starting numbers and the jet's passive. */
+/* SKYSTRIKE — player.js: the player at the start of a run: jet, numbers and the jet's passive. */
 import * as THREE from '../vendor/three.module.min.js';
+import { terrainH } from './core.js';
 import { JETS, jetStats } from './roster.js';
 import { DIFFS } from './prefs.js';
 import { player, run, setPlayer } from './state.js';
-import { glowTex, scene, terrainH } from './engine.js';
-import { SHAPES } from './airframes.js';
-import { buildHeroJet } from './models.js';
-import { jetPaint } from './meta.js';
+import { placeAt } from './vec.js';
 import { SPECIALS, specialSlot } from './specials.js';
 
 export function createPlayer(idx) {
   const j = JETS[idx], st = jetStats(j);
-  const paint = jetPaint(j);   // OWNED skin only — an unowned hangar preview must never reach gameplay
-  const mesh = buildHeroJet(paint.color, paint.accent, SHAPES[j.shape], { skin: paint }); scene.add(mesh);
-  // muzzle flash: one persistent sprite, blinked on by fireGun
-  const muzzle = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffd76a, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
-  muzzle.position.set(0, 0, -14); muzzle.scale.setScalar(14); muzzle.visible = false; mesh.add(muzzle);
-  mesh.userData.muzzle = muzzle;
   const maxHp = Math.round(st.maxHp * DIFFS[run.rules.difficulty].hp);
   const maxShield = Math.round(36 + j.armor * 3);
   setPlayer({
-    jet: j, stats: st, group: mesh,
+    jet: j, stats: st, group: placeAt(new THREE.Vector3(0, terrainH(0, 3200) + 950, 3200)),
     vel: new THREE.Vector3(0, 0, -1), speed: st.minSpeed * 1.5, throttle: 0.6,
     pitchRate: 0, yawRate: 0, rollRate: 0,
     hp: maxHp, maxHp: maxHp, shield: maxShield, maxShield: maxShield, shieldT: 0,
@@ -68,6 +60,4 @@ export function createPlayer(idx) {
   });
   SPECIALS[j.id]?.passive(player);
   if (player.hpMul) player.hp = player.maxHp = Math.round(player.maxHp * player.hpMul);
-  mesh.position.set(0, terrainH(0, 3200) + 950, 3200);
-  mesh.quaternion.identity();
 }

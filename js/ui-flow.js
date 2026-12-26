@@ -6,7 +6,8 @@ import { JETS } from './roster.js';
 import { isReturningPlayer, settings } from './prefs.js';
 import { packRuntime } from './content-packs.js';
 import {
-  bullets, decoys, enemies, flares, game, loots, missiles, pendingSpawns, player, resetFlight, run, setMission, setPlayer, setSortie, SHARED_RULES, startRun
+  bullets, decoys, enemies, flares, game, loots, missiles, pendingSpawns, player, resetFlight, run, setMission, setPlayer, setSortie, SHARED_RULES, startRun,
+  wingmen
 } from './state.js';
 import { prefersReducedMotion } from './theme.js';
 import { clearFeedback } from './feedback.js';
@@ -14,8 +15,7 @@ import { t, tf } from './i18n.js';
 import { audio } from './audio.js';
 import { musicSting } from './music.js';
 import {
-  applyTimeOfDay, buildGroundObjects, camera, clearGroundObjects, clock, despawnEnemy, despawnObject, H, h2d, makePlatform, radarCanvas, radarCtx,
-  removePlatform, scene, timeOfDay, W
+  applyTimeOfDay, buildGroundObjects, camera, clearGroundObjects, clock, H, h2d, makePlatform, radarCanvas, radarCtx, removePlatform, timeOfDay, W
 } from './engine.js';
 import { resetWeather } from './weather.js';
 import { explode, particles, releaseParticle } from './effects.js';
@@ -39,7 +39,7 @@ import { closeManual, dropPreviewJet, EMBLEM_GLYPHS, equipSpecial2, hangarPrevie
 import { beginCampaignEnd, condText, cwEsc, openOperationsSelect } from './ui-campaign.js';
 import { saveBest, setTxt, updateBest } from './ui-settings.js';
 import { beginRange, finishRange, leaveRange, rangeRun, startRange } from './range.js';
-import { clearWingmen, spawnWingman } from './wingmen.js';
+import { spawnWingman } from './wingmen.js';
 
 export function wireBtn(id, label, fn) { const b = g(id); if (b) { b.textContent = label; b.onclick = fn; } return b; }
 function closeUpgrade() { game.choosingUpgrade = false; g('upgrade').classList.remove('show'); }
@@ -60,13 +60,10 @@ const randomSeed = () => varyInt(0, 0x7ffffffe);
 // THE per-arena entity teardown (enemies, projectiles, particles, decoys, wingmen + spawn/HUD queues),
 // shared by clearArena (→ hangar), clearCampaignArena (between levels) and startGame. Keeps the player.
 export function clearArenaEntities() {
-  for (let i = 0; i < enemies.length; i++) { if (player) clearLocks(enemies[i]); despawnEnemy(enemies[i]); }
-  const lists = [bullets, missiles, flares, loots];
-  for (let l = 0; l < lists.length; l++) for (let i = 0; i < lists[l].length; i++) scene.remove(lists[l][i].mesh);
+  if (player) for (const e of enemies) clearLocks(e);
   for (let i = 0; i < particles.length; i++) releaseParticle(particles[i].mesh);   // pooled sprites stay warm for the next arena
-  for (let i = 0; i < decoys.length; i++) despawnObject(decoys[i].mesh);
-  clearWingmen(); clearRibbons();
-  enemies.length = bullets.length = missiles.length = flares.length = loots.length = particles.length = decoys.length = 0;
+  clearRibbons();
+  enemies.length = wingmen.length = bullets.length = missiles.length = flares.length = loots.length = particles.length = decoys.length = 0;
   pendingSpawns.length = 0; clearHud(); clearFeedback();
   clearAllies();
   game.campaignEnd = null;
@@ -76,7 +73,6 @@ export function clearArenaEntities() {
 function clearArena() {
   clearArenaEntities();
   clearGroundObjects();
-  if (player) despawnObject(player.group);
   setPlayer(null);
   if (h2d) h2d.clearRect(0, 0, W, H);
   if (radarCtx) radarCtx.clearRect(0, 0, radarCanvas.width, radarCanvas.height);
@@ -140,7 +136,7 @@ export function startGame(i, mode = settings.opMode ? 'campaign' : 'endless', ch
   if (training) return beginRange();
   if (!rush && !isReturningPlayer && !tutorial.done) startTutorial();
   else if (el.tut) el.tut.classList.remove('show');
-  if (run.rules.startWingman) spawnWingman(false, 'STD');
+  if (run.rules.startWingman) spawnWingman();
   showBanner(t('banner.getReady'));
 }
 export function redeployRun() {
@@ -167,7 +163,7 @@ export function gameOver() {
   explode(player.group.position, true);
   player.group.visible = false;
   if (game.campaignMode) return beginCampaignEnd('fail', 'shotDown', true);
-  clearWingmen();
+  wingmen.length = 0;
   if (h2d) h2d.clearRect(0, 0, W, H);
   endRun(t('banner.missionFailed'));
 }

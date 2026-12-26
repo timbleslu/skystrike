@@ -494,11 +494,11 @@ export function valueNoise2(x, z) {
   const a = _latticeHash(ix, iz), b = _latticeHash(ix + 1, iz), c = _latticeHash(ix, iz + 1), d = _latticeHash(ix + 1, iz + 1);
   return (a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz) * 2 - 1;
 }
-// Ceiling of terrainHeight (+ visual detail) — anything above it can skip the ground query.
+// Ceiling of terrainH (+ visual detail) — anything above it can skip the ground query.
 export const TERRAIN_MAX_H = 1000;
 // THE gameplay ground surface (collision, spawns, AGL, shadows, ground-object Y). Domain-warped fbm
 // island chain, ridged ranges on land, sea surface at y≈-10. Range ≈ -700..+930.
-export function terrainHeight(x, z) {
+export function terrainH(x, z) {
   const u = x * 0.00024, v = z * 0.00024;
   const wu = u + 0.55 * valueNoise2(u * 0.8 + 17.3, v * 0.8 - 4.1);
   const wv = v + 0.55 * valueNoise2(u * 0.8 - 7.7, v * 0.8 + 12.9);
@@ -521,6 +521,9 @@ export function terrainHeight(x, z) {
   const c = h - 8;
   return h - 0.55 * c * Math.exp(-(c * c) / 3600);
 }
+export const SEA_LEVEL_Y = -10;
+/* The land, or the sea where that is higher: nothing can be lower than this. */
+export function floorH(x, z) { return Math.max(terrainH(x, z), SEA_LEVEL_Y); }
 
 /* ---------------- biomes (visual only — terrainH is identical in every biome) ---------------- */
 export const BIOMES = {

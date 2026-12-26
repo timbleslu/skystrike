@@ -1,17 +1,15 @@
 /* SKYSTRIKE — missions.js: mission objectives: what starts, moves, wins and loses each beat, the friendly units, and the radio. */
 import * as THREE from '../vendor/three.module.min.js';
 import {
-  campaignClearTarget, ceilingDelta, clamp, convoyStep, detectionDelta, escortOutcome, interceptDoomed, lerp, nextObjectivePhase, pad2, reconProgress, reconWon,
-  stealthWon, TWO_PI
+  campaignClearTarget, ceilingDelta, clamp, convoyStep, detectionDelta, escortOutcome, floorH, interceptDoomed, lerp, nextObjectivePhase, pad2, reconProgress,
+  reconWon, SEA_LEVEL_Y, stealthWon, terrainH, TWO_PI
 } from './core.js';
 import { makeRng, rand, randInt } from './random.js';
 import { enemies, game, mission, pendingSpawns, player, run, setMission, sortie } from './state.js';
-import { dirToQuat, fwdOf, t1, t2 } from './vec.js';
+import { dirToQuat, fwdOf, placeAt, t1, t2, UPV } from './vec.js';
 import { cue, sound } from './cues.js';
 import { t, tf } from './i18n.js';
-import { buildMissileMesh, despawnEnemy, scene, SEA_LEVEL_Y, surfaceH, terrainH } from './engine.js';
 import { setWeather } from './weather.js';
-import { animEngines, buildFriendlyTruck, buildOutpost, buildShip, buildTransport, friendlyMarker } from './models.js';
 import { removeEnemy } from './enemies/common.js';
 import { groundAt } from './enemies/ground.js';
 import { createEnemy } from './enemies/index.js';
@@ -222,33 +220,29 @@ let phaseEvents = null;
 function freshNotes() { return { raidCalled: false, houndDown: false, barrageCalled: false, half: false, last: false, t30: false, allyHitAt: -99 }; }
 export let missionNotes = freshNotes();
 let phaseBarrage = null;
-const barrageShells = [];
+export const barrageShells = [];
 
 /** @type {Ally[]} */
 export const allies = [];
 export const bombs = [];
-export function allyGroundY(x, z) { return Math.max(terrainH(x, z), surfaceH(x, z), SEA_LEVEL_Y); }
 const ALLY_AIR_AGL = 520;
 function spawnAlly(kind, x, z, opts) {
   opts = opts || {};
-  const mesh = kind === 'outpost' ? buildOutpost() : kind === 'ship' ? buildShip() : kind === 'transport' ? buildTransport() : buildFriendlyTruck();
-  mesh.position.set(x, allyGroundY(x, z) + (kind === 'transport' ? ALLY_AIR_AGL : 0), z);
-  scene.add(mesh);
   /** @type {Ally} */
   const a = {
-    kind, group: mesh, alive: true, friendly: true, air: kind === 'transport', static: kind === 'outpost' || kind === 'ship',
+    kind, group: placeAt(t1.set(x, floorH(x, z) + (kind === 'transport' ? ALLY_AIR_AGL : 0), z)),
+    alive: true, friendly: true, air: kind === 'transport', static: kind === 'outpost' || kind === 'ship',
     hp: opts.hp || 100, maxHp: opts.hp || 100,
     label: opts.label || '', route: opts.route || null, leg: 0, speed: opts.speed || 0,
-    delivered: false, hitFlash: 0, smokeT: 0, lastHitT: -99, marker: friendlyMarker(),
+    delivered: false, lastHitT: -99,
   };
-  a.marker.position.copy(mesh.position);
   allies.push(a);
   return a;
 }
 /** @param {Ally} a */
 export function damageAlly(a, amt) {
   if (!a || !a.alive || amt <= 0) return;
-  a.hp = Math.max(0, a.hp - amt); a.hitFlash = 0.15;
+  a.hp = Math.max(0, a.hp - amt);
   const now = run.time;
   // radio: throttle "taking fire" calls to one every ~9s per mission so a strafing run doesn't spam
   if (now - missionNotes.allyHitAt > 9) {
@@ -267,7 +261,6 @@ function destroyAlly(a) {
   cue.explode(a.group.position.clone().setY(a.group.position.y + 6), true);
   if (a.air) for (let k = 0; k < 4; k++) cue.smoke(a.group.position, 0x1a1c20, 2.4);
   if (!a.static) run.allyLosses++;
-  despawnEnemy(a);
   if (a.static) cue.radio('ally', 'comms.gen.assetLost');
   else {
     const left = allies.filter(o => o.alive && !o.static && !o.delivered).length;
@@ -277,9 +270,7 @@ function destroyAlly(a) {
   sound.warn();
 }
 export function clearAllies() {
-  for (let i = 0; i < allies.length; i++) despawnEnemy(allies[i]);
   allies.length = 0;
-  for (let i = 0; i < bombs.length; i++) { scene.remove(bombs[i].mesh); }
   bombs.length = 0;
   clearBarrage();
 }
@@ -292,6 +283,8 @@ export function pickRaidTarget(from) {
   }
   return best;
 }
+/** @param {Ally} a */
+function face(a, dirX, dirZ) { a.group.quaternion.setFromAxisAngle(UPV, Math.atan2(-dirX, -dirZ)); }
 const _convoyIn = { x: 0, z: 0, leg: 0 };
 function updateAllies(dt) {
   for (let i = 0; i < allies.length; i++) {
@@ -301,33 +294,22 @@ function updateAllies(dt) {
       _convoyIn.x = pos.x; _convoyIn.z = pos.z; _convoyIn.leg = a.leg;
       const st = convoyStep(_convoyIn, a.route, a.speed, dt);
       pos.x = st.x; pos.z = st.z; a.leg = st.leg;
-      a.group.rotation.y = Math.atan2(-st.dirX, -st.dirZ);
+      face(a, st.dirX, st.dirZ);
       if (st.done) {
         a.delivered = true;
         cue.radio('ally', 'comms.gen.delivered', { n: allies.filter(o => o.delivered).length });
         sound.ping();
       }
     }
-    if (a.air) { const want = allyGroundY(pos.x, pos.z) + ALLY_AIR_AGL; pos.y += clamp(want - pos.y, -90 * dt, 90 * dt); if (a.group.userData.engines) animEngines(a.group, 0.6); }
-    else pos.y = allyGroundY(pos.x, pos.z) + (a.kind === 'ship' ? 2 : 0);
-    if (a.group.userData.dish) a.group.userData.dish.rotation.y += dt * 1.2;
-    if (a.group.userData.beacon) a.group.userData.beacon.material.opacity = 0.55 + 0.4 * Math.abs(Math.sin(run.time * 2.6 + i));
-    const frac = a.hp / a.maxHp;
-    if (frac < 0.7) { a.smokeT -= dt; if (a.smokeT <= 0) { cue.smoke(t1.copy(pos).setY(pos.y + 8), frac < 0.35 ? 0x1a1c20 : 0x55585c, frac < 0.35 ? 2.2 : 1.4); a.smokeT = frac < 0.35 ? 0.16 : 0.35; } }
-    if (a.hitFlash > 0) a.hitFlash -= dt;
-    if (a.marker) {
-      a.marker.position.set(pos.x, pos.y + 24, pos.z);
-      const md = pos.distanceTo(player.group.position);
-      a.marker.scale.setScalar(clamp(md * 0.05, 26, 260));
-      a.marker.material.opacity = a.delivered ? 0.35 : 0.85;
-    }
+    if (a.air) { const want = floorH(pos.x, pos.z) + ALLY_AIR_AGL; pos.y += clamp(want - pos.y, -90 * dt, 90 * dt); }
+    else pos.y = floorH(pos.x, pos.z) + (a.kind === 'ship' ? 2 : 0);
   }
   for (let i = bombs.length - 1; i >= 0; i--) {
     const b = bombs[i];
     b.vel.y -= 170 * dt;
     b.mesh.position.addScaledVector(b.vel, dt);
     dirToQuat(t1.copy(b.vel).normalize(), b.mesh.quaternion);
-    const gy = allyGroundY(b.mesh.position.x, b.mesh.position.z);
+    const gy = floorH(b.mesh.position.x, b.mesh.position.z);
     if (b.mesh.position.y <= gy + 4) {
       const hit = b.mesh.position.clone().setY(gy + 4);
       cue.explode(hit, true);
@@ -336,7 +318,7 @@ function updateAllies(dt) {
         const dd = Math.hypot(a.group.position.x - hit.x, a.group.position.z - hit.z);
         if (dd < b.radius) damageAlly(a, b.dmg * (1 - dd / (b.radius * 1.4)));
       }
-      scene.remove(b.mesh); bombs.splice(i, 1);
+      bombs.splice(i, 1);
     }
   }
 }
@@ -344,14 +326,12 @@ function updateAllies(dt) {
 export function dropBombs(e, target) {
   if (!target || target.air) return;
   for (let k = 0; k < 3; k++) {
-    const m = buildMissileMesh(true);
-    m.scale.setScalar(1.4);
-    m.position.copy(e.group.position).add(t1.set(rand(-8, 8), -6 - k * 4, rand(-8, 8)));
-    scene.add(m);
+    const mesh = placeAt(e.group.position);
+    mesh.position.add(t1.set(rand(-8, 8), -6 - k * 4, rand(-8, 8)));
     const lead = t2.copy(target.group.position).sub(e.group.position); lead.y = 0;
     const v = e.vel.clone().multiplyScalar(0.35); v.y = -40;
     if (lead.lengthSq() > 1) v.add(lead.setLength(Math.min(90, lead.length() * 0.18)));
-    bombs.push({ mesh: m, vel: v, dmg: target.static ? 11 : 60, radius: target.static ? 150 : 90 });
+    bombs.push({ mesh, vel: v, dmg: target.static ? 11 : 60, radius: target.static ? 150 : 90 });
   }
   cue.radio('enemy', 'comms.gen.bombsAway');
   sound.missile(false, e.group.position);
@@ -471,11 +451,11 @@ function spawnPenetrateRoute(m, wave) {
     const turn = rand(-0.6, 0.6), c = Math.cos(turn), sn = Math.sin(turn);
     const nx = hx * c - hz * sn, nz = hx * sn + hz * c; hx = nx; hz = nz;
     cx += hx * 2400; cz += hz * 2400;
-    wps.push({ x: cx, y: allyGroundY(cx, cz) + 140, z: cz, hit: false });
+    wps.push({ x: cx, y: floorH(cx, cz) + 140, z: cz, hit: false });
   }
   m.params.waypoints = wps;
 }
-export function playerAGL() { const p = player.group.position; return p.y - allyGroundY(p.x, p.z); }
+export function playerAGL() { const p = player.group.position; return p.y - floorH(p.x, p.z); }
 /** @param {Mission} m */
 function penetrateSpotted(m) {
   m.params.spotted = true; m.params.spot = 1;
@@ -493,9 +473,7 @@ function tickBarrage(dt) {
     if (b.t <= 0) {
       b.t = b.every;
       const at = player.group.position.clone().addScaledVector(player.vel || t1.set(0, 0, 0), b.delay * 0.85);
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(b.radius, 14, 10), new THREE.MeshBasicMaterial({ color: 0xff3a2a, wireframe: true, transparent: true, opacity: 0.5, depthWrite: false }));
-      mesh.position.copy(at); scene.add(mesh);
-      barrageShells.push({ mesh, t: b.delay, radius: b.radius, dmg: b.dmg });
+      barrageShells.push({ mesh: placeAt(at), t: b.delay, radius: b.radius, dmg: b.dmg });
       if (!missionNotes.barrageCalled) { missionNotes.barrageCalled = true; cue.radio('ovl', 'comms.gen.barrage'); }
       cue.banner('banner.barrage'); sound.warn();
     }
@@ -503,17 +481,13 @@ function tickBarrage(dt) {
   for (let i = barrageShells.length - 1; i >= 0; i--) {
     const sh = barrageShells[i];
     sh.t -= dt;
-    sh.mesh.material.opacity = 0.25 + 0.35 * Math.abs(Math.sin(sh.t * 9));
-    sh.mesh.rotation.y += dt * 1.5;
     if (sh.t > 0) continue;
     cue.explode(sh.mesh.position, true);
     if (player.group.position.distanceTo(sh.mesh.position) < sh.radius) { run.barrageHits++; damagePlayer(sh.dmg, sh.mesh.position); }
-    scene.remove(sh.mesh); sh.mesh.geometry.dispose(); sh.mesh.material.dispose();
     barrageShells.splice(i, 1);
   }
 }
 function clearBarrage() {
-  for (let i = 0; i < barrageShells.length; i++) { const sh = barrageShells[i]; scene.remove(sh.mesh); sh.mesh.geometry.dispose(); sh.mesh.material.dispose(); }
   barrageShells.length = 0; phaseBarrage = null;
 }
 
@@ -535,7 +509,7 @@ function spawnEscortConvoy(m, wave) {
     route.push(pt); cx = pt.x; cz = pt.z;
   }
   const dest = route[route.length - 1];
-  m.params.dest = { x: dest.x, y: allyGroundY(dest.x, dest.z) + (air ? ALLY_AIR_AGL : 120), z: dest.z };
+  m.params.dest = { x: dest.x, y: floorH(dest.x, dest.z) + (air ? ALLY_AIR_AGL : 120), z: dest.z };
   m.params.route = route;
   const n = m.params.convoy, speed = air ? 105 : 52;
   const name = m.params.allyLabel;
@@ -544,7 +518,7 @@ function spawnEscortConvoy(m, wave) {
       const back = k * (air ? 160 : 70);
       const label = name ? (n > 1 ? t('ally.name.' + name) + ' ' + (k + 1) : t('ally.name.' + name)) : tf('ally.truck', { n: k + 1 });
       const a = spawnAlly(air ? 'transport' : 'truck', start.x - fx * back + (air ? k * 60 : 0), start.z - fz * back, { route, speed, label });
-      a.group.rotation.y = Math.atan2(-fx, -fz);
+      face(a, fx, fz);
       if (k === n - 1) m.params.spawnedAll = true;
     });
   }
@@ -559,7 +533,7 @@ function spawnDefendAsset(m, wave) {
   const c = ship ? (seaPoint(cx, cz) || { x: cx, z: cz }) : (landPoint(cx, cz, 0, 900) || { x: p.x, z: p.z - 1900 });
   const label = m.params.allyLabel ? t('ally.name.' + m.params.allyLabel) : t(ship ? 'ally.ship' : 'ally.outpost');
   const a = spawnAlly(ship ? 'ship' : 'outpost', c.x, c.z, { hp: m.params.assetMaxHp, label });
-  if (ship) a.group.rotation.y = rand(0, TWO_PI);
+  if (ship) a.group.quaternion.setFromAxisAngle(UPV, rand(0, TWO_PI));
   m.params._asset = a;
 }
 function seaPoint(cx, cz) {
@@ -609,7 +583,6 @@ function spawnStealthExtraction(m, wave) {
     placeRing((i + 1) / (nGround + 1), (i % 2 ? 1 : -1), ringR, rand(140, 380), (cx, cz, rr) => {
       const e = groundAt(i === 0 ? 'radar' : 'sam', cx, cz);
       e.stealthThreat = true; e.detectR = rr;
-      e.marker.material.color.setHex(0xffa23a);
       run.spawned--;   // slipping past it is no missed kill
     });
   }
@@ -649,7 +622,6 @@ export function blowStealthCover() {
     const e = enemies[i];
     if (!e.stealthThreat) continue;
     e.aggressive = true; e.investigating = false; e.coneLOS = 0;
-    e.marker.material.color.setHex(0xff4444);
   }
   cue.banner('mission.stealth.goLoud');
   cue.radio('ovl', 'comms.gen.goLoud');

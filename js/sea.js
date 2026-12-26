@@ -6,8 +6,8 @@
    distance (a long glitter path at dusk); shelf colour from the coast mask, shoreline surf and storm
    whitecaps from the map's foam channel. */
 import * as THREE from '../vendor/three.module.min.js';
-import { clamp } from './core.js';
-import { renderer, SEA_LEVEL_Y, TERRAIN_SIZE, terrainH } from './engine.js';
+import { clamp, SEA_LEVEL_Y, terrainH } from './core.js';
+import { renderer, TERRAIN_SIZE } from './engine.js';
 import { bakeTexture } from './gfx-textures.js';
 import { atmoUniforms, SKY_SCALE, skyMat } from './atmosphere.js';
 // Coast mask: R = land coverage (blurred, for surf), G = shelf depth (1 = shore, 0 = ≥170 m deep). Built on the
