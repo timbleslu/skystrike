@@ -39,7 +39,6 @@ for (const vp of vps) {
   }
   if (vp.n !== 'mob' && which !== 'menus') {
     await page.evaluate(() => { try { localStorage.setItem('skystrike_seenMissionType_sweep', '1'); } catch (e) {} settings.opMode = true; openBriefing('kessel', 3); launchLevel('kessel', 3); });
-    await page.evaluate(() => { tutorial.active = false; tutorial.done = true; if (el.tut) el.tut.classList.remove('show'); });
     await page.evaluate(() => __ff(1.2)); await page.waitForTimeout(1500); await page.screenshot({ path: out + vp.n + '-flight-intro.png' });
     await page.evaluate(() => __ff(3)); await page.waitForTimeout(1500); await page.screenshot({ path: out + vp.n + '-flight-comms.png' });
     await page.evaluate(() => { __ff(1); enemies.filter(e => e.alive).forEach(e => killEnemy(e, true)); __ff(16); });

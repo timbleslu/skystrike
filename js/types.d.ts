@@ -266,7 +266,7 @@ declare global {
     _missionTarget?: boolean; strikeSite?: boolean;
     aceName?: string;            // aircraft name shown for a named ace
     headhunter?: boolean; flareWall?: boolean;
-    spawnPos?: Vector3; escapeDir?: Vector3;     // a bomber or courier runs from spawnPos along escapeDir
+    spawnPos?: Vector3; escapeDir?: Vector3;     // a bomber or courier runs from spawnPos along escapeDir, a training drone flies along it
     raid?: Ally | null; raidMode?: string | null; raidExtendT?: number; raidFireCd?: number;
     raidDist?: number; bombed?: boolean;
     heading?: number;            // where a truck drives: Math.atan2(x, z)

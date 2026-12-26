@@ -26,7 +26,7 @@ const changes = await page.evaluate(() => {
       control.dispatchEvent(new Event('input'));
     }
     const after = read();
-    out.push({ id, changed: Object.keys(SETTINGS).filter(key => after[key] !== before[key]) });
+    out.push({ id, place: id + (control.closest('#title') ? ' at the title' : ''), changed: Object.keys(SETTINGS).filter(key => after[key] !== before[key]) });
   }
   return out;
 });
@@ -57,7 +57,7 @@ report('settings', [
   ['a save from an older version loads: good values kept, the rest corrected',
     old.volume === 0.36 && old.aimStrength === 5 && old.unitSystem === 'metric' && old.haptics === true && !('retired' in old)],
   [`each of the ${changes.length} controls changes only its own setting ${JSON.stringify(stray)}`, changes.length > 25 && !stray.length],
-  ['no setting has two controls', new Set(changes.map(c => c.id)).size === changes.length],
+  ['no setting has two controls on one screen', new Set(changes.map(c => c.place)).size === changes.length],
   ['every choice survives a reload', JSON.stringify(reloaded.settings) === JSON.stringify(chosen)],
   [`every control shows the saved choice ${reloaded.wrong}`, !reloaded.wrong.length],
   [`a campaign level brings its own light (${light[0]})`, light[0] > 0],

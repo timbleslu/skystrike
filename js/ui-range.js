@@ -3,14 +3,13 @@ import { store } from './storage.js';
 import { clamp, RANGE_PASS_SECONDS, RANGE_PASSES, RANGE_SECONDS, rangeScore, rangeStage } from './core.js';
 import { settings } from './prefs.js';
 import { game, player, run } from './state.js';
-import { HUD, HUDFONT, rgba } from './theme.js';
+import { HUD, rgba } from './theme.js';
 import { sound } from './cues.js';
 import { jetText, t } from './i18n.js';
 import { H, h2d, W } from './engine.js';
 import { fmtClock } from './missions.js';
 import { hudScaleAt } from './hud.js';
 import { el, g } from './ui-hud.js';
-import { tutorial } from './tutorial.js';
 import { launchBlocked } from './ui-hangar.js';
 import { showDebrief, startGame } from './ui-flow.js';
 import { setTxt } from './ui-settings.js';
@@ -23,11 +22,7 @@ export function startRange() {
   startGame(settings.selectedJet, 'range');
 }
 /* The flight has begun. */
-export function showRange() {
-  tutorial.active = false;
-  el.tut?.classList.remove('show');
-  setTxt('lblRd', t('range.targets'));
-}
+export function showRange() { setTxt('lblRd', t('range.targets')); }
 export function finishRange() {
   const r = rangeRun;
   const key = 'skystrike_range_' + player.jet.id;
@@ -56,26 +51,15 @@ export function leaveRange() {
   setTxt('lblRd', t('hud.rd'));
 }
 
-export function drawRangeHud(ctx, cx, k) {
+/** The range's part of the column under the pause button: stage and clock, the time left in this pass, the three targets. */
+export function rangeReadout() {
   const r = rangeRun, left = RANGE_SECONDS - r.elapsed;
-  const width = Math.min(260 * k, W * 0.36);
-  ctx.save();
-  ctx.translate(cx, H < 450 ? 55 : 63);
-  ctx.fillStyle = 'rgba(4,12,18,.82)';
-  ctx.fillRect(-width / 2, -17, width, 36);
-  ctx.font = 'bold ' + Math.min(14, width / 15) + 'px ' + HUDFONT;
-  ctx.textAlign = 'center';
-  ctx.fillStyle = rgba(left <= 10 ? HUD.warn : HUD.ink, 1);
   const label = r.hits === 3 ? t('range.bonus') : t('range.stage' + rangeStage(r.pass));
-  ctx.fillText(label + '   ' + fmtClock(left), 0, -4, width - 10);
-  const progress = clamp(r.pass - r.elapsed / RANGE_PASS_SECONDS, 0, 1);
-  ctx.fillStyle = rgba(r.hits === 3 ? HUD.ok : HUD.primary, 1);
-  ctx.fillRect(-width / 2, 16, width * progress, 3);
-  for (let i = 0; i < 3; i++) {
-    ctx.fillStyle = rgba(i < r.hits ? HUD.ok : HUD.ink, i < r.hits ? 1 : 0.32);
-    ctx.fillRect((i - 1) * 21 - 8, 7, 16, 4);
-  }
-  ctx.restore();
+  return /** @type {import('./readouts.js').Task} */ ({
+    texts: [[label + '   ' + fmtClock(left), left <= 10 ? 'warn' : 'ink']],
+    bar: [clamp(r.pass - r.elapsed / RANGE_PASS_SECONDS, 0, 1), r.hits === 3 ? 'ok' : 'primary'],
+    pips: [1, 2, 3].map(n => [r.hits >= n ? 1 : 0, 'ok']),
+  });
 }
 
 // Open arcs keep the target and the gun lead cue visible through the sight.

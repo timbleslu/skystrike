@@ -13,7 +13,6 @@ import { STEP, stepFlight, worldSpeed } from './fight.js';
 import { drawHUD, drawRadar } from './hud.js';
 import { currentScreen } from './nav.js';
 import { g, hudViewState, updateCamera, updateDom } from './ui-hud.js';
-import { tickTutorial } from './tutorial.js';
 import { drawPreview, syncManualBtn } from './ui-hangar.js';
 import { tickCampaignEnd } from './ui-campaign.js';
 import { readPilot } from './controls.js';
@@ -73,7 +72,6 @@ function draw(dt) {
     drawHUD(hudView); drawRadar(); updateDom(dt, hudView);
     drawWeatherOverlay(h2d, dt);
     fadeFeedback(dt);
-    tickTutorial();
   } else if (game.state === 'dead') {
     updateParticles(dt); updateRibbons(dt);
     camera.updateMatrixWorld();

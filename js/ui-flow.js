@@ -3,7 +3,7 @@ import { store } from './storage.js';
 import { betterTime, dailySeedFor, pad2, weekIdFor, weeklyModifiers, weeklySeedFor, weeklyWavePattern } from './core.js';
 import { anySeed, makeRng } from './random.js';
 import { JETS } from './roster.js';
-import { isReturningPlayer, settings } from './prefs.js';
+import { settings } from './prefs.js';
 import { packRuntime } from './content-packs.js';
 import { game, player, run, setPlayer, setSortie, wingmen } from './state.js';
 import { prefersReducedMotion } from './theme.js';
@@ -25,8 +25,8 @@ import { fmtClock } from './missions.js';
 import { spawnBossRushBoss } from './waves.js';
 import { clearHud } from './hud.js';
 import { hideAllScreens, showScreen } from './nav.js';
-import { clearComms, countUp, el, g, hideMissionIntro, hideOutroStamp, putStyle, replayClass, showBanner } from './ui-hud.js';
-import { startTutorial, tutorial } from './tutorial.js';
+import { clearComms, countUp, el, g, hideMissionIntro, hideObjective, hideOutroStamp, putStyle, replayClass, showBanner } from './ui-hud.js';
+import { leaveLessons, newcomer, showLesson } from './tutorial.js';
 import { resetDraftState } from './ui-tech.js';
 import { closeManual, dropPreviewJet, EMBLEM_GLYPHS, hangarPreview, launchBlocked, renderKillBoard, selectJet } from './ui-hangar.js';
 import { beginCampaignEnd, condText, cwEsc, openOperationsSelect } from './ui-campaign.js';
@@ -46,6 +46,7 @@ export function clearArenaEntities() {
   clearHud();
   clearFeedback();
   clearComms();
+  hideObjective();
   hideOutroStamp();
   hideMissionIntro();
 }
@@ -67,6 +68,7 @@ export function returnToHangar() {
   if (rangeRun) leaveRange();
   audio.stopEngine();
   clearArena();
+  if (newcomer) leaveLessons();
   game.campaignMode = false; setSortie(null); game.campaignPlayerOpId = null; game.campaignOpId = null; game.campaignLevelIdx = -1;
   hideAllScreens();
   makePlatform();
@@ -98,7 +100,7 @@ export function startGame(i, mode = settings.opMode ? 'campaign' : 'endless', ch
   if (mode === 'campaign') { settings.selectedJet = i; openOperationsSelect(); return; }
   setTxt('pilotCallsignTxt', meta?.callsign || '');
   setTxt('pilotEmblemIcon', EMBLEM_GLYPHS[meta?.emblem || 'wings'] || '✈');
-  settings.selectedJet = i; audio.init();
+  settings.selectedJet = i;
   closeManual();
   dropPreviewJet();
   removePlatform();
@@ -108,10 +110,9 @@ export function startGame(i, mode = settings.opMode ? 'campaign' : 'endless', ch
   buildGroundObjects();
   resetDraftState();
   showScreen('playing');
+  if (mode === 'lessons') return showLesson();
   audio.ui('launch');
   if (mode === 'range') return showRange();
-  if (!rush && !isReturningPlayer && !tutorial.done) startTutorial();
-  else if (el.tut) el.tut.classList.remove('show');
   showBanner(t('banner.getReady'));
 }
 export function redeployRun() {

@@ -8,10 +8,11 @@ import { showLightning, showWeather } from './engine.js';
 import { explode, firePdBeam, flakPuff, spawnPulseRing, spawnShockwave, spawnSmoke, spawnTrail } from './effects.js';
 import { feedback, hitFrom, react } from './feedback.js';
 import { objectiveText } from './missions.js';
-import { fireObjectiveCallout, spawnDamageNumber, spawnHitMarker } from './hud.js';
-import { afterMissionIntro, radioKey, showBanner, showMissionCard, weatherLabel } from './ui-hud.js';
+import { spawnDamageNumber, spawnHitMarker } from './hud.js';
+import { afterMissionIntro, radioKey, showBanner, showMissionCard, showObjective, weatherLabel } from './ui-hud.js';
 import { openTechScreen } from './ui-tech.js';
-import { bossRushComplete, gameOver } from './ui-flow.js';
+import { bossRushComplete, gameOver, returnToHangar } from './ui-flow.js';
+import { nextLesson } from './tutorial.js';
 import { beginCampaignEnd } from './ui-campaign.js';
 import { haptic } from './controls.js';
 import { finishRange } from './ui-range.js';
@@ -56,8 +57,10 @@ export const stage = {
   wave(n) { showBanner([tf('banner.wave', { n }), weatherLabel()].filter(Boolean).join('  ·  ')); },
   radio: radioKey,
   missionCard: showMissionCard,
+  /** The next lesson of the first flight has begun, or the last one is over. */
+  lesson: nextLesson,
   /** The objective in large letters, once the title card is gone. One that has ended by then stays silent: the next announces itself. */
-  objective(m, phase, total) { afterMissionIntro(() => { if (mission === m) fireObjectiveCallout(objectiveText(m), phase, total); }); },
+  objective(m, phase, total) { afterMissionIntro(() => { if (mission === m) showObjective(objectiveText(m), phase, total); }); },
 
   /* ---------------- another screen takes over ---------------- */
   openShop: openTechScreen,
@@ -65,4 +68,5 @@ export const stage = {
   levelOver: beginCampaignEnd,
   bossRushWon: bossRushComplete,
   rangeOver: finishRange,
+  lessonsOver: returnToHangar,
 };

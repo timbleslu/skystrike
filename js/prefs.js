@@ -53,8 +53,9 @@ export const SETTINGS = {
 /** @type {{ [id in keyof typeof SETTINGS]: (typeof SETTINGS)[id]['def'] }} */
 export const settings = /** @type {any} */ (Object.fromEntries(Object.entries(SETTINGS).map(([id, row]) => [id, row.def])));
 
-// Read before this visit saves anything, so a first visit is still recognised after the hangar opens.
-export const isReturningPlayer = !!(store.get('skystrike_onboarded') || store.get(KEY));
+// '0' until the first flight has begun. Saves from before that mark existed have settings only.
+const onboarded = store.get('skystrike_onboarded');
+export const isReturningPlayer = onboarded ? onboarded === '1' : !!store.get(KEY);
 
 export function loadSettings() {
   let saved;

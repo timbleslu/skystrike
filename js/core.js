@@ -257,18 +257,6 @@ export function betterTime(prev, next) {
   return next < prev ? next : prev;
 }
 
-/* ---------------- tutorial ---------------- */
-// Only the current step's event (or 'skip') advances; DONE is absorbing.
-export const TUTORIAL_STEPS = ['pitch', 'throttle', 'guns', 'missile', 'roll'];
-export const TUTORIAL_DONE = TUTORIAL_STEPS.length;
-const TUTORIAL_EVENT_FOR_STEP = ['pitched', 'throttled', 'fired', 'missile', 'rolled'];
-export function tutorialNext(step, event) {
-  if (step >= TUTORIAL_DONE) return TUTORIAL_DONE;
-  if (event === 'skip') return TUTORIAL_DONE;
-  if (event === TUTORIAL_EVENT_FOR_STEP[step]) return step + 1;
-  return step;
-}
-
 /* ---------------- daily challenge ---------------- */
 // Never reads the clock — the caller passes the date in.
 export function dailySeedFor(y, m, d) {

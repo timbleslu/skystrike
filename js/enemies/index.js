@@ -8,6 +8,7 @@ import { placeAt } from '../vec.js';
 import { cue } from '../cues.js';
 import { damageEnemy } from '../combat.js';
 import { rangeTargetKind } from '../range.js';
+import { trainingDroneKind } from '../lessons.js';
 import { aceKind, hostileAceKind, squadronAceKind, turncoatKind } from './aces.js';
 import { bomberKind, courierKind, raidBomberKind } from './bomber.js';
 import { bossKind } from './boss.js';
@@ -38,6 +39,7 @@ export const KINDS = {
   raidBomber: raidBomberKind,
   drone: droneKind,
   rangeTarget: rangeTargetKind,
+  trainingDrone: trainingDroneKind,
   // the ground
   sam: samKind,
   aaa: aaaKind,

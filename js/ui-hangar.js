@@ -1,9 +1,8 @@
-/* SKYSTRIKE — ui-hangar.js: the hangar: aircraft, paint, perks, first-run screens and the flight manual. */
+/* SKYSTRIKE — ui-hangar.js: the hangar: aircraft, paint, perks and the flight manual. */
 import * as THREE from '../vendor/three.module.min.js';
-import { store } from './storage.js';
 import { clamp, equippableSpecials, isEquippableSpecial, pad2, vetRank } from './core.js';
 import { JETS } from './roster.js';
-import { isReturningPlayer, saveSettings, settings } from './prefs.js';
+import { saveSettings, settings } from './prefs.js';
 import { game } from './state.js';
 import { genText, jetText, metaText, t, tf } from './i18n.js';
 import { audio } from './audio.js';
@@ -21,8 +20,8 @@ import { bindTechControls } from './ui-tech.js';
 import { redeployRun, returnToHangar, startBossRush, startDaily, startGame, startWeekly } from './ui-flow.js';
 import { openOperationsSelect } from './ui-campaign.js';
 import { isTouchEnabled } from './controls.js';
-import { tutorial } from './tutorial.js';
-import { applyLang, bindSettings, changeSetting, setTxt, updateBest, updateSpHud } from './ui-settings.js';
+import { newcomer } from './tutorial.js';
+import { applyLang, bindSettings, setTxt, updateBest, updateSpHud } from './ui-settings.js';
 import { startRange } from './ui-range.js';
 
 export function renderKillBoard() {
@@ -61,7 +60,6 @@ export function buildHangar() {
   g('endlessStart').addEventListener('click', () => { settings.opMode = false; g('endlessSetup').classList.remove('show'); startGame(settings.selectedJet); });
   bindSettings();
   applyLang();
-  audio.init();
   selectJet(settings.selectedJet);
   updateBest();
   // applyLang already refreshed the challenge cards, kill board and SP.
@@ -131,31 +129,6 @@ function onEmblemClick(id) {
       audio.ui('deny'); showBanner(tf('pilot.needAch', { a: def.ach }));
     }
   }
-}
-export let onboarding = false;   // the first visit's language and controls screens are open
-export function initOnboarding() {
-  const langDd = g('langDropdown');
-  const lv = g('langVersion'), vt = g('versionTag');
-  if (lv && vt) { const m = vt.textContent.match(/[\d.]+/); lv.textContent = 'Version: ' + (m ? m[0] : ''); }
-  if (langDd) langDd.addEventListener('change', () => {
-    if (!langDd.value) return;
-    changeSetting('lang', langDd.value); audio.ui('select');
-    g('langSelect').classList.remove('show');
-    g('onboard').classList.add('show');
-  });
-  const oc = g('obContinue');
-  if (oc) oc.addEventListener('click', () => {
-    g('onboard').classList.remove('show');
-    onboarding = false;
-    store.set('skystrike_onboarded', '1');
-    startGame(0);
-  });
-  if (isReturningPlayer) {
-    store.set('skystrike_onboarded', '1');
-    return;
-  }
-  onboarding = true;
-  g('langSelect').classList.add('show');
 }
 function chooseJet(i) { if (i !== settings.selectedJet) { selectJet(i); audio.ui('jet'); } }
 export function cycleJet(dir) { chooseJet((settings.selectedJet + dir + JETS.length) % JETS.length); }
@@ -278,12 +251,12 @@ export function showSettingsSubtab(name) {
   document.querySelectorAll('#manual .ssetbtn').forEach(b => b.classList.toggle('on', b.dataset.sset === name));
 }
 // Global persistent gear button (body-level #manualBtn). Visible on EVERY menu, hidden in flight/gameover and
-// behind the pre-game language/onboard gates and the open manual panel. Called every frame from animate() so all
+// behind the open manual panel. Called every frame from animate() so all
 // screen transitions are covered without per-call-site hooks. (state === 'hangar' for all menu screens — only
 // launch flips it to 'playing'.)
 export function syncManualBtn() {
   const b = g('manualBtn'); if (!b) return;
-  b.classList.toggle('mb-hide', game.state !== 'hangar' || isShown('langSelect') || isShown('onboard') || isShown('manual'));
+  b.classList.toggle('mb-hide', game.state !== 'hangar' || isShown('manual'));
   const v = g('versionTag');
   if (v) v.classList.toggle('mb-hide', game.state === 'playing' || game.state === 'dead');
 }
@@ -438,7 +411,7 @@ export function selectJet(i) {
   dropPreviewJet();
   const paint = previewPaint(JETS[i]);
   previewJet = buildHeroJet(paint.color, paint.accent, SHAPES[JETS[i].shape], { skin: paint });
-  if (isReturningPlayer || tutorial.done) for (const step of [1, JETS.length - 1]) loadJetModel(JETS[(i + step) % JETS.length].shape);   // likely the next one looked at
+  if (!newcomer) for (const step of [1, JETS.length - 1]) loadJetModel(JETS[(i + step) % JETS.length].shape);   // likely the next one looked at
   previewJet.position.set(0, 0, 0);
   previewJet.rotation.set(hangarPreview.pitch, hangarPreview.yaw, 0);
   if (previewScene) previewScene.add(previewJet);   // → isolated preview scene, NEVER the shared game scene

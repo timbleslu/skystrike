@@ -1,5 +1,5 @@
 /* HUD warnings and rewards in the live game. Three quick kills raise the score multiplier, a gap resets it,
-   and the HUD draws the streak chip. A badly damaged hull turns the screen edge red.
+   and the streak stands on the screen. A badly damaged hull turns the screen edge red.
    Pictures: streak-chip.png, low-hull.png. */
 import { launchGame, report } from './lib/boot.mjs';
 
@@ -20,15 +20,10 @@ const r = await page.evaluate(() => {
   kill();
   return { points, streak, afterPause: player.streak.count };
 });
-// Counts solid pixels in the chip's colour, because a kill flash also tints this corner.
-const ink = await page.evaluate(() => [0, 8].map(count => {
+const chip = await page.evaluate(() => [0, 8].map(count => {
   player.streak = { count, mult: 2, t: run.time, tierUp: false };
   stepFrames(1);
-  const c = g('h2d'), x = Math.floor(c.width * 0.6), wanted = HUD.reward.split(',').map(Number);
-  const { data } = c.getContext('2d').getImageData(x, 110, c.width - x, 90);
-  let solid = 0;
-  for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 200 && wanted.every((v, j) => Math.abs(data[i + j] - v) < 30)) solid++;
-  return solid;
+  return g('streakChip').innerText;   // '' while it is hidden
 }));
 await shoot('streak-chip.png');
 // Average red over blue-green along the left edge of the canvas, at full hull and at 10%.
@@ -48,6 +43,6 @@ report('hud', [
   ['three quick kills make a streak of 3 at x1.5', r.streak.count === 3 && r.streak.mult === 1.5],
   [`the third kill scores x1.5 (${r.points.join(', ')})`, first > 0 && first === second && third === Math.round(first * 1.5)],
   ['a kill after the window starts again at 1', r.afterPause === 1],
-  [`the HUD draws the streak chip (${ink[1]} pixels in its colour, ${ink[0]} without a streak)`, ink[0] === 0 && ink[1] > 50],
+  [`the streak stands on the screen (${chip[1]}) and goes away with it`, chip[0] === '' && /8.*×2/.test(chip[1])],
   [`the screen edge turns red at 10% hull (${edge.map(v => v.toFixed(0)).join(' to ')})`, edge[0] < 1 && edge[1] > 8],
 ]);

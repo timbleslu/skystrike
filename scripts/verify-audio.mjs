@@ -9,6 +9,8 @@ page.on('response', r => {
 });
 try {
   await boot();
+  assert.equal(await page.evaluate(() => audio.ctx), undefined, 'silent before the first tap');
+  await page.mouse.click(5, 5);
   await page.waitForFunction(() => EFFECT_FILES.every(name => audio.effects[name]));
   const result = await page.evaluate(async () => {
     const effects = audio.effects;

@@ -13,6 +13,7 @@ import { cue, sound } from './cues.js';
 import { removeEnemy } from './enemies/common.js';
 import { missionKill, onStealthKill } from './missions.js';
 import { rangeRun } from './range.js';
+import { lessonRun } from './lessons.js';
 import { damageWingman } from './wingmen.js';
 
 const LOCK_TIME = 1.3;                 // seconds
@@ -546,7 +547,7 @@ export function resetAwacs() {
 }
 resetAwacs();
 export function awacsAction(key) {
-  if (!player || rangeRun) return false;
+  if (!player || rangeRun || lessonRun) return false;
   if (game.campaignMode && sortie.noSupport) { cue.banner('banner.noSupport'); sound.warn(); return false; }
   const res = awacsResolve({ uses: awacsUses, last: awacsLast }, AWACS_COOLDOWNS, AWACS_USES_MAX, key, run.time);
   if (!res.ok) {

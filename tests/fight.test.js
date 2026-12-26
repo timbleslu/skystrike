@@ -6,7 +6,7 @@ import { listen, listener } from '../js/cues.js';
 import { startFight, STEP, stepFlight } from '../js/fight.js';
 import { settings } from '../js/prefs.js';
 import { game, enemies, missiles, pilot, player, run, wingmen } from '../js/state.js';
-import { dirToQuat, fwdOf } from '../js/vec.js';
+import { dirToQuat, fwdOf, UPV } from '../js/vec.js';
 
 const said = [];
 listen(listener({ gameOver() { said.push('gameOver'); }, openShop() { said.push('openShop'); } }));
@@ -56,6 +56,20 @@ fly({ fire: true }, 2);
 assert.ok(run.shots > 20 && player.gunHeat > 0.1, 'the trigger fires and heats the gun');
 fly({ pitch: -1 }, 20);
 assert.ok(player.group.position.y >= terrainH(player.group.position.x, player.group.position.z) + 21.9, 'a dive ends above the ground');
+
+// Hands off at full throttle, in an empty sky: the edge of the map turns the jet around.
+for (const heading of [0, 1, 2.4, 4]) {
+  startFight(0, 'lessons', 1);
+  const at = player.group.position, was = at.clone();
+  player.group.quaternion.setFromAxisAngle(UPV, heading);
+  Object.assign(pilot, AT_REST, { accelerate: true });
+  for (let time = 0; time < 120; time += 5) {
+    was.copy(at);
+    for (let i = 0; i < steps(5); i++) stepFlight();
+    assert.ok(at.distanceTo(was) > 600, `heading ${heading}, after ${time} s: moved only ${at.distanceTo(was)} m in 5 s`);
+    assert.ok(Math.max(Math.abs(at.x), Math.abs(at.z)) <= 12000);
+  }
+}
 
 /* ---------------- the fight ---------------- */
 

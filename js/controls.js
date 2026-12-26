@@ -8,7 +8,8 @@ import { awacsAction, cycleLock, deployFlares, fireMissile } from './combat.js';
 import { useSpecial } from './specials.js';
 import { cycleCamera, g } from './ui-hud.js';
 import { deployFromTech } from './ui-tech.js';
-import { cycleJet, onboarding, toggleManual } from './ui-hangar.js';
+import { cycleJet, toggleManual } from './ui-hangar.js';
+import { atTitle } from './tutorial.js';
 import { startGame } from './ui-flow.js';
 import { showMotionStatus } from './ui-settings.js';
 import { issueWingOrder, wingCommand } from './wingmen.js';
@@ -62,6 +63,7 @@ export function readPilot() {
   const tilting = settings.mobileControl === 'motion' && motionInput.ready, { stick } = pilot;
   const a = AGGRESSION[settings.motionAggression] || AGGRESSION.balanced;
   stick.pitch = stick.roll = 0;
+  if (atTitle) { pilot.pointing = true; stick.roll = 0.3; return; }   // the jet circles behind the title by itself
   if (tilting) {
     const rawPitch = motionAxis(motionInput.beta, motionOffset.beta, a.maxAngle);
     const rawRoll = motionAxis(motionInput.gamma, motionOffset.gamma, a.maxAngle);
@@ -188,24 +190,23 @@ export function initTouchControls() {
   document.documentElement.classList.add('is-touch');
 
   const joyBase = g('joyBase'), joyStick = g('joyStick');
-  const half = innerWidth / 2;
-  let radius = (joyBase ? joyBase.getBoundingClientRect().width : 130) / 2 || 65;
-  const maxD = radius - 15;
+  const maxD = 50;   // px the thumb moves for full deflection
 
-  // Floating joystick: a touch on the LEFT half spawns the base under the thumb.
+  // Floating joystick: a touch on its half of the screen brings the base under the thumb. Released, it goes home.
   function joyStart(e) {
-    if (game.state !== 'playing' || game.paused) return;
+    if (game.state !== 'playing' || game.paused || atTitle) return;
     // keep the joystick zone below the top HUD bar so the pause button stays tappable
     const pb = g('btnPause');
     const pbr = pb && pb.getBoundingClientRect();
     const topGuard = (pbr && pbr.bottom > 0) ? pbr.bottom + 12 : 100;
     for (let i = 0; i < e.changedTouches.length; i++) {
       const tch = e.changedTouches[i];
-      if (tch.clientX < half && tch.clientY > topGuard && !joyActive) {
+      if ((tch.clientX < innerWidth / 2) === (settings.buttonLayout !== 'left') && tch.clientY > topGuard && !joyActive) {
         joyActive = true;
         joyTouchId = tch.identifier;
         joyBaseCenter = { x: tch.clientX, y: tch.clientY };
-        if (joyBase) { joyBase.style.left = (tch.clientX - radius) + 'px'; joyBase.style.top = (tch.clientY - radius) + 'px'; joyBase.style.bottom = 'auto'; joyBase.classList.add('floating'); }
+        const area = joyBase.parentElement.getBoundingClientRect(), radius = joyBase.offsetWidth / 2;
+        joyBase.style.cssText = `left:${tch.clientX - area.left - radius}px;top:${tch.clientY - area.top - radius}px;right:auto;bottom:auto`;
         e.preventDefault();
         return;
       }
@@ -235,7 +236,7 @@ export function initTouchControls() {
         if (game.state === 'playing' && !game.paused && Math.abs(touchInput.x) > 0.6) lastRollFlick = rollTap(lastRollFlick);
         joyActive = false; joyTouchId = null; touchInput.x = 0; touchInput.y = 0;
         if (joyStick) joyStick.style.transform = `translate(0px, 0px)`;
-        if (joyBase) joyBase.classList.remove('floating');
+        joyBase.style.cssText = '';
         return;
       }
     }
@@ -276,8 +277,7 @@ export function applyButtonStyle() {
   if (!tc) return;
   tc.style.setProperty('--btn-opacity', String(settings.buttonOpacity));
   tc.style.setProperty('--ctrl-scale', String(Math.round((settings.hudScale * 0.7 + 0.19) * 100) / 100));
-  tc.classList.remove('layout-right', 'layout-left', 'layout-compact');
-  tc.classList.add('layout-' + settings.buttonLayout);
+  document.documentElement.dataset.buttons = settings.buttonLayout;
 }
 
 /* Keyboard, mouse and the first touch. boot.js calls this once. */
@@ -286,14 +286,13 @@ export function initControls() {
   addEventListener('keydown', e => {
     // Don't steal game keys while typing in a text field (callsign input, etc.)
     const _tag = document.activeElement && document.activeElement.tagName;
-    if (_tag === 'INPUT' || _tag === 'TEXTAREA') return;
+    if (_tag === 'INPUT' || _tag === 'TEXTAREA' || atTitle) return;
     keys[e.code] = true;
     if (GAME_CODES.has(e.code) || (e.ctrlKey && e.code === 'KeyS')) e.preventDefault();
     if (game.choosingUpgrade) {
       if (!e.repeat && (e.code === 'Enter' || e.code === 'Space' || e.code === 'Escape' || e.code === 'KeyR')) { e.preventDefault(); deployFromTech(); }
       return;
     }
-    if (onboarding) return;
     if ((e.code === 'KeyH' || e.code === 'Escape') && !e.repeat) { toggleManual(); return; }
     if (game.state === 'hangar' && !game.paused && !e.repeat) {
       if (e.code === 'ArrowLeft')  { e.preventDefault(); cycleJet(-1); return; }

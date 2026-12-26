@@ -17,7 +17,7 @@ const { kills, exits } = await page.evaluate(() => {
   };
   const isShown = e => !!lookOf(e) || !!e.group.parent || e.group.children.length > 0;
   const bossRow = OPERATIONS.flatMap(op => op.levels).find(level => level.boss).boss;
-  const kills = Object.keys(KINDS).filter(id => id !== 'rangeTarget').map(id => {
+  const kills = Object.keys(KINDS).filter(id => !['rangeTarget', 'trainingDrone'].includes(id)).map(id => {
     arena();
     spawnEnemy(id, id === 'campaignBoss' ? bossRow : undefined);
     const e = enemies[0], { kind } = e;

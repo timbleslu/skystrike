@@ -1,6 +1,6 @@
-/* Menu layout: the settings gear stays pinned top-right while a menu scrolls and hides in flight, and the
-   "UI size" setting shrinks menu content without resizing the box or touching the in-flight HUD. */
-import { launchGame, report } from './lib/boot.mjs';
+/* Menu layout: the settings gear stays pinned top-right while a menu scrolls and hides in flight, the "UI size" setting shrinks menu
+   content without resizing the box or touching the in-flight HUD, and a menu does not hide the message that says why it refuses. */
+import { launchGame, report, settleScreen } from './lib/boot.mjs';
 
 const { page, boot, shoot, close } = await launchGame({ viewport: { width: 480, height: 560 } });
 await boot();
@@ -58,6 +58,15 @@ checks.push(
   [`and shrinks its content (${Math.round(size.full.content)} to ${Math.round(size.small.content)} px)`, size.small.content < size.full.content * 0.9],
   ['the in-flight HUD size does not move with it', ['', '1'].includes(size.hudScale)],
 );
+
+await page.evaluate(() => { returnToHangar(); settings.opMode = false; startGame(JETS.findIndex(jet => !jetUnlocked(jet.id))); });
+await settleScreen(page);
+const refusal = await page.evaluate(() => {
+  const toast = g('toast'), box = toast.getBoundingClientRect();
+  toast.style.pointerEvents = 'auto';   // or elementFromPoint looks through it
+  return { state: game.state, text: toast.textContent, seen: getComputedStyle(toast).opacity === '1' && document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === toast };
+});
+checks.push([`a locked jet stays in the hangar, and the reason can be read there (${refusal.text})`, refusal.state === 'hangar' && refusal.text.length > 10 && refusal.seen]);
 
 await close();
 report('menus', checks);

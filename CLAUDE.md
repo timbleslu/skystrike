@@ -29,7 +29,7 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 | `npm run build:www && node scripts/bench-download.mjs` | Check cold Chromium downloads against a 50% code budget. An optional prior checkout path supplies the uncompressed baseline. |
 
 GitHub runs `npm test`, the package build and every gate on each push (`.github/workflows/check.yml`).
-New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It opens a returning player's hangar with the game loop stopped and WebGL draw calls skipped (software drawing runs at ~2.5 fps): move the game with `stepFrames(n)` or `stepFlight(1 / 60)` inside `page.evaluate`, never by sleeping. Options `draw`, `live` and `firstRun` turn each of those off. Only `verify-render` checks pixels. Every exported name of every file is available in `page.evaluate`, read-only: change state the way the game does (`game.wave = 5`, `setPlayer(p)`, `settings.autoLock = false`). A gate must fail when the thing it guards breaks: break it once by hand before trusting it. `npm test` does not draw or play anything — a refactor isn't verified until the browser gates pass.
+New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It opens a returning player's hangar with the game loop stopped and WebGL draw calls skipped (software drawing runs at ~2.5 fps): move the game with `stepFrames(n)` or `stepFlight(1 / 60)` inside `page.evaluate`, never by sleeping. Options `draw`, `live` and `firstRun` turn each of those off. For phones, `scripts/lib/screen.mjs` has screen sizes, `touch(page, …)` and `crowded(page)`: what covers what. Only `verify-render` checks pixels. Every exported name of every file is available in `page.evaluate`, read-only: change state the way the game does (`game.wave = 5`, `setPlayer(p)`, `settings.autoLock = false`). A gate must fail when the thing it guards breaks: break it once by hand before trusting it. `npm test` does not draw or play anything — a refactor isn't verified until the browser gates pass.
 
 ## How the files fit together (ADR-0007)
 - Each file in `js/` imports what it uses. `boot.js` starts the game; every other file only defines things when it loads. So a unit test can import any function from any file. If that file paints or shows something, first `import './lib/blank-page.js'`; for saved data, `./lib/browser-storage.js`.
@@ -76,8 +76,9 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 | `meta.js` | Persistent progression (SP, jets, skins, perks, achievements, stars, campaign saves) |
 | `opmap.js` | `OPERATIONS` campaign data with briefingKeys prefixes (one war, 4 acts, 18 missions incl. 2 branch alternates) |
 | `missions.js` | Typed missions + multi-beat sequence walker (pure `planPhase`) + glue: `allies` (friendly units), raids, radio `say`, timed events, campaign set pieces (penetrate ceiling, barrage, support cut, checkpoints) |
-| `hud.js` | Canvas HUD (`drawHUD(hudView)`, `draw*`, `orientEdgeMarker`) |
-| `ui-hud.js` · `tutorial.js` | DOM HUD (`updateDom`), camera, `hudViewState` (reused objects — same-frame only), radio comms, mission title card, banners · first-flight lessons |
+| `hud.js` | Flight screen, what moves with the world: markers, pitch ladder, sights, edge arrows, on a canvas (`drawHUD(hudView)`) |
+| `readouts.js` · `ui-hud.js` | Flight screen, what has a fixed place: task, stars, weather, streak, one below the other in `#column` · health, speed, warnings, radio, banners (`updateDom`), mission title card, camera, `hudViewState` (reused objects — same-frame only) |
+| `lessons.js` · `tutorial.js` | The first flight: six lessons and the drone that is always ahead · the title and the lesson cards, and which touch control is there yet |
 | `nav.js` | Full-screen router `SCREENS`/`showScreen`, Esc = BACK (`MENU_BACK`) |
 | `ui-flow.js` | Run settlement (`settleRun`), shared range/run debrief, run lifecycle (`startGame`/`gameOver`/`endRun`), `clearArenaEntities` and hangar return |
 | `ui-campaign.js` | Campaign screens (theater → dossier → sortie map → briefing → debriefs), `launchLevel`, `beginCampaignEnd` |
@@ -93,6 +94,7 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 - **Time:** in-flight rules and timers read `run.time` (seconds flown this run, stops while paused), never the real clock (test-enforced for rule files).
 - **What an enemy is:** ask its definition (`e.kind.boss`, `e.kind.ground`, `e.kind.points` …), never compare names. A new difference between enemies is a new `EnemyKind` field in `types.d.ts`.
 - **Scratch vectors:** `t1…tA`/`q1/q2` are shared; a hot function that needs scratch while callers may pass one of those as an argument gets its OWN file-local scratch (`explode` → `_xpV`). Reused output objects (`hudViewState`, `projectPoint(pos, out)`) are same-frame only.
+- **Flight screen:** something new with a fixed place is a node in `#readouts` (index.html) and a line in `updateReadouts`: the page stacks them, so nothing covers anything. `verify-touch-hud` looks at the busiest moment on six screen sizes.
 - **Per-frame DOM writes** go through change-guarded `putText`/`putStyle`/`putVar` (ui-hud.js); anything else writing those nodes must too.
 - **Disposal:** `disposeGroup` skips `userData.shared` geometry/materials (tag anything shared); particles come from and return to the pool (`particleSprite`/`releaseParticle`); a rule that takes an enemy away calls `clearLocks(e)`.
 - **Shaders:** custom fragment shaders end with `#include <tonemapping_fragment>` + `#include <colorspace_fragment>`.

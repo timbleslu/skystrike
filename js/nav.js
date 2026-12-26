@@ -1,9 +1,10 @@
 /* SKYSTRIKE — nav.js: full-screen router. Owns only the mutually-exclusive screens that REPLACE one another;
-   modal overlays drawn over the current screen (meta, manual, tech, wingpick, langSelect, onboard) stay
+   modal overlays drawn over the current screen (meta, manual, tech, wingpick, title) stay
    hand-rolled at their call sites. */
 import { game } from './state.js';
 import { g, isShown } from './ui-hud.js';
-import { onboarding, openModeChoice } from './ui-hangar.js';
+import { openModeChoice } from './ui-hangar.js';
+import { atTitle } from './tutorial.js';
 import { isTouchEnabled } from './controls.js';
 
 /* panel    : DOM overlay id, or null for the panel-less flight screen.
@@ -91,7 +92,7 @@ export function installMenuKeys() {
   window.addEventListener('keydown', function (e) {
     const ae = document.activeElement, tag = ae && ae.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (isShown('manual') || isShown('upgrade') || isShown('wingpick') || onboarding) return;   // those own their keys
+    if (isShown('manual') || isShown('upgrade') || isShown('wingpick') || atTitle) return;   // those own their keys
     const open = MENU_BACK.map(r => r[0]).filter(isShown);
     if (e.code === 'Escape') {
       const b = g(menuBackTarget(open) || '');

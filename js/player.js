@@ -94,7 +94,7 @@ export function capWeeklyAmmo(p, refill = false) {
 
 const TIMERS = ['overdrive', 'empBurst', 'stealthField', 'invuln', 'jammer', 'slow', 'vectorSurge', 'firingT'];
 const ROLL = { time: 0.65, cooldown: 6, invuln: 0.4 };   // the barrel roll, in seconds
-const BORDER = 12000, CEILING = 5200;
+const BORDER = 12000, CEILING = 5200, EDGE_TURN = 0.9;   // metres, and radians per second
 const aimT1 = new THREE.Vector3(), aimT2 = new THREE.Vector3(), aimT3 = new THREE.Vector3();
 const turn = new THREE.Euler();
 
@@ -105,7 +105,7 @@ export function updatePlayer(dt) {
   steer(agility, dt);
   if (settings.aimAssist && !player.noCannon && game.barrelRollAnim <= 0) leanToTarget(dt);
   moveOn(dt);
-  stayInside(agility);
+  stayInside(agility, dt);
   player.stealth = player.stealthField > 0 || inCloud(player.group.position);
   player.pulling = (player.highG || Math.abs(player.pitchRate) > agility * 0.8) && player.speed > 240;
   holdTrigger(dt);
@@ -225,7 +225,7 @@ function moveOn(dt) {
 }
 
 /* Pulls up before the ground and never lets the jet through it or out of the arena. */
-function stayInside(agility) {
+function stayInside(agility, dt) {
   const pos = player.group.position, lowRoute = mission?.status === 'active' && mission.type === 'penetrate';
   const ground = lowRoute ? floorH(pos.x, pos.z) : terrainH(pos.x, pos.z), height = pos.y - ground;
   // On low routes warn for close terrain or a dive, not steady flight at waypoint height.
@@ -233,6 +233,11 @@ function stayInside(agility) {
   if (height < 130) player.pitchRate = Math.max(player.pitchRate, agility * 1.7);
   if (height < 22) { pos.y = ground + 22; player.vel.y = Math.max(player.vel.y, 30); }
   pos.set(clamp(pos.x, -BORDER, BORDER), Math.min(pos.y, CEILING), clamp(pos.z, -BORDER, BORDER));
+  const out = fwdOf(player.group, t1);
+  if ([[pos.x, out.x], [pos.z, out.z]].some(([at, nose]) => Math.abs(at) === BORDER && nose * Math.sign(at) > -0.35)) {   // the edge turns the jet around
+    const side = Math.sign(out.x * pos.z - out.z * pos.x) || 1;
+    player.group.quaternion.premultiply(q2.setFromAxisAngle(UPV, side * EDGE_TURN * dt));
+  }
 }
 
 /* Firing heats the gun. At full heat it locks until it has cooled down. */

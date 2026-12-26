@@ -24,6 +24,7 @@ import { condLabel } from './ui-campaign.js';
 import { down, isTouchEnabled, mouseRight } from './controls.js';
 import { rangeRun } from './range.js';
 import { firstAliveWingman } from './wingmen.js';
+import { updateReadouts } from './readouts.js';
 
 const pp1 = new THREE.Vector3(), pp2 = new THREE.Vector3(), pp3 = new THREE.Vector3();
 const _hudIp = new THREE.Vector3();   // hudViewState's gun lead point (read by drawHUD later the same frame)
@@ -160,8 +161,6 @@ function findElements() {
     vignette: g('vignette'), dmg: g('dmg'), flash: g('flash'),
     bossbar: g('bossbar'), bossfill: g('bossfill'),
     abIndicator: g('abIndicator'), heatBar: g('heatBar'), heatLbl: g('lblHeat'),
-    tut: g('tutorial'), tutCard: g('tutCard'), tutArrow: g('tutArrow'),
-    tutStep: g('tutStep'), tutText: g('tutText'), tutSkip: g('tutSkip'),
     lblWave: g('lblWave'), tbSpc: g('tb-spc'), tbSpc2: g('tb-spc2'), touch: g('touchControls'), pilotTag: g('pilotTag'),
     bossLabel: document.querySelector('#bossbar .bosslabel'),
   };
@@ -173,11 +172,32 @@ export function putText(e, v) { v = '' + v; if (e._t !== v) { e._t = v; e.textCo
 export function putStyle(e, p, v) { const k = '_s_' + p; if (e[k] !== v) { e[k] = v; e.style[p] = v; } }
 function putVar(e, p, v) { const k = '_v' + p; if (e[k] !== v) { e[k] = v; e.style.setProperty(p, v); } }
 
-let bannerT = 0;
+let bannerT = 0, calloutT = 0;   // seconds until they fade
 let comboShown = 0;
 // restart a CSS animation: drop the class, force a reflow, re-add it
 export function replayClass(e, cls) { e.classList.remove(cls); void e.offsetWidth; e.classList.add(cls); }
-export function showBanner(txt) { el.banner.textContent = txt; replayClass(el.banner, 'show'); bannerT = 2.0; }
+let toastTimer = 0;
+/** A message in large letters over the flight. While a menu covers the flight it stands in a box at the top of the screen instead. */
+export function showBanner(text) {
+  if (game.state === 'playing' && !game.paused && !game.choosingUpgrade) {
+    el.banner.textContent = text;
+    replayClass(el.banner, 'show');
+    bannerT = 2;
+    return;
+  }
+  const toast = g('toast');
+  toast.textContent = text;
+  toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 3000);
+}
+/** A new objective in large letters. */
+export function showObjective(text, phase, total) {
+  putText(g('calloutHead'), t('objective.new') + (total > 1 ? '   ' + phase + '/' + total : ''));
+  putText(g('calloutText'), text);
+  g('callout').classList.add('show'); calloutT = 3;
+}
+export function hideObjective() { g('callout').classList.remove('show'); calloutT = 0; }
 let _loadingHideT = null;
 export function showLoading() {
   const ls = g('loadingScreen'); if (!ls) return;
@@ -363,7 +383,9 @@ export function updateDom(dt, hudView) {
   }
   else el.bossbar.classList.remove('show');
 
+  updateReadouts();
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) el.banner.classList.remove('show'); }
+  if (calloutT > 0 && (calloutT -= dt) <= 0) hideObjective();
   tickComms(dt);
   if (missionIntroT > 0) { missionIntroT -= dt; if (missionIntroT <= 0) { const f = missionIntroAfter; hideMissionIntro(); if (f) f(); } }
 

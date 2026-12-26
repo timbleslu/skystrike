@@ -8,7 +8,7 @@ import { audio } from './audio.js';
 import { applyGfxQuality, applyTimeOfDay, refreshGfxTier } from './engine.js';
 import { spBalance } from './meta.js';
 import { el, g, isShown, putText, replayClass } from './ui-hud.js';
-import { renderTutorial, tutorial } from './tutorial.js';
+import { showLesson } from './tutorial.js';
 import { renderArmory, renderDraftBar, renderTechTree, techTab } from './ui-tech.js';
 import { previewJet, refreshLaunchSub, renderJetCard, renderKillBoard, renderMetaScreen, selectJet } from './ui-hangar.js';
 import { refreshBossRushEntry, refreshDailyEntry, refreshWeeklyEntry } from './ui-flow.js';
@@ -30,7 +30,7 @@ export function applyLang() {
   for (const label of document.querySelectorAll('[data-i18n]')) label.textContent = t(label.dataset.i18n);
   // Only the bundled manual entries contain trusted markup.
   for (const body of document.querySelectorAll('#manual [data-manual]')) body.innerHTML = t(body.dataset.manual);
-  if (tutorial.active && !tutorial.done) renderTutorial();
+  showLesson();
   setTxt('modeBack', '◀ ' + t('common.back'));
   setTxt('endlessBack', '◀ ' + t('common.back'));
   setTxt('endlessStart', '▶ ' + t('mode.start'));

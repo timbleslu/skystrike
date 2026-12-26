@@ -4,7 +4,7 @@
 
 Run `npm ci`, `npm run build:www` and `node scripts/bench-download.mjs` with Playwright Chromium installed. This checks the 50% download budget against the same build served uncompressed. To reproduce the comparison below, pass a separate checkout of `28c9c66` as the last argument to the benchmark.
 
-Each measurement opens a fresh browser and loads the game through onboarding. Chromium Resource Timing supplies encoded response body sizes, excluding headers. The game row covers HTML, styles and game JavaScript. The next row also includes vendor scripts, font CSS and WebAssembly.
+Each measurement opens a fresh browser and loads the game up to the hangar. Chromium Resource Timing supplies encoded response body sizes, excluding headers. The game row covers HTML, styles and game JavaScript. The next row also includes vendor scripts, font CSS and WebAssembly.
 
 | Cold load | 28c9c66 uncompressed | 8140fb3 negotiated | Reduction |
 |---|---:|---:|---:|

@@ -17,6 +17,7 @@ import { clearAllies, updateMission } from './missions.js';
 import { maybeSpawnCrate, resetAwacs, updateBullets, updateDecoys, updateFlares, updateLoot, updateMissiles } from './combat.js';
 import { handleBossRush, handleWaves } from './waves.js';
 import { beginRange, endRange, rangeRun, tickRange } from './range.js';
+import { beginLessons, endLessons, lessonRun, tickLessons } from './lessons.js';
 import { specialSlot } from './specials.js';
 import { spawnWingman, updateWingmen } from './wingmen.js';
 
@@ -29,6 +30,7 @@ export function clearSky() {
   clearAllies();
   setMission(null);
   endRange();
+  endLessons();
   game.campaignEnd = null;
 }
 
@@ -45,6 +47,7 @@ export function startFight(index, mode, seed, week) {
   if (isEquippableSpecial(settings.special2Id, unlockedJetIds(), JETS, player.jet.id)) player.special2 = specialSlot(settings.special2Id);
   if (mode === 'weekly') applyWeekly(player, week);
   if (mode === 'range') beginRange();
+  else if (mode === 'lessons') beginLessons();
   else if (mode !== 'campaign' && run.rules.startWingman) spawnWingman();
 }
 
@@ -110,6 +113,7 @@ export function stepFlight(dt = STEP) {
   for (let i = enemies.length - 1; i >= 0; i--) if (!enemies[i].alive) enemies.splice(i, 1);
   updateMission(worldDt);
   if (rangeRun) return tickRange(dt);
+  if (lessonRun) return tickLessons(dt);
   if (run.mode === 'bossRush') handleBossRush(dt);
   else handleWaves(dt);
   maybeSpawnCrate(dt);

@@ -31,6 +31,7 @@ export class AudioEngine {
     /** What each channel played last, and when it may play again. @type {Record<string, { next: number, take: number }>} */
     this.voices = {};
   }
+  /* Called at every tap and key: the first one starts the sound, a later one wakes it if the browser has stopped it. */
   init() {
     if (this.ctx) { this.resume(); return; }
     const C = window.AudioContext || window.webkitAudioContext;
@@ -44,9 +45,7 @@ export class AudioEngine {
     for (let i = 0; i < d.length; i++) d[i] = vary(-1, 1);
     this.noiseBuf = b;
     this.on = true;
-    // Browsers keep sound off until the first tap or key, and a hidden tab must not go on playing.
-    for (const type of ['click', 'keydown']) addEventListener(type, () => this.resume());
-    document.addEventListener('visibilitychange', () => document.hidden ? this.ctx.suspend() : this.resume());
+    document.addEventListener('visibilitychange', () => document.hidden ? this.ctx.suspend() : this.resume());   // a hidden tab must not go on playing
     this.startEngine();
     /** @type {Record<string, AudioBuffer>} */
     this.effects = {};

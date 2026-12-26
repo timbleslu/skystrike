@@ -63,6 +63,8 @@
 <link rel="modulepreload" href="js/nav.js">
 <link rel="modulepreload" href="js/ui-hud.js">
 <link rel="modulepreload" href="js/tutorial.js">
+<link rel="modulepreload" href="js/lessons.js">
+<link rel="modulepreload" href="js/readouts.js">
 <link rel="modulepreload" href="js/ui-tech.js">
 <link rel="modulepreload" href="js/ui-hangar.js">
 <link rel="modulepreload" href="js/ui-flow.js">
@@ -122,28 +124,41 @@
 
   <div id="btnPause" data-i18n="hud.pause">&#9881; PAUSE &middot; SETTINGS</div>
   
-  <div id="warns-survival">
-    <div id="w_pull" data-i18n="hud.pullUp" class="warn red warn--survival">&#9888; PULL UP &#9888;</div>
-    <div id="w_missile" data-i18n="hud.missileAlert" class="warn orange warn--survival">&#9650; MISSILE ALERT &#9650;</div>
+  <div id="column">
+    <div class="upper">
+      <div id="readouts">
+        <div id="bossbar"><div class="bosslabel">&#9670; BOSS</div><div class="bosstrack"><i id="bossfill"></i></div></div>
+        <div id="task" style="display:none"><div class="texts"></div><div class="bar"><i></i></div><div class="pips"></div></div>
+        <div id="stars"></div>
+        <div id="weatherChip" class="hud-chip"></div>
+        <div id="streakChip" class="hud-chip"></div>
+        <div id="frenzyChip" class="hud-chip"></div>
+        <div id="warns-status">
+          <div id="w_drone" data-i18n="hud.droneSwarm" class="warn red warn--status">&#9888; DRONE SWARM &#9888;</div>
+          <div id="w_highg" data-i18n="hud.highG" class="warn cyan warn--status">HIGH-G PULL</div>
+          <div id="w_stealth" data-i18n="hud.stealthActive" class="warn green warn--status">STEALTH ACTIVE</div>
+          <div id="w_lock" class="warn yellow warn--status">&#9679; TARGET LOCKED</div>
+        </div>
+      </div>
+      <div id="comms" data-tone="info" aria-live="polite"><div class="cm-head"><span class="cm-dot"></span><span id="commsWho"></span></div><div id="commsText"></div></div>
+    </div>
+    <div id="alerts">
+      <div id="warns-survival">
+        <div id="w_pull" data-i18n="hud.pullUp" class="warn red warn--survival">&#9888; PULL UP &#9888;</div>
+        <div id="w_missile" data-i18n="hud.missileAlert" class="warn orange warn--survival">&#9650; MISSILE ALERT &#9650;</div>
+      </div>
+      <div id="banner"></div>
+      <div id="callout"><div id="calloutHead"></div><div id="calloutText"></div></div>
+    </div>
   </div>
-  <div id="warns-status">
-    <div id="w_drone" data-i18n="hud.droneSwarm" class="warn red warn--status">&#9888; DRONE SWARM &#9888;</div>
-    <div id="w_highg" data-i18n="hud.highG" class="warn cyan warn--status">HIGH-G PULL</div>
-    <div id="w_stealth" data-i18n="hud.stealthActive" class="warn green warn--status">STEALTH ACTIVE</div>
-    <div id="w_lock" class="warn yellow warn--status">&#9679; TARGET LOCKED</div>
-  </div>
-  <div id="bossbar"><div class="bosslabel">&#9670; BOSS</div><div class="bosstrack"><i id="bossfill"></i></div></div>
-  <div id="banner"></div>
   <div id="missionCard"><div class="mcard">
     <div class="mcard-type" id="missionCardTitle"></div>
     <div class="mcard-desc" id="missionCardDesc"></div>
     <div class="mcard-hint" id="missionCardHint"></div>
   </div></div>
-  <div id="comms" data-tone="info" aria-live="polite"><div class="cm-head"><span class="cm-dot"></span><span id="commsWho"></span></div><div id="commsText"></div></div>
   <div id="missionIntro" aria-hidden="true"><div class="mi-bar mi-top"></div><div class="mi-bar mi-bot"></div>
     <div class="mi-copy"><div class="mi-op" id="miOp"></div><div class="mi-num" id="miNum"></div><div class="mi-name" id="miName"></div><div class="mi-cond" id="miCond"></div></div></div>
   <div id="outroStamp" aria-live="assertive"><div class="os-rule"></div><div class="os-title" id="outroTitle"></div><div class="os-reason" id="outroReason"></div><div class="os-rule"></div></div>
-  <div id="hint" data-i18n="hud.hint">W/S PITCH &middot; Q/E ROLL &middot; A/D YAW &middot; SHIFT/CTRL THRUST &middot; CTRL+S HIGH-G &middot; SPACE GUN &middot; G MISSILE &middot; X FLARE &middot; F LOCK &middot; R SPECIAL &middot; B SPECIAL-2 &middot; C CAM &middot; V LOOK-BACK &middot; RMB TRACK</div>
 </div>
 
 <div id="touchControls">
@@ -611,46 +626,19 @@
   </div>
 </div>
 
-<div id="langSelect">
-  <div class="obwrap ls-wrap">
-    <h1 class="ob-h1 ls-title">SKYSTRIKE<span class="ls-sub2">ACE PROTOCOL</span></h1>
-    <p id="langTagline" data-i18n="lang.tagline" class="ls-tagline">ARCADE JET COMBAT</p>
-    <div class="ob-langbtns ls-flags">
-      <select id="langDropdown" class="ls-dropdown">
-        <option value="" disabled selected>&#9654; SELECT LANGUAGE TO BEGIN</option>
-        <option value="EN">English 🇬🇧</option>
-        <option value="ZH">简体中文 🇨🇳</option>
-        <option value="KO">한국어 🇰🇷</option>
-      </select>
-    </div>
-    <p id="langVersion" class="ls-version">Version 1.9</p>
-  </div>
-</div>
+<div id="toast" role="status"></div>
 
-<div id="onboard">
-  <div class="obwrap">
-    <h2 id="obTitle" data-i18n="onboard.title" class="ob-h2">CONTROLS</h2>
-    <p id="obSub" data-i18n="onboard.sub" class="ob-sub2">// PRE-FLIGHT BRIEF //</p>
-    <div class="ob-onecard">
-      <div class="ob-grid">
-        <div class="ob-card"><h3 id="obFlightH" data-i18n="onboard.flight">FLIGHT</h3><p id="obFlightK" data-i18n="onboard.flightKeys"></p></div>
-        <div class="ob-card"><h3 id="obCombatH" data-i18n="onboard.combat">COMBAT</h3><p id="obCombatK" data-i18n="onboard.combatKeys"></p></div>
-        <div class="ob-card"><h3 id="obViewH" data-i18n="onboard.view">VIEW</h3><p id="obViewK" data-i18n="onboard.viewKeys"></p></div>
-      </div>
-      <p id="obTouch" data-i18n="onboard.touch" class="ob-note"></p>
-      <p id="obMore" data-i18n="onboard.more" class="ob-note"></p>
-    </div>
-    <button id="obContinue" data-i18n="onboard.continue" class="btn-primary ob-continue">▶ START TUTORIAL</button>
+<div id="title">
+  <h1 class="ls-title">SKYSTRIKE<span class="ls-sub2">ACE PROTOCOL</span></h1>
+  <div class="title-go">
+    <button id="titleStart" data-i18n="title.start" class="btn-primary">&#9654; START TRAINING FLIGHT</button>
+    <div class="langtog" data-setting="lang"><button class="langbtn" data-value="EN" lang="en">English</button><button class="langbtn" data-value="ZH" lang="zh">简体中文</button><button class="langbtn" data-value="KO" lang="ko">한국어</button></div>
+    <p class="title-turn" data-i18n="title.turn">Turn your phone sideways for a wider view.</p>
   </div>
 </div>
 
 <div id="tutorial">
-  <div id="tutArrow"></div>
-  <div id="tutCard">
-    <div id="tutStep" class="tut-step">1/4</div>
-    <div id="tutText" class="tut-text"></div>
-    <button id="tutSkip" data-i18n="tut.skip" class="tut-skip">SKIP</button>
-  </div>
+  <div id="tutCard"><span id="tutStep">1/6</span><p id="tutText" aria-live="polite"></p><button id="tutSkip" data-i18n="tut.skip" class="tut-skip">SKIP</button></div>
 </div>
 
 <script>
