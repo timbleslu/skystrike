@@ -29,7 +29,9 @@ const MENUS = {
   'choice of wingman': ['#wingpick', () => document.querySelector('.tnode[data-id=w1]').click()],
   'mission cleared': ['#levelCleared', () => { launchLevel('kessel', 2); stepFrames(5); campaignLevelComplete(); }],
   'mission failed': ['#levelFailed', () => { launchLevel('kessel', 2); stepFrames(5); beginEnding('failed', 'killed'); for (let i = 0; i < 200; i++) tickEnding(1 / 60); }],
-  'debrief': ['#gameover', () => { startGame(0, 'endless', { seed: 5 }); stepFrames(5); gameOver(); }],
+  'debrief of an act': ['#gameover', () => { launchLevel('kessel', 4); stepFrames(5); run.damageTaken = 1234; campaignLevelComplete(); }],
+  'debrief': ['#gameover', () => { returnToHangar(); startGame(0, 'endless', { seed: 5 }); stepFrames(5); gameOver(); }],
+  'debrief of the training range': ['#gameover', () => { returnToHangar(); startRange(); stepFrames(5); gameOver(); }],
   'debrief of a Boss Rush': ['#gameover', () => { returnToHangar(); startBossRush(); stepFrames(5); run.timeSecs = 203; bossRushComplete(); }],
 };
 const panels = [...new Set(Object.values(MENUS).map(([menu]) => menu))].filter(menu => menu !== '#hangar').join();

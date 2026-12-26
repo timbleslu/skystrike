@@ -498,7 +498,7 @@ export function killEnemy(e, byPlayer = true, byCCA = false) {
     for (let i = 0; i < enemies.length; i++) { const o = enemies[i]; if (!o.alive || o === e) continue; if (e.group.position.distanceToSquared(o.group.position) < br2) { o.burnT = player.burnTime; o.burnDps = player.burnDps; } }
   }
   if (byPlayer && player.frenzyOnKill) player.frenzy = Math.min(player.frenzyMax, player.frenzy + player.frenzyOnKill);
-  for (const counter of kind.counts) run[counter]++;
+  run[kind.counts]++;
   kind.killed?.(e);
   if (kind.loot === 1 || dice() < kind.loot) spawnLoot(e.group.position);
   removeEnemy(e);

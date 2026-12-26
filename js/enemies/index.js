@@ -53,7 +53,7 @@ const USUAL = {
   paint: { emissive: 0x3a0606, intensity: 0.7 },
   speed: 0, turnRate: 0, fireCd: 0, missileCd: 0, gunRunCd: 0,
   bulletAmmo: 0, missileAmmo: 0, flareAmmo: 0, flares: 0, roundDmg: 4,
-  missileRadius: 60, counts: ['kills'], holdsWave: true, wingWeight: 1, blip: 4, pop: 0.14,
+  missileRadius: 60, counts: 'kills', holdsWave: true, wingWeight: 1, blip: 4, pop: 0.14,
 };
 
 /** @type {Partial<Record<KindId, EnemyKind>>} */

@@ -15,7 +15,7 @@ function groundUnit(act) {
   return {
     ground: true, marker: 0xffa033,
     gunRadius: 17, points: 450, rp: 28, loot: 1, wingWeight: 2.4,
-    counts: ['ground'], holdsWave: 'strike',
+    counts: 'ground', holdsWave: 'strike',
     color: '255,165,55',
     pop: 0.1, draw: turnToPlayer,
     update(e, dt) { act(e, dt, e.group.position.distanceTo(player.group.position)); },

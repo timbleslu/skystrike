@@ -27,7 +27,7 @@ const { kills, exits } = await page.evaluate(() => {
     const score = player.score;
     player.combo = 0;
     killEnemy(e, true);
-    const paid = player.score - score === kind.points, counted = ['kills', 'ground', 'boss'].every(counter => run[counter] === +kind.counts.includes(counter));
+    const paid = player.score - score === kind.points, counted = run[kind.counts] === 1 && runKills(run) === 1;   // one kill in the debrief
     stepFrames(1);
     return { id, flew, shown, paid, counted, left: isShown(e) };
   });

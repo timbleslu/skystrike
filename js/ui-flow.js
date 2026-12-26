@@ -191,17 +191,17 @@ function showRunStars(objectives) {
 }
 
 export function endRun(title, win = false, result) {
-  const rush = run.mode === 'bossRush';
+  const rush = run.mode === 'bossRush', campaign = run.mode === 'campaign';
   game.state = 'dead';
   audio.stopEngine();
-  if (run.mode !== 'campaign' && !win) musicSting(false);   // what was decided in the air has played its own
+  if (!campaign && !win) musicSting(false);   // what was decided in the air has played its own
   closeUpgrade();
   const { grade, total, unlocked, objectives } = settleRun(win, result);
   const panel = g('gameover').querySelector('.gowrap');
   const reduced = prefersReducedMotion();
   setTxt('go_score', player.score.toLocaleString());
-  setTxt('goLblWave', t(rush ? 'bossrush.boss' : 'go.wave'));
-  setTxt('go_wave', rush ? run.boss + '/' + BOSS_LEVELS.length : game.wave);
+  setTxt('goLblWave', t(rush ? 'bossrush.boss' : campaign ? 'campaign.stat.dmg' : 'go.wave'));   // a campaign has no waves
+  setTxt('go_wave', rush ? run.boss + '/' + BOSS_LEVELS.length : campaign ? Math.round(run.damageTaken) : game.wave);
   setTxt('go_kills', runKills(run));
   if (reduced || total <= 0) setTxt('go_sp', '+' + total.toLocaleString());
   else countUp(g('go_sp'), total, 560, v => '+' + Math.round(v).toLocaleString());

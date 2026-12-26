@@ -50,7 +50,9 @@ const flights = await page.evaluate(async () => {
     Math.random = random;
     const { places } = flyMission(mode, () => game.ending);
     tickEnding(3);
-    return { places, debrief: ['levelCleared', 'levelFailed', 'gameover'].filter(id => g(id).classList.contains('show')).join() };
+    const debrief = ['levelCleared', 'levelFailed', 'gameover'].filter(id => g(id).classList.contains('show')).join();
+    const damage = [g('goLblWave').textContent, g('go_wave').textContent].join() === [t('campaign.stat.dmg'), Math.round(run.damageTaken)].join();
+    return { places, debrief: debrief === 'gameover' && !damage ? 'gameover without the damage taken' : debrief };
   };
   const list = [];
   for (const op of OPERATIONS) for (const [index, level] of op.levels.entries()) for (const mode of level.id === 'beachhead' ? ['kill', 'passive'] : ['kill']) {

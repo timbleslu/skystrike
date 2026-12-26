@@ -187,7 +187,7 @@ declare global {
     // reward and progress
     points: number; rp: number;
     loot: number;                // chance of a drop, 1 = always
-    counts: ('kills' | 'ground' | 'boss')[];                   // run counters a kill adds to
+    counts: 'kills' | 'ground' | 'boss';                       // the run counter a kill adds to
     holdsWave: boolean | 'strike';                             // must it die before the wave is clear? 'strike' = only on strike waves
     wingWeight: number;          // wingmen take the lowest distance² × this
     wingPriority?: boolean;      // wingmen send extra missiles

@@ -25,7 +25,7 @@ export function bossKind() {
       missileRange: [360, 3000], missileEvery: [3.5, 6], missileCap: 8, salvo: e => 1 + e.phase,
     }),
     gunRadius: 72, missileRadius: 130, missileKills: false,
-    points: 6000, rp: 380, loot: 1, counts: ['boss', 'kills'],
+    points: 6000, rp: 380, loot: 1, counts: 'boss',
     color: 'boss', blip: 5, hudSize: 1.7, label: () => t('hud.boss'), quietLabel: false,
     setup(e) { e.phase = 1; },
     spawn() {

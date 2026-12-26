@@ -26,7 +26,7 @@ export function campaignBossKind() {
       near: 450, wary: 400, missileRange: [1000, 4200], missileEvery: [2.5, 4.5],
       salvo: e => (e.phase >= 2 ? 2 : 1) + Math.ceil((e.phaseState?.extraMissiles || 0) / 2),
     }),
-    counts: ['boss'],
+    counts: 'boss',
     color: 'boss', blip: 5, hudSize: 1.7, label: e => '◆ ' + e.callsign + ' · ' + t('hud.phase') + ' ' + e.phase + '/3',
     setup(e, row) {
       temper(e, true);
