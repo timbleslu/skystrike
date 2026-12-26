@@ -1,7 +1,7 @@
 /* SKYSTRIKE — enemies/common.js: what several enemies share: where they appear, how they fly, their weapons. */
 import * as THREE from '../../vendor/three.module.min.js';
-import { clamp, clearLockIf, damp, EVADE, evadeDecision, floorH, terrainH, TWO_PI } from '../core.js';
-import { dice, rand, randInt } from '../random.js';
+import { clamp, clearLockIf, damp, EVADE, evadeDecision, floorH, lerp, levelGround, terrainH, TWO_PI } from '../core.js';
+import { dice, makeRng, rand, randInt } from '../random.js';
 import { decoys, flares, missiles, player, run } from '../state.js';
 import { dirToQuat, fwdQ, placeAt, q1, q2, t1, t2, t4, t5, tLead, ZAX } from '../vec.js';
 import { sound } from '../cues.js';
@@ -29,10 +29,16 @@ export function airPoint(rMin, rMax, dyMin, dyMax, minAGL, maxY) {
   const x = p.x + Math.cos(ang) * r, z = p.z + Math.sin(ang) * r;
   return new THREE.Vector3(x, clamp(p.y + rand(dyMin, dyMax), terrainH(x, z) + minAGL, maxY), z);
 }
-export function groundPoint(rMin, rMax) {
-  const ang = rand(0, TWO_PI), r = rand(rMin, rMax), p = player.group.position;
-  const x = p.x + Math.cos(ang) * r, z = p.z + Math.sin(ang) * r;
-  return new THREE.Vector3(x, terrainH(x, z), z);
+/* The number of tries to find a place must not shift what is rolled after it, so they have dice of their own. */
+export const placeDice = () => makeRng(randInt(0, 0x7fffffff));
+export const launcherSite = (x, z) => levelGround(x, z, 14);
+/* A place that fits, rMin to rMax from (x, z). Where there is none, the ring widens until there is. */
+export function placeNear(x, z, rMin, rMax, fits = launcherSite, roll = placeDice()) {
+  for (let far = rMax; far < 30000; far += 250) for (let i = 0; i < 24; i++) {
+    const ang = roll() * TWO_PI, r = lerp(rMin, far, roll()), at = { x: x + Math.cos(ang) * r, z: z + Math.sin(ang) * r };
+    if (fits(at.x, at.z)) return at;
+  }
+  return { x, z };
 }
 /* Where a raid comes from: 3.4 to 4.4 km from the unit it is after. */
 /** @param {Ally | null} target */

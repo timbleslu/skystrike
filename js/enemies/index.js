@@ -3,7 +3,7 @@
    To add one: write its <name>Kind function, add a line to KINDS, then queue it by that name in waves.js or missions.js. */
 import * as THREE from '../../vendor/three.module.min.js';
 import { dice, randInt } from '../random.js';
-import { enemies, game, run } from '../state.js';
+import { enemies, game, player, run } from '../state.js';
 import { placeAt } from '../vec.js';
 import { cue } from '../cues.js';
 import { damageEnemy } from '../combat.js';
@@ -12,10 +12,10 @@ import { aceKind, hostileAceKind, squadronAceKind, turncoatKind } from './aces.j
 import { bomberKind, courierKind, raidBomberKind } from './bomber.js';
 import { bossKind } from './boss.js';
 import { campaignBossKind } from './campaign-boss.js';
-import { airPoint, groundPoint, roll } from './common.js';
+import { airPoint, placeNear, roll } from './common.js';
 import { droneKind } from './drone.js';
 import { fighterKind } from './fighter.js';
-import { aaaKind, radarKind, samKind, truckKind } from './ground.js';
+import { aaaKind, groundAt, radarKind, samKind, truckKind } from './ground.js';
 import { patrolKind } from './patrol.js';
 import { raiderKind } from './raider.js';
 import { rivalKind } from './rival.js';
@@ -92,7 +92,9 @@ export function createEnemy(id, pos, opts) {
 export function spawnEnemy(id, opts) {
   const kind = enemyKind(id);
   if (kind.spawn) return kind.spawn(opts);
-  return createEnemy(id, kind.ground ? groundPoint(1600, 4200) : airPoint(2600, 4600, -400, 650, 400, 4200), opts);
+  if (!kind.ground) return createEnemy(id, airPoint(2600, 4600, -400, 650, 400, 4200), opts);
+  const { x, z } = player.group.position, at = placeNear(x, z, 1600, 4200);
+  return groundAt(id, at.x, at.z, opts);
 }
 
 /* Moves every enemy by dt. Stun and fire come first, so a burn can finish one off before it acts. */

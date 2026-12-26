@@ -1,16 +1,16 @@
 /* SKYSTRIKE — missions.js: mission objectives: what starts, moves, wins and loses each beat, the friendly units, and the radio. */
 import * as THREE from '../vendor/three.module.min.js';
 import {
-  campaignClearTarget, ceilingDelta, clamp, convoyStep, detectionDelta, escortOutcome, floorH, interceptDoomed, lerp, nextObjectivePhase, pad2, reconProgress,
-  reconWon, SEA_LEVEL_Y, stealthWon, terrainH, TWO_PI
+  campaignClearTarget, ceilingDelta, clamp, convoyStep, detectionDelta, escortOutcome, floorH, interceptDoomed, landRoute, levelGround, nextObjectivePhase,
+  openSea, pad2, reconProgress, reconWon, stealthWon, TWO_PI
 } from './core.js';
-import { makeRng, rand, randInt } from './random.js';
+import { rand } from './random.js';
 import { enemies, game, mission, pendingSpawns, player, run, setMission, sortie } from './state.js';
 import { dirToQuat, fwdOf, placeAt, t1, t2, UPV } from './vec.js';
 import { cue, sound } from './cues.js';
 import { t, tf } from './i18n.js';
 import { setWeather } from './weather.js';
-import { removeEnemy } from './enemies/common.js';
+import { launcherSite, placeDice, placeNear, removeEnemy } from './enemies/common.js';
 import { groundAt } from './enemies/ground.js';
 import { createEnemy } from './enemies/index.js';
 import { snapshotRunCounters } from './meta.js';
@@ -233,7 +233,7 @@ function spawnAlly(kind, x, z, opts) {
     kind, group: placeAt(t1.set(x, floorH(x, z) + (kind === 'transport' ? ALLY_AIR_AGL : 0), z)),
     alive: true, friendly: true, air: kind === 'transport', static: kind === 'outpost' || kind === 'ship',
     hp: opts.hp || 100, maxHp: opts.hp || 100,
-    label: opts.label || '', route: opts.route || null, leg: 0, speed: opts.speed || 0,
+    label: opts.label || '', route: opts.route || null, leg: opts.leg || 0, speed: opts.speed || 0,
     delivered: false, lastHitT: -99,
   };
   allies.push(a);
@@ -336,20 +336,6 @@ export function dropBombs(e, target) {
   cue.radio('enemy', 'comms.gen.bombsAway');
   sound.missile(false, e.group.position);
 }
-
-export function landPoint(cx, cz, rMin, rMax, tries) {
-  const roll = makeRng(randInt(0, 0x7fffffff));   // a row of its own: the number of tries must not shift what is rolled after it
-  let best = null, bestH = -Infinity;
-  for (let i = 0; i < (tries || 28); i++) {
-    const ang = roll() * TWO_PI, r = lerp(rMin, rMax, roll());
-    const x = cx + Math.cos(ang) * r, z = cz + Math.sin(ang) * r;
-    const h = terrainH(x, z);
-    const slope = Math.abs(terrainH(x + 40, z) - h) + Math.abs(terrainH(x, z + 40) - h);
-    if (h > 25 && h < 700 && slope < 60) return { x, z };
-    if (h > bestH) { bestH = h; best = { x, z }; }
-  }
-  return best;
-}
 /** @param {Mission} m */
 export function objectiveText(m) {
   if (!m) return '';
@@ -432,8 +418,8 @@ function applySpawnRequests(reqs, m, wave) {
 }
 
 function spawnMissionProps(verb, m, wave) {
-  if (verb === 'escort') spawnEscortConvoy(m, wave);
-  else if (verb === 'defend') spawnDefendAsset(m, wave);
+  if (verb === 'escort') spawnEscortConvoy(m);
+  else if (verb === 'defend') spawnDefendAsset(m);
   else if (verb === 'recon') spawnReconWaypoints(m, wave);
   else if (verb === 'stealth') spawnStealthExtraction(m, wave);
   else if (verb === 'penetrate') spawnPenetrateRoute(m, wave);
@@ -491,59 +477,53 @@ function clearBarrage() {
   barrageShells.length = 0; phaseBarrage = null;
 }
 
-/** @param {Mission} m */
-function spawnEscortConvoy(m, wave) {
-  const air = m.params.escortKind === 'transport';
-  const p = player.group.position;
-  const fwd = fwdOf(player.group, t1); const fl = Math.hypot(fwd.x, fwd.z) || 1;
-  const fx = fwd.x / fl, fz = fwd.z / fl;
-  const lead = air ? 900 : 1400, legLen = air ? 2400 : 1700;
-  const pick = (x, z, r) => air ? { x: x + rand(-r, r), z: z + rand(-r, r) } : (landPoint(x, z, 0, r) || { x, z });
-  const start = pick(p.x + fx * lead, p.z + fz * lead, air ? 200 : 700);
-  const route = [];
-  let cx = start.x, cz = start.z, hx = fx, hz = fz;
-  for (let leg = 0; leg < 3; leg++) {
-    const turn = rand(-0.7, 0.7); const c = Math.cos(turn), s = Math.sin(turn);
-    const nx = hx * c - hz * s, nz = hx * s + hz * c; hx = nx; hz = nz;
-    const pt = pick(cx + hx * legLen, cz + hz * legLen, 450);
-    route.push(pt); cx = pt.x; cz = pt.z;
+const headingOf = obj => { const f = fwdOf(obj, t1); return Math.atan2(f.x, f.z); };
+/* A road that starts near (x, z). Of twelve, the one that gets furthest: on a small island a road only goes round. */
+function convoyRoad(x, z, heading, length) {
+  const roll = placeDice();
+  let best = null, furthest = -1;
+  for (let i = 0; i < 12 && furthest < length * 0.7; i++) {
+    const at = placeNear(x, z, 0, 700, launcherSite, roll), road = landRoute(at.x, at.z, heading, length, roll);
+    const end = road[road.length - 1], far = Math.hypot(end.x - at.x, end.z - at.z);
+    if (far > furthest) { furthest = far; best = road; }
   }
-  const dest = route[route.length - 1];
+  return best;
+}
+function airRoute(x, z, heading) {
+  const route = [{ x: x + rand(-200, 200), z: z + rand(-200, 200) }];
+  for (let leg = 0; leg < 3; leg++) {
+    heading += rand(-0.7, 0.7);
+    const from = route[leg];
+    route.push({ x: from.x + Math.sin(heading) * 2400 + rand(-450, 450), z: from.z + Math.cos(heading) * 2400 + rand(-450, 450) });
+  }
+  return route;
+}
+/** @param {Mission} m */
+function spawnEscortConvoy(m) {
+  const air = m.params.escortKind === 'transport', p = player.group.position, heading = headingOf(player.group), lead = air ? 900 : 1400;
+  const x = p.x + Math.sin(heading) * lead, z = p.z + Math.cos(heading) * lead;
+  const route = air ? airRoute(x, z, heading) : convoyRoad(x, z, heading, 5100), dest = route[route.length - 1];
   m.params.dest = { x: dest.x, y: floorH(dest.x, dest.z) + (air ? ALLY_AIR_AGL : 120), z: dest.z };
-  m.params.route = route;
-  const n = m.params.convoy, speed = air ? 105 : 52;
-  const name = m.params.allyLabel;
+  const n = m.params.convoy, name = m.params.allyLabel;
   for (let k = 0; k < n; k++) {
     queueSpawn(() => {
-      const back = k * (air ? 160 : 70);
       const label = name ? (n > 1 ? t('ally.name.' + name) + ' ' + (k + 1) : t('ally.name.' + name)) : tf('ally.truck', { n: k + 1 });
-      const a = spawnAlly(air ? 'transport' : 'truck', start.x - fx * back + (air ? k * 60 : 0), start.z - fz * back, { route, speed, label });
-      face(a, fx, fz);
+      const at = convoyStep({ ...route[0], leg: 0 }, route, (n - 1 - k) * (air ? 160 : 70), 1);   // one behind the other on the road
+      const a = spawnAlly(air ? 'transport' : 'truck', at.x, at.z, { route, leg: at.leg, speed: air ? 105 : 52, label });
+      face(a, at.dirX, at.dirZ);
       if (k === n - 1) m.params.spawnedAll = true;
     });
   }
 }
 
 /** @param {Mission} m */
-function spawnDefendAsset(m, wave) {
-  const p = player.group.position;
-  const fwd = fwdOf(player.group, t1); const fl = Math.hypot(fwd.x, fwd.z) || 1;
-  const ship = m.params.assetKind === 'ship';
-  const cx = p.x + fwd.x / fl * 1900, cz = p.z + fwd.z / fl * 1900;
-  const c = ship ? (seaPoint(cx, cz) || { x: cx, z: cz }) : (landPoint(cx, cz, 0, 900) || { x: p.x, z: p.z - 1900 });
+function spawnDefendAsset(m) {
+  const p = player.group.position, heading = headingOf(player.group), ship = m.params.assetKind === 'ship';
+  const at = placeNear(p.x + Math.sin(heading) * 1900, p.z + Math.cos(heading) * 1900, 0, 900, ship ? openSea : (x, z) => levelGround(x, z, 8));
   const label = m.params.allyLabel ? t('ally.name.' + m.params.allyLabel) : t(ship ? 'ally.ship' : 'ally.outpost');
-  const a = spawnAlly(ship ? 'ship' : 'outpost', c.x, c.z, { hp: m.params.assetMaxHp, label });
+  const a = spawnAlly(ship ? 'ship' : 'outpost', at.x, at.z, { hp: m.params.assetMaxHp, label });
   if (ship) a.group.quaternion.setFromAxisAngle(UPV, rand(0, TWO_PI));
   m.params._asset = a;
-}
-function seaPoint(cx, cz) {
-  for (let r = 0; r <= 6000; r += 400) {
-    for (let i = 0; i < 16; i++) {
-      const ang = i / 16 * TWO_PI, x = cx + Math.cos(ang) * r, z = cz + Math.sin(ang) * r;
-      if (terrainH(x, z) < SEA_LEVEL_Y - 60 && terrainH(x + 200, z) < SEA_LEVEL_Y - 30 && terrainH(x, z + 200) < SEA_LEVEL_Y - 30) return { x, z };
-    }
-  }
-  return null;
 }
 
 /** @param {Mission} m */
@@ -581,7 +561,8 @@ function spawnStealthExtraction(m, wave) {
   for (let i = 0; i < nGround; i++) {
     const ringR = rand(720, 980);
     placeRing((i + 1) / (nGround + 1), (i % 2 ? 1 : -1), ringR, rand(140, 380), (cx, cz, rr) => {
-      const e = groundAt(i === 0 ? 'radar' : 'sam', cx, cz);
+      const leavesWay = (x, z) => launcherSite(x, z) && Math.abs((x - ex) * nx + (z - ez) * nz) > CORRIDOR + rr;
+      const at = placeNear(cx, cz, 0, 300, leavesWay), e = groundAt(i === 0 ? 'radar' : 'sam', at.x, at.z);
       e.stealthThreat = true; e.detectR = rr;
       run.spawned--;   // slipping past it is no missed kill
     });

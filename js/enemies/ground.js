@@ -1,6 +1,6 @@
 /* SKYSTRIKE — enemies/ground.js: what stands or drives on the ground: SAM launcher, flak gun, radar, supply truck. */
 import * as THREE from '../../vendor/three.module.min.js';
-import { terrainH } from '../core.js';
+import { clamp, dryHeading, terrainH, TWO_PI } from '../core.js';
 import { rand } from '../random.js';
 import { enemies, game, missiles, player } from '../state.js';
 import { t1, t2 } from '../vec.js';
@@ -90,20 +90,19 @@ export function radarKind() {
   };
 }
 
-/* Drives off along `dir` and is gone 7.8 km from the player. It need not die for a wave or a strike to be won. */
+/* Drives off over land and is gone 7.8 km from the player. It need not die for a wave or a strike to be won. */
 /** @returns {KindSpec} */
 export function truckKind() {
   const unit = groundUnit((e, dt, d) => {
-    const p = e.group.position;
-    p.addScaledVector(e.truckDir, dt * e.speed);
+    const p = e.group.position, turn = dryHeading(p.x, p.z, e.heading) - e.heading;
+    e.heading += clamp(turn, -2 * dt, 2 * dt);
+    faceAlong(e, t1.set(Math.sin(e.heading), 0, Math.cos(e.heading)));
+    p.addScaledVector(t1, dt * e.speed);
     p.y = terrainH(p.x, p.z);
     if (d > 7800) { removeEnemy(e); cue.banner('banner.convoyEscaped'); }
   });
   return {
     ...unit, model: 'truck', hp: () => 45, holdsWave: false,
-    setup(e, { dir = new THREE.Vector3(rand(-1, 1), 0, rand(-1, 1)).normalize(), speed = 46 } = {}) {
-      e.truckDir = dir; e.speed = speed;
-      faceAlong(e, dir);
-    },
+    setup(e, { heading = rand(0, TWO_PI), speed = 46 } = {}) { e.heading = heading; e.speed = speed; },
   };
 }

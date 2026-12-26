@@ -525,6 +525,33 @@ export const SEA_LEVEL_Y = -10;
 /* The land, or the sea where that is higher: nothing can be lower than this. */
 export function floorH(x, z) { return Math.max(terrainH(x, z), SEA_LEVEL_Y); }
 
+/* Dry ground that rises or falls less than `rise` metres within 40 m. */
+export function levelGround(x, z, rise) {
+  const h = terrainH(x, z), level = (dx, dz) => Math.abs(terrainH(x + dx, z + dz) - h) < rise;
+  return h > 25 && h < 700 && level(40, 0) && level(-40, 0) && level(0, 40) && level(0, -40);
+}
+/* Room for a ship. */
+export function openSea(x, z) {
+  return terrainH(x, z) < SEA_LEVEL_Y - 60 && terrainH(x + 200, z) < SEA_LEVEL_Y - 30 && terrainH(x, z + 200) < SEA_LEVEL_Y - 30;
+}
+const DRY_H = 6;   // just above the highest swell
+/* The heading nearest to this one that stays on dry land for the next 250 m. Headings are Math.atan2(x, z). */
+export function dryHeading(x, z, heading) {
+  for (let turn = 0; turn < Math.PI; turn += 0.2) for (const a of [heading + turn, heading - turn])
+    if ([80, 160, 250].every(ahead => terrainH(x + Math.sin(a) * ahead, z + Math.cos(a) * ahead) > DRY_H)) return a;
+  return heading;
+}
+/* A road of `length` metres from (x, z) that turns along the coast wherever the sea is ahead: one point every 100 m. */
+export function landRoute(x, z, heading, length, roll) {
+  const route = [{ x, z }];
+  for (let done = 0; done < length; done += 100) {
+    heading = dryHeading(x, z, heading + (roll() - 0.5) * 0.3);
+    x += Math.sin(heading) * 100; z += Math.cos(heading) * 100;
+    route.push({ x, z });
+  }
+  return route;
+}
+
 /* ---------------- biomes (visual only — terrainH is identical in every biome) ---------------- */
 export const BIOMES = {
   temperate: { sand: 0xb9a57a, low: 0x4f7a34, mid: 0x355b2a, high: 0x6d6a58, rock: 0x6a6660, snow: 0xe9eef2, snowLine: 780,

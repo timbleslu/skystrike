@@ -269,7 +269,7 @@ declare global {
     spawnPos?: Vector3; escapeDir?: Vector3;     // a bomber or courier runs from spawnPos along escapeDir
     raid?: Ally | null; raidMode?: string | null; raidExtendT?: number; raidFireCd?: number;
     raidDist?: number; bombed?: boolean;
-    truckDir?: Vector3;
+    heading?: number;            // where a truck drives: Math.atan2(x, z)
     wob?: number; droneLife?: number;
     stealthThreat?: boolean; detectR?: number; patrolSpeed?: number; patrolAlt?: number;
     coneLOS?: number; suspicion?: number; lastSeen?: { x: number; y: number; z: number };

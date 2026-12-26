@@ -35,7 +35,9 @@ await page.evaluate(() => {
         ...wingmen.map(w => `wingman ${at(w.group.position)}`), ...missiles.map(m => `missile ${at(m.mesh.position)}`), ...loots.map(l => `crate ${at(l.mesh.position)}`)]);
     }
     press('keyup', 'Space'); press('keyup', 'KeyQ');
-    return { log, met: [...arrivals].map(e => `${e.kind.id} ${e.callsign} ${e.shapeKey}`), shots: run.shots, hits: run.hits, kills: run.kills };
+    const met = [...arrivals].filter(e => e.kind.id !== 'drone')   // a boss that is left alive launches some
+      .map(e => `${e.kind.id} ${e.callsign} ${e.shapeKey}`);
+    return { log, met, shots: run.shots, hits: run.hits, kills: run.kills };
   };
 });
 const fly = (...how) => page.evaluate(how => flyDaily(...how), how);
@@ -69,5 +71,5 @@ report('repeat', [
   same('a fast screen with harder settings, after another run,', fast),
   same('a slow screen with low graphics and easier settings', slow),
   [`movement is smooth between two steps: usually ${jerk.toFixed(2)}% faster or slower from one picture to the next`, jerk < 1],
-  ['a pilot who never shoots meets the same enemies', met > 5 && peaceful.met.join() === first.met.slice(0, met).join()],
+  ['a pilot who never shoots meets the same enemies', met > 20 && peaceful.met.join() === first.met.slice(0, met).join()],
 ]);

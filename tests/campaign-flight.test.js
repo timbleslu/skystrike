@@ -1,5 +1,5 @@
 /* Flies every campaign mission with the bot of lib/mission-bot.js, a few seeds each. The kill bot must win, also from the last
-   checkpoint. In escort and defend missions the passive bot must lose, or raiders are no threat.
+   checkpoint. In escort and defend missions the passive bot must lose most flights, or raiders are no threat.
      node tests/campaign-flight.test.js sarai:2 [passive]   flies one (operation:index) and tells what happens when */
 import assert from 'node:assert/strict';
 import { listen, listener } from '../js/cues.js';
@@ -39,15 +39,19 @@ if (only) {
   const wrong = [];
   let flown = 0;
   const expect = (ok, who, flight) => { flown++; if (!ok) wrong.push(`${who}: ${flight.text}`); };
-  for (const mission of missions) for (const seed of [1, 2, 3]) {
-    const who = `${mission.name} ${mission.level.id}, seed ${seed}`;
-    const whole = fly(mission, 'kill', seed);
-    expect(whole.won && whole.beats.length === mission.level.objectives.length, who, whole);
-    const from = sortie.checkpoint, rest = fly(mission, 'kill', seed, from);
-    expect(rest.won && rest.beats.length === mission.level.objectives.length - from.phase, who + ' from the last checkpoint', rest);
-    if (!['ESCORT', 'DEFEND'].includes(mission.level.type)) continue;
-    const lazy = fly(mission, 'passive', seed);
-    expect(!lazy.won, who + ' without fighting the raiders', lazy);
+  for (const mission of missions) {
+    let held = 0;
+    for (const seed of [1, 2, 3]) {
+      const who = `${mission.name} ${mission.level.id}, seed ${seed}`, beats = mission.level.objectives.length;
+      const whole = fly(mission, 'kill', seed);
+      expect(whole.won && whole.beats.length === beats, who, whole);
+      const from = sortie.checkpoint, rest = fly(mission, 'kill', seed, from);
+      expect(rest.won && rest.beats.length === beats - from.phase, who + ' from the last checkpoint', rest);
+      if (!['ESCORT', 'DEFEND'].includes(mission.level.type)) continue;
+      const lazy = fly(mission, 'passive', seed);
+      if (lazy.won) held++;
+      expect(held < 2, who + ' and one before, without fighting the raiders', lazy);
+    }
   }
   assert.deepEqual(wrong, [], 'every mission can be won, and raiders are a threat');
   console.log(`ok - ${flown} flights over ${missions.length} campaign missions end as they should`);

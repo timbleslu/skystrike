@@ -1,17 +1,16 @@
 /* SKYSTRIKE — waves.js: what attacks and when: Endless and campaign waves, strike sites, Boss Rush. How each enemy arrives is in its own file. */
-import * as THREE from '../vendor/three.module.min.js';
-import { BOSS_RUSH_TOTAL, bossRushDone, bossRushNext, composeWave, groundSpawnsAllowed, isStrikeWave, shouldOpenTechScreen, terrainH, TWO_PI } from './core.js';
+import { BOSS_RUSH_TOTAL, bossRushDone, bossRushNext, composeWave, groundSpawnsAllowed, isStrikeWave, shouldOpenTechScreen, TWO_PI } from './core.js';
 import { dice, ownDice, rand } from './random.js';
 import { DIFFS } from './prefs.js';
 import { enemies, game, mission, pendingSpawns, player, run, sortie } from './state.js';
 import { cue } from './cues.js';
 import { setWeather } from './weather.js';
-import { groundPoint } from './enemies/common.js';
+import { placeNear } from './enemies/common.js';
 import { spawnFighterFormation } from './enemies/formation.js';
 import { groundAt } from './enemies/ground.js';
 import { spawnEnemy } from './enemies/index.js';
 import { rivalDue } from './enemies/rival.js';
-import { landPoint, startObjectives } from './missions.js';
+import { startObjectives } from './missions.js';
 import { resetAwacs } from './combat.js';
 import { opById } from './opmap.js';
 
@@ -87,13 +86,12 @@ export function queueFighterWave(n, forceType) {
   else queueEnemy('fighter', n);
 }
 export function queueStrikeSite(w, size) {
-  let center = groundPoint(2000, 3200);
-  { const lp = landPoint(player.group.position.x, player.group.position.z, 2000, 3400); if (lp) center = new THREE.Vector3(lp.x, terrainH(lp.x, lp.z), lp.z); }
+  const center = placeNear(player.group.position.x, player.group.position.z, 2000, 3400);
   const small = size === 'outpost', big = size === 'fortified';
   const nSam = small ? 1 : (big ? 3 : 2) + Math.min(2, Math.floor(w / 10));
   const nAaa = small ? 1 : (big ? 3 : 2) + Math.min(2, Math.floor(w / 12));
   const nTruck = small ? 2 : 3 + Math.min(3, Math.floor(w / 8));
-  const site = (kind, x, z, opts) => { groundAt(kind, x, z, opts).strikeSite = true; };
+  const site = (kind, x, z, opts) => { const at = placeNear(x, z, 0, 120); groundAt(kind, at.x, at.z, opts).strikeSite = true; };
   queueSpawn(() => site('radar', center.x, center.z));
   if (big) queueSpawn(() => site('radar', center.x + rand(-160, 160), center.z + rand(-160, 160)));
   const ringN = nSam + nAaa;
@@ -102,11 +100,10 @@ export function queueStrikeSite(w, size) {
     const ang = (i / ringN) * TWO_PI + rand(-0.25, 0.25), r = rand(340, 560);
     queueSpawn(() => site(kind, center.x + Math.cos(ang) * r, center.z + Math.sin(ang) * r));
   }
-  const cAng = rand(0, TWO_PI);
-  const cDir = new THREE.Vector3(Math.cos(cAng), 0, Math.sin(cAng));
+  const heading = rand(0, TWO_PI);
   for (let k = 0; k < nTruck; k++) {
     const off = 700 + k * 120;
-    queueSpawn(() => site('truck', center.x + cDir.x * off + rand(-45, 45), center.z + cDir.z * off + rand(-45, 45), { dir: cDir, speed: 46 + w * 0.6 }));
+    queueSpawn(() => site('truck', center.x + Math.sin(heading) * off, center.z + Math.cos(heading) * off, { heading, speed: 46 + w * 0.6 }));
   }
 }
 

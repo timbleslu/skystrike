@@ -33,7 +33,7 @@ export function raiderKind() {
   };
 }
 
-const RAID_DMG = { truck: 2.3, transport: 1.45, outpost: 0.75, ship: 0.85 };   // per 0.2s strafe tick
+const RAID_DMG = { truck: 2.3, transport: 1.45, outpost: 0.85, ship: 0.85 };   // per 0.2s strafe tick
 /* Flies inbound → strafe → extend runs on e.raid; the pure raidMode drops it to 'engage' when the player
    threatens it. Returns false when it should dogfight instead. */
 /** @param {Enemy} e */
