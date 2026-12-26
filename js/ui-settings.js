@@ -41,7 +41,6 @@ export function applyLang() {
   const ci = g('callsignInput'); if (ci) ci.placeholder = t('pilot.placeholder');
   showDifficulty();
   document.querySelectorAll('.tech-tab').forEach(b => { b.textContent = b.dataset.tab === 'armory' ? t('tech.tabArmory') : t('tech.tabTech'); });
-  setTxt('techhint', techTab === 'armory' ? t('tech.hintArmory') : t('tech.hintTree'));
   renderDraftBar();
   if (el.abIndicator) el.abIndicator.textContent = t('hud.ab');
   { const lw = g('lblWave'); if (lw) putText(lw, t('hud.wave')); }

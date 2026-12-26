@@ -191,7 +191,7 @@
 <div id="crt" class="overlay"></div>
 
 <button id="manualBtn" data-i18n="hangar.manualBtn" class="ghostbtn manual-cta manual-fixed mb-hide">&#9881; CONTROLS &amp; MANUAL</button>
-<div id="versionTag" class="version-tag mb-hide">Version 1.9</div>
+<div id="versionTag" class="version-tag mb-hide">Version 2.0</div>
 <div id="loadingScreen" class="loading-screen" aria-hidden="true">
   <div class="loading-spinner"></div>
   <div id="loadingLabel" class="loading-label">DEPLOYING</div>
@@ -275,10 +275,10 @@
 
 <div id="upgrade">
   <div class="uwrap">
-    <div class="techhead ui-dense-fill">
+    <div class="techhead ui-dense">
       <div>
         <h2 id="techHeadTitle" data-i18n="tech.title">R&amp;D TECH TREE</h2>
-        <p id="techHeadSub" data-i18n="tech.sub" class="usub">// ONE TREE · PATH DOWN ANY BRANCH · UPGRADES PERSIST FOR THE RUN //</p>
+        <p id="techHeadSub" data-i18n="tech.sub" class="usub">// 3 OFFERS AT A TIME &middot; UPGRADES LAST FOR THE RUN //</p>
       </div>
       <div class="rpbox"><span class="rplab" id="rplab" data-i18n="tech.researchPoints">RESEARCH POINTS</span><b id="rpval">0</b></div>
     </div>
@@ -287,12 +287,12 @@
       <button class="tech-tab" data-tab="armory">ARMORY</button>
     </div>
     <div id="draftBar">
-      <span id="draftPin" class="draft-pin">Tap any tree node to PIN it as your goal &mdash; offers will favour the path there.</span>
+      <span id="draftPin" class="draft-pin"></span>
       <button id="techReroll" class="draft-reroll">&#8635; REROLL</button>
     </div>
     <div id="techgrid"></div>
-    <div class="techfoot ui-dense-fill">
-      <div id="techhint" class="techhint">This visit, only the 3 glowing FRONTIER nodes are buyable &mdash; pick ONE to research and deploy, or just DEPLOY to bank RP. PIN a goal node to bias future offers; REROLL once per visit for fresh picks.</div>
+    <div class="techfoot ui-dense">
+      <div id="techhint" class="techhint"></div>
       <button id="techDeploy" data-i18n="tech.deploy">&#9654; DEPLOY TO NEXT WAVE</button>
     </div>
   </div>
@@ -302,7 +302,7 @@
   <div class="wp-box">
     <div class="wp-title" id="wpTitle" data-i18n="wing.title">SELECT WINGMAN AIRFRAME</div>
     <div class="wp-sub" id="wpSub" data-i18n="wing.sub">// CHOOSE THE JET YOUR NEW ESCORT WILL FLY //</div>
-    <div class="wp-core ui-dense-fill">
+    <div class="wp-core ui-dense">
     <div id="wpGrid" class="wp-grid"></div>
     </div>
     <button id="wpCancel" data-i18n="wing.cancel">CANCEL</button>
@@ -375,7 +375,7 @@
     <header class="cw-head"><button id="opLoreBack" class="cw-back">&#9664; BACK</button><h2 class="cw-title" id="opLoreTitle">OPERATION</h2><div class="cw-head-meta" id="opLoreTheater"></div></header>
     <div class="cw-dossier-body">
       <div class="cw-dossier-chart" id="opLoreChart"></div>
-      <div class="cw-dossier-text ui-dense-fill"><div class="cw-kicker" id="opLoreH">BACKGROUND</div><div class="cw-prose" id="opLoreBody"></div></div>
+      <div class="cw-dossier-text ui-dense"><div class="cw-kicker" id="opLoreH">BACKGROUND</div><div class="cw-prose" id="opLoreBody"></div></div>
     </div>
     <footer class="cw-foot"><button id="opLoreGo" class="cw-go">&#9654; ENTER</button></footer>
   </div>
@@ -393,13 +393,13 @@
   <div class="cw-frame cw-brief">
     <header class="cw-head"><button id="briefBack" class="cw-back">&#9664; BACK</button><h2 class="cw-title" id="briefTitle">MISSION BRIEFING</h2><div class="cw-head-meta" id="briefCond"></div></header>
     <div class="cw-brief-body">
-      <section class="cw-brief-main ui-dense-fill">
+      <section class="cw-brief-main ui-dense">
         <div class="cw-kicker" id="briefLoreH">SITUATION</div>
         <div class="cw-prose" id="briefLore"></div>
         <div class="cw-kicker" id="briefIntelH">ENEMY INTEL</div>
         <div class="cw-prose cw-intel" id="briefIntel"></div>
       </section>
-      <section class="cw-brief-side ui-dense-fill">
+      <section class="cw-brief-side ui-dense">
         <div class="cw-kicker" id="briefObjH">FLIGHT PLAN</div>
         <div class="cw-summary" id="briefObjectives"></div>
         <ol class="cw-plan" id="briefPlan"></ol>
@@ -616,7 +616,7 @@
       <button class="mnavbtn on" data-tab="perks" id="metaTab_perks" data-i18n="meta.tabPerks">Upgrades</button>
       <button class="mnavbtn" data-tab="ach" id="metaTab_ach" data-i18n="meta.tabAch">Achievements</button>
     </div>
-    <div class="meta-core ui-dense-fill">
+    <div class="meta-core ui-dense">
     <div id="metaGrid"></div>
     </div>
     <div class="techfoot">

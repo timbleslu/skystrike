@@ -44,7 +44,7 @@ const size = await page.evaluate(() => {
     settings.uiScale = scale;
     applyUiScale();
     const box = document.querySelector('#briefing .brief-box, #briefing .cmp-box, #briefing > div').getBoundingClientRect();
-    const dense = document.querySelector('#briefing .ui-dense, #briefing .ui-dense-fill').getBoundingClientRect();
+    const dense = document.querySelector('#briefing .ui-dense').getBoundingClientRect();
     return { box: box.width, content: dense.height };
   };
   out.full = measure(1);

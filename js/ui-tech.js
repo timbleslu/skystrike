@@ -61,6 +61,7 @@ export function bindTechControls() {
   g('wpCancel').addEventListener('click', () => { closeWingPicker(); audio.ui('back'); });
   const td = g('techDeploy'); if (td) td.addEventListener('click', deployFromTech);
   const trr = g('techReroll'); if (trr) trr.addEventListener('click', rerollDraft);
+  document.querySelectorAll('.tech-tab').forEach(tab => tab.addEventListener('click', () => switchTechTab(tab.dataset.tab)));
   const tg = g('techgrid');
   if (tg) {
     let panning = false, sx = 0, sy = 0, sl = 0, stp = 0;
@@ -73,16 +74,14 @@ export function bindTechControls() {
 
 export function openTechScreen() {
   if (!player) return;
-  techTab = 'tech';
   audio.ui('open');
   nextDraftVisit();
-  document.querySelectorAll('.tech-tab').forEach(b => { b.classList.toggle('active', b.dataset.tab === 'tech'); b.onclick = () => switchTechTab(b.dataset.tab); });
-  renderTechTree(true);
   game.choosingUpgrade = true; game.paused = true;
   // #upgrade is a MODAL over play or the level map with context-dependent teardown (deployFromTech), so it
   // stays outside the nav.js router's "hide current + show new" model.
   g('touchControls').classList.remove('show');
   g('upgrade').classList.add('show');
+  showTechTab('tech');   // once it is on the screen: before that it cannot scroll to the offers
 }
 function nodeXY(node) { return { left: TECH_PAD + node.x * TECH_COLW, top: TECH_PAD + node.y * TECH_ROWH }; }
 function nodeBody(n, costTxt) {
@@ -141,22 +140,29 @@ export function renderTechTree(recenter) {
   cv.querySelectorAll('.tnode.avail.offered').forEach(el => el.addEventListener('click', () => { if (techPanMoved) { techPanMoved = false; return; } buyNode(TECH_BY_ID[el.dataset.id]); }));
   cv.querySelectorAll('.tnode:not(.offered):not(.bought)').forEach(el => el.addEventListener('click', () => { if (techPanMoved) { techPanMoved = false; return; } togglePin(el.dataset.id); }));
   renderDraftBar();
-  if (recenter) {
-    const rootCX = TECH_PAD + 3 * TECH_COLW + TECH_NODEW / 2;
-    grid.scrollLeft = Math.max(0, rootCX - grid.clientWidth / 2);
-    grid.scrollTop = 0;
-  }
+  if (recenter) showOffers(grid);
+}
+/* Scrolls to where most offers are whole in sight: the middle of two of them, or of one. Of equal places the one nearest to the middle of all. */
+function showOffers(grid) {
+  const cards = [...grid.querySelectorAll('.offered')].map(c => ({ x: c.offsetLeft + c.offsetWidth / 2, y: c.offsetTop + c.offsetHeight / 2, w: c.offsetWidth / 2, h: c.offsetHeight / 2 }));
+  if (!cards.length) return;
+  const halfW = grid.clientWidth / 2, halfH = grid.clientHeight / 2;
+  const mean = axis => cards.reduce((sum, c) => sum + c[axis], 0) / cards.length, midX = mean('x'), midY = mean('y');
+  const whole = spot => cards.filter(c => Math.abs(c.x - spot.x) + c.w <= halfW && Math.abs(c.y - spot.y) + c.h <= halfH).length;
+  const off = spot => Math.hypot(spot.x - midX, spot.y - midY);
+  const [best] = cards.flatMap(a => cards.map(b => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }))).sort((a, b) => whole(b) - whole(a) || off(a) - off(b));
+  grid.scrollLeft = best.x - halfW;
+  grid.scrollTop = best.y - halfH;
 }
 export function renderDraftBar() {
-  const hint = g('techhint');
-  if (hint && techTab === 'tech') hint.textContent = t('tech.hintTree');
+  g('techhint').textContent = t(techTab === 'armory' ? 'tech.hintArmory' : 'tech.hintTree');
+  g('draftBar').style.display = techTab === 'armory' ? 'none' : '';
   const pinEl = g('draftPin');
   if (pinEl) {
     pinEl.textContent = draftState.pin ? tf('tech.pinned', { name: techText(TECH_BY_ID[draftState.pin], 'name') }) : t('tech.pinHint');
     pinEl.classList.toggle('active', !!draftState.pin);
   }
-  const dep = g('techDeploy');
-  if (dep) dep.textContent = t('tech.deployBank');
+  g('techDeploy').textContent = fromLevelMap() ? '◀ ' + t('campaign.map') : t('tech.deploy');
   const rr = g('techReroll');
   if (rr) { rr.disabled = draftState.rerollUsed; rr.textContent = t('tech.reroll'); }
 }
@@ -172,14 +178,13 @@ function rerollDraft() {
   draftState.rerollUsed = true;
   rollDraftOffer(draftState.visit * 7 + 1);
   audio.ui('reroll');
-  if (techTab === 'tech') renderTechTree(false);
+  if (techTab === 'tech') renderTechTree(true);
 }
 export function renderArmory() {
   if (!player) return;
   const rv = g('rpval'); if (rv) rv.textContent = Math.floor(player.tp).toLocaleString();
   const grid = g('techgrid'); if (!grid) return;
-  const hint = g('techhint');
-  if (hint) hint.textContent = t('tech.hintArmory');
+  renderDraftBar();
   let html = '<div class="armory-grid">';
   for (const n of TECH_TREE) {
     if (n.tab !== 'armory') continue;
@@ -195,10 +200,14 @@ export function renderArmory() {
 }
 function switchTechTab(tab) {
   if (tab !== techTab) audio.ui('tab');
+  showTechTab(tab);
+}
+function showTechTab(tab) {
   techTab = tab;
   document.querySelectorAll('.tech-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
-  if (tab === 'armory') renderArmory();
-  else renderTechTree(true);
+  if (tab === 'tech') { renderTechTree(true); return; }
+  renderArmory();
+  g('techgrid').scrollTop = 0;
 }
 let pendingWingNode = null;
 
@@ -213,7 +222,7 @@ function buyNode(node) {
 }
 function rerollAfterPick() {
   nextDraftVisit();
-  renderTechTree(false);
+  renderTechTree(true);
 }
 
 function commitNode(node, wingShape) {
@@ -252,13 +261,15 @@ function closeWingPicker() {
   pendingWingNode = null;
   g('wingpick').classList.remove('show');
 }
+/* The shop also opens from the campaign's map, between two missions. */
+function fromLevelMap() { return game.campaignPlayerOpId && !game.campaignMode; }
 export function deployFromTech() {
   if (!game.choosingUpgrade) return;
   g('upgrade').classList.remove('show');
   game.choosingUpgrade = false; game.paused = false;
   clock.getDelta();   // swallow the paused interval so dt doesn't spike
   if (isTouchEnabled && game.state === 'playing') g('touchControls').classList.add('show');
-  if (game.campaignPlayerOpId && !game.campaignMode) { openLevelMap(game.campaignOpId); return; }   // opened from the level map → return to it
+  if (fromLevelMap()) { openLevelMap(game.campaignOpId); return; }
   game.betweenWaves = true; game.waveTimer = 1.4;
   showBanner(tf('banner.waveInbound', { n: game.wave + 1 }));
   audio.ui('launch');
