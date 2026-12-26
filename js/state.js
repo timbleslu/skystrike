@@ -13,11 +13,10 @@ function freshFlight() {
     strikeWaveActive: false,
     bossWaveNext: 0,             // wave the next Endless boss is due on; 0 = not scheduled yet
     lastWaveWasBoss: false,      // opens the tech screen once the wave is clear
-    bossRushIndex: 0,            // Boss Rush bosses sent so far
     noDamageWave: false,         // true until the player is hit; a clean wave counts in run.cleanWaves
     crateTimer: 9,
-    /** The moment between winning or losing a level and its debrief. @type {{ kind: 'win' | 'fail', reason: string | null, t: number, frozen: boolean } | null} */
-    campaignEnd: null,
+    /** The moment between winning or losing a campaign level or Boss Rush and its debrief. @type {{ kind: 'win' | 'fail', reason: string | null, t: number, frozen: boolean } | null} */
+    ending: null,
     stealthBlown: false,         // cover blown, so the mission goes loud (ADR-0006)
     barrelRollCooldown: 0,
     barrelRollAnim: 0,           // seconds left of the roll in progress

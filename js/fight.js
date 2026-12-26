@@ -31,7 +31,7 @@ export function clearSky() {
   setMission(null);
   endRange();
   endLessons();
-  game.campaignEnd = null;
+  game.ending = null;
 }
 
 /* A new run in jet number `index` of the roster, with everything the player owns and has chosen for it. In the Daily and the Weekly
@@ -102,7 +102,7 @@ export function stepFlight(dt = STEP) {
   run.time += dt;
   const speed = worldSpeed(), worldDt = dt * speed;
   stepWeather(worldDt);
-  if (!game.campaignEnd?.frozen) updatePlayer(dt);
+  if (!game.ending?.frozen) updatePlayer(dt);
   updateEnemies(worldDt);
   updateWingmen(worldDt);
   updateBullets(dt, speed);

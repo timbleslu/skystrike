@@ -47,7 +47,7 @@ export const OPERATIONS = [
           { type: 'SWEEP', spawn: { squadron: 3 }, say: [['sable', 'c.rk.2'], ['pike', 'c.rk.3']], events: [{ at: 20, say: [['sable', 'c.rk.4']] }] },
           { type: 'BOSS', checkpoint: true, say: [['ovl', 'c.rk.5']] },
         ],
-        boss: { shape: 'J20', callsignKey: 'boss.rook', introKey: 'comms.c.rk.boss', phases: [
+        boss: { shape: 'J20', hp: 1500, callsignKey: 'boss.rook', introKey: 'comms.c.rk.boss', phases: [
           { descKey: 'boss.rook.p1', turnMul: 1.0, fireMul: 1.0, extraMissiles: 0, pattern: 'standoff' },
           { descKey: 'boss.rook.p2', turnMul: 1.2, fireMul: 1.2, extraMissiles: 2, flags: ['chaff'], say: 'c.rk.p2' },
           { descKey: 'boss.rook.p3', turnMul: 1.4, fireMul: 1.1, extraMissiles: 0, pattern: 'headOn', say: 'c.rk.p3' },
@@ -93,7 +93,7 @@ export const OPERATIONS = [
           { type: 'SWEEP', spawn: { fighters: 3, aces: 1 }, say: [['ovl', 'c.mi.1'], ['sable', 'c.mi.2']], events: [{ at: 20, weather: 'storm', say: [['ovl', 'c.mi.3']] }] },
           { type: 'BOSS', checkpoint: true, say: [['pike', 'c.mi.4']] },
         ],
-        boss: { shape: 'SU57', callsignKey: 'boss.mirage', introKey: 'comms.c.mi.boss', phases: [
+        boss: { shape: 'SU57', hp: 1700, callsignKey: 'boss.mirage', introKey: 'comms.c.mi.boss', phases: [
           { descKey: 'boss.mirage.p1', turnMul: 1.0, fireMul: 1.0, extraMissiles: 0, pattern: 'standoff', weather: 'storm' },
           { descKey: 'boss.mirage.p2', turnMul: 1.2, fireMul: 1.2, extraMissiles: 2, flags: ['mirror'], say: 'c.mi.p2' },
           { descKey: 'boss.mirage.p3', turnMul: 1.5, fireMul: 1.0, extraMissiles: 0, pattern: 'dive', say: 'c.mi.p3' },
@@ -143,7 +143,7 @@ export const OPERATIONS = [
           { type: 'SWEEP', spawn: { fighters: 3, aces: 1 }, say: [['pike', 'c.hb.1'], ['sable', 'c.hb.2']] },
           { type: 'BOSS', checkpoint: true, say: [['pike', 'c.hb.3']] },
         ],
-        boss: { shape: 'J36', callsignKey: 'boss.halberd', introKey: 'comms.c.hb.boss', phases: [
+        boss: { shape: 'J36', hp: 1800, callsignKey: 'boss.halberd', introKey: 'comms.c.hb.boss', phases: [
           { descKey: 'boss.halberd.p1', turnMul: 0.9, fireMul: 1.2, extraMissiles: 2, pattern: 'standoff' },
           { descKey: 'boss.halberd.p2', turnMul: 1.2, fireMul: 1.3, extraMissiles: 2, weather: 'storm', flags: ['chaff'], say: 'c.hb.p2' },
           { descKey: 'boss.halberd.p3', turnMul: 1.5, fireMul: 1.0, extraMissiles: 0, pattern: 'headOn', say: 'c.hb.p3' },
@@ -183,7 +183,7 @@ export const OPERATIONS = [
           { type: 'SWEEP', spawn: { squadron: 2, fighters: 2 }, say: [['ovl', 'c.vs.1'], ['pike', 'c.vs.2'], ['sable', 'c.vs.3']] },
           { type: 'BOSS', checkpoint: true, say: [['ovl', 'c.vs.4']] },
         ],
-        boss: { shape: 'J50', callsignKey: 'boss.vesper', introKey: 'comms.c.vs.boss', phases: [
+        boss: { shape: 'J50', hp: 2100, callsignKey: 'boss.vesper', introKey: 'comms.c.vs.boss', phases: [
           { descKey: 'boss.vesper.p1', turnMul: 1.0, fireMul: 1.1, extraMissiles: 2, pattern: 'standoff', weather: 'storm' },
           { descKey: 'boss.vesper.p2', turnMul: 1.3, fireMul: 1.3, extraMissiles: 2, weather: 'fog', flags: ['chaff', 'mirror'], say: 'c.vs.p2' },
           { descKey: 'boss.vesper.p3', turnMul: 1.6, fireMul: 1.1, extraMissiles: 0, pattern: 'headOn', say: 'c.vs.p3' },
@@ -193,6 +193,8 @@ export const OPERATIONS = [
 ];
 
 export const opById = id => OPERATIONS.find(op => op.id === id);
+/* The missions that end with a named ace, in the order of the war. Boss Rush sends these aces. */
+export const BOSS_LEVELS = OPERATIONS.flatMap(op => op.levels).filter(level => level.boss);
 
 // Mission-card blurb key: explicit lvl.missionBlurbKey, else nameKey with '.name' → '.blurb'.
 /** @param {Level} lvl */

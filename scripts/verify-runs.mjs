@@ -40,6 +40,7 @@ try {
     records.weekly = [...panel(), weeklyBest(saved(), weeklyThisWeek().id)];
     returnToHangar();
 
+    const own = settings.selectedJet = 2;
     startBossRush();
     records.rush = [run.mode, player._weeklyMods == null, player.jet.id === STARTER_JETS[0]];
     // A minute in the pause menu must not count: not for the run time, a cooldown or a kill streak.
@@ -56,9 +57,16 @@ try {
     records.pause = [cooldown, wait(), streakStep(player.streak, 'kill', run.time).count];
     stepFrames(60);
     performance.now = now;
-    bossRushComplete();
-    records.victory = [game.state, player.score, saved().bossRushBest, document.activeElement.id];
+    // The last boss is down: the clock stops at once, the debrief follows. Its button starts the next attempt.
+    beginEnding('win');
+    stepFrames(180);
+    records.victory = [game.state, player.score, saved().bossRushTime, g('gameover').querySelector('h1').textContent,
+      g('go_wave').textContent, g('go_best').textContent, document.activeElement.id];
+    g('redeploy').click();
+    records.again = [game.state, run.mode, Math.round(run.time)];
     returnToHangar();
+    records.ownJet = settings.selectedJet === own;
+    settings.selectedJet = 0;
 
     settings.opMode = true;
     const op = OPERATIONS[0].id;
@@ -69,8 +77,8 @@ try {
     player.score += 777;
     run.kills++;
     gameOver();
-    records.down = [game.state, game.campaignEnd.reason, game.campaignEnd.frozen, player.group.visible];
-    tickCampaignEnd(3);
+    records.down = [game.state, game.ending.reason, game.ending.frozen, player.group.visible];
+    tickEnding(3);
     records.failure = [game.state, player.score, run.kills, before === store.get('skystrike_meta')];
     launchLevel(op, 0, checkpoint);
     records.resume = [game.state, sortie.elapsed, sortie.startPhase, sortie.noSupport, sortie.squadronNext, run.kills];
@@ -114,7 +122,9 @@ try {
     weekly: ['dead', 'goHangar', '0%', 'none', true, 718],
     rush: ['bossRush', true, true],
     pause: ['16s', '16s', 2],
-    victory: ['dead', 8000, 21, 'goHangar'],
+    victory: ['dead', 8000, 22, 'GAUNTLET CLEARED — 0:22', '0/4', '0:22', 'redeploy'],
+    again: ['playing', 'bossRush', 0],
+    ownJet: true,
     down: ['playing', 'shotDown', true, false],
     failure: ['dead', 0, 0, true],
     resume: ['playing', 19, 1, true, 3, 2],

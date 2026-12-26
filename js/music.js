@@ -110,7 +110,7 @@ export function trackForFlight() {
 export function tickMusic() {
   if (audio.ctx?.state !== 'running') return;   // browsers allow no sound before the first tap, so nothing is downloaded either
   soundtrack ||= new Soundtrack(audio.ctx, audio.master);
-  const flying = game.state === 'playing' && !game.campaignEnd, volume = settings.muted ? 0 : settings.musicVolume;
+  const flying = game.state === 'playing' && !game.ending, volume = settings.muted ? 0 : settings.musicVolume;
   soundtrack.setVolume(volume * MUSIC_MIX * (flying && game.paused ? 0.5 : flying && player.incoming ? 0.6 : 1));
   if (!flying) lastContact = -Infinity;
   if (!volume) return soundtrack.fade();

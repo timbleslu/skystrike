@@ -142,10 +142,10 @@ declare global {
 
   /** How a jet dogfights; dogfightNumbers in enemies/fighter.js has the usual numbers. */
   interface Dogfight {
-    range: number; near: number;
+    range: number; near: number; wary: number;
     cruise: number; gunRunSpeed: number;
     gunRange: number; rounds: number; fireEvery: Draw; gunRunFireEvery: Draw;
-    missileRange: number; missileEvery: Draw; missileCap: number;
+    missileRange: [number, number]; missileEvery: Draw; missileCap: number;
     salvo(e: Enemy): number;     // missiles per launch
   }
 
@@ -257,7 +257,7 @@ declare global {
     _phaseCfg?: any[] | null;    // authored phases from the campaign level
     specialCd?: number; attack?: 'pulse' | 'barrage' | 'drones' | null;
     tele?: number; teleMax?: number;             // wind-up before a special attack
-    _diving?: boolean; _chaffCd?: number; _mirrorCd?: number; _mirrorMove?: number;
+    _diving?: boolean; _legT?: number; _awayT?: number; _chaffCd?: number; _mirrorCd?: number; _mirrorMove?: number;
 
     // formations
     formation?: any;
@@ -368,7 +368,8 @@ declare global {
     campaign: Record<string, any>; stars: Record<string, any>; weekly: Record<string, any>;
     callsign: string; emblem: string;
     slot2: boolean;              // a second special may be fitted
-    bossRushUnlocked: boolean; bossRushBest: number;
+    bossRushUnlocked: boolean;
+    bossRushTime: number;        // best time in seconds, 0 = none yet. bossRushBest in an old save was for five other bosses
   }
   /** The run's counters for one level alone (levelRunDelta), and what stars are measured against. */
   type LevelResult = Partial<typeof import('./state.js').run> & { expectedKills?: number };
@@ -404,6 +405,6 @@ declare global {
     noSupport?: boolean;
     squadron?: string[]; turncoat?: string;
     isBoss?: boolean;
-    boss?: { shape: string; callsignKey: string; introKey: string; phases: any[] };
+    boss?: { shape: string; hp: number; callsignKey: string; introKey: string; phases: any[] };
   }
 }

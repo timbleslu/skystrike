@@ -14,7 +14,7 @@ import { drawHUD, drawRadar } from './hud.js';
 import { currentScreen } from './nav.js';
 import { g, hudViewState, updateCamera, updateDom } from './ui-hud.js';
 import { drawPreview, syncManualBtn } from './ui-hangar.js';
-import { tickCampaignEnd } from './ui-campaign.js';
+import { tickEnding } from './ui-campaign.js';
 import { readPilot } from './controls.js';
 
 let ahead = 0;                         // seconds between the last step and now
@@ -26,7 +26,7 @@ function fly(dt) {
     rememberPoses();
     readPilot();
     stepFlight(STEP);
-    tickCampaignEnd(STEP);
+    tickEnding(STEP);
   }
   if (ahead > STEP) ahead = 0;         // a step paused or ended the run
 }

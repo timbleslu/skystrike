@@ -19,7 +19,7 @@ import { arenaBiome, camera, H, timeOfDay, W } from './engine.js';
 import { meta } from './meta.js';
 import { missionSeq } from './missions.js';
 import { awacsLast, awacsUses, interceptPoint, lowHull, pickGunTarget } from './combat.js';
-import { currentCampaignLevel } from './waves.js';
+import { BOSS_LEVELS } from './opmap.js';
 import { condLabel } from './ui-campaign.js';
 import { down, isTouchEnabled, mouseRight } from './controls.js';
 import { rangeRun } from './range.js';
@@ -181,6 +181,7 @@ let toastTimer = 0;
 export function showBanner(text) {
   if (game.state === 'playing' && !game.paused && !game.choosingUpgrade) {
     el.banner.textContent = text;
+    putVar(el.banner, '--len', letters(text));   // a phone writes long ones smaller
     replayClass(el.banner, 'show');
     bannerT = 2;
     return;
@@ -318,6 +319,7 @@ export function updateDom(dt, hudView) {
   if (el.tp) { putText(el.tp, rangeRun ? run.kills : Math.floor(player.tp).toLocaleString()); putStyle(el.tp, 'color', !rangeRun && player.tp >= 120 ? '#ffe14d' : ''); }
   if (rangeRun) { putText(el.wave, rangeRun.pass + '/' + RANGE_PASSES); putText(el.lblWave, t('range.pass')); }
   else if (game.campaignMode && missionSeq) { putText(el.wave, (missionSeq.idx + 1) + '/' + missionSeq.phases.length); putText(el.lblWave, t('hud.phase')); }
+  else if (run.mode === 'bossRush') { putText(el.wave, Math.min(run.boss + 1, BOSS_LEVELS.length) + '/' + BOSS_LEVELS.length); putText(el.lblWave, t('bossrush.boss')); }
   else { putText(el.wave, game.wave); putText(el.lblWave, t('hud.wave')); }
   const comboTxt = player.combo > 1 ? 'x' + player.combo : '';
   if (comboTxt !== el.combo.textContent) {
@@ -385,7 +387,7 @@ export function updateDom(dt, hudView) {
 
   updateReadouts();
   if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) el.banner.classList.remove('show'); }
-  if (calloutT > 0 && (calloutT -= dt) <= 0) hideObjective();
+  if (calloutT > 0 && !(isTouchEnabled && bannerT > 0) && (calloutT -= dt) <= 0) hideObjective();   // on a phone it waits for the banner's place
   tickComms(dt);
   if (missionIntroT > 0) { missionIntroT -= dt; if (missionIntroT <= 0) { const f = missionIntroAfter; hideMissionIntro(); if (f) f(); } }
 
@@ -403,8 +405,7 @@ const COMMS_TONE = { ovl: 'info', wing: 'ok', ally: 'ok', hq: 'primary', enemy: 
 let commsQ = [], commsCur = null, commsGap = 0;
 function commsSpeaker(who) {
   if (who === 'wing') { for (let i = 0; i < wingmen.length; i++) if (wingmen[i].alive && !wingmen[i].cca && wingmen[i].name) return wingmen[i].name; }
-  if (who === 'boss') { const lvl = currentCampaignLevel(); if (lvl && lvl.boss && lvl.boss.callsignKey) return t(lvl.boss.callsignKey); }
-  return t('comms.who.' + who);
+  return who === 'boss' && enemies.find(e => e.alive && e.kind.boss)?.callsign || t('comms.who.' + who);
 }
 function radio(who, text, opts) {
   if (!text) return;
@@ -412,7 +413,20 @@ function radio(who, text, opts) {
   const low = !!opts.low;
   if (low && commsQ.length >= 2) return;                    // don't let event chatter pile up behind story beats
   if (commsQ.length >= 5) commsQ.shift();
-  commsQ.push({ who, text: String(text), low });
+  commsQ.push({ who, name: commsSpeaker(who), pages: isTouchEnabled ? radioPages(text) : [text] });
+}
+/* How wide a text is. Chinese and Korean letters are twice as wide as others. */
+export const letters = text => [...text].reduce((n, c) => n + (c > '\u2e7f' ? 2 : 1), 0);
+/* A phone has room for two rows of a radio line. A longer one comes in two parts, cut near its middle, best between two sentences. */
+export function radioPages(text) {
+  const all = letters(text);
+  if (all <= 60) return [text];
+  let cut = 0, worst = Infinity;
+  for (const { 0: word, index } of text.matchAll(/[^\s，。！？]+[\s，。！？”]+/g)) {
+    const end = index + word.length, off = Math.abs(letters(text.slice(0, end)) - all / 2) - (/[.!?。！？]”?\s*$/.test(word) ? 12 : 0);
+    if (off < worst && end < text.length) { worst = off; cut = end; }
+  }
+  return cut ? [text.slice(0, cut).trim(), ...radioPages(text.slice(cut))] : [text];
 }
 export function radioKey(who, key, vars) {
   const cs = (meta && meta.callsign) || t('comms.defaultCs');
@@ -429,18 +443,20 @@ function tickComms(dt) {
   if (!commsCur) {
     if (commsGap > 0) { commsGap -= dt; return; }
     if (!commsQ.length) return;
-    commsCur = commsQ.shift(); commsCur.t = 0;
-    commsCur.dur = Math.min(7, 2.2 + commsCur.text.length * 0.042);
+    commsCur = commsQ.shift(); commsCur.t = 0; commsCur.page = 0;
     box.dataset.tone = COMMS_TONE[commsCur.who] || 'info';
-    putText(g('commsWho'), commsSpeaker(commsCur.who));
+    putText(g('commsWho'), commsCur.name);
     putText(g('commsText'), '');
     box.classList.add('show');
     audio.radio();
   }
   commsCur.t += dt;
-  const n = prefersReducedMotion() ? commsCur.text.length : Math.min(commsCur.text.length, Math.floor(commsCur.t * 60));
-  putText(g('commsText'), commsCur.text.slice(0, n));
-  if (commsCur.t >= commsCur.dur) { commsCur = null; commsGap = 0.35; if (!commsQ.length) box.classList.remove('show'); }
+  const { pages, page, t: shown } = commsCur, text = pages[page];
+  putText(g('commsText'), prefersReducedMotion() ? text : text.slice(0, Math.floor(shown * 60)));
+  if (shown < (pages.length > 1 ? 1.2 + text.length * 0.05 : Math.min(7, 2.2 + text.length * 0.042))) return;
+  if (page < pages.length - 1) { commsCur.page++; commsCur.t = 0; return; }
+  commsCur = null; commsGap = 0.35;
+  if (!commsQ.length) box.classList.remove('show');
 }
 
 let missionIntroT = 0, missionIntroAfter = null;
@@ -460,6 +476,7 @@ export function hideMissionIntro() { const box = g('missionIntro'); if (box) box
 
 export function showOutroStamp(win, reasonKey) {
   const box = g('outroStamp'); if (!box) return;
+  el.banner.classList.remove('show');   // it stands in the same place
   box.classList.toggle('win', !!win); box.classList.toggle('fail', !win);
   putText(g('outroTitle'), t(win ? 'campaign.accomplished' : 'campaign.failed'));
   putText(g('outroReason'), reasonKey ? t(reasonKey) : '');

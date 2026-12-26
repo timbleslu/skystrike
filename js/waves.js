@@ -1,5 +1,5 @@
 /* SKYSTRIKE — waves.js: what attacks and when: Endless and campaign waves, strike sites, Boss Rush. How each enemy arrives is in its own file. */
-import { BOSS_RUSH_TOTAL, bossRushDone, bossRushNext, composeWave, groundSpawnsAllowed, isStrikeWave, shouldOpenTechScreen, TWO_PI } from './core.js';
+import { composeWave, groundSpawnsAllowed, isStrikeWave, shouldOpenTechScreen, TWO_PI } from './core.js';
 import { dice, ownDice, rand } from './random.js';
 import { DIFFS } from './prefs.js';
 import { enemies, game, mission, pendingSpawns, player, run, sortie } from './state.js';
@@ -12,7 +12,7 @@ import { spawnEnemy } from './enemies/index.js';
 import { rivalDue } from './enemies/rival.js';
 import { startObjectives } from './missions.js';
 import { resetAwacs } from './combat.js';
-import { opById } from './opmap.js';
+import { BOSS_LEVELS, opById } from './opmap.js';
 
 const SPAWN_PER_FRAME = 2;
 
@@ -128,23 +128,22 @@ export function handleWaves(dt) {
   processSpawnQueue(SPAWN_PER_FRAME);
 }
 
-export function spawnBossRushBoss() {
-  const kind = bossRushNext(game.bossRushIndex);
-  if (!kind) return;
-  ownDice('boss ' + game.bossRushIndex, () => spawnEnemy('boss'));
-  game.bossRushIndex++;
-  cue.banner('bossrush.wave', { n: game.bossRushIndex, total: BOSS_RUSH_TOTAL });
-}
+/* ---------------- Boss Rush ---------------- */
+
+const BOSS_PAUSE = 3;   // seconds from one wreck to the next arrival
+/* The named aces of the campaign, one after another, each in the weather of its own mission. */
 export function handleBossRush(dt) {
-  processSpawnQueue(SPAWN_PER_FRAME);
-  if (bossRushDone(run.boss, BOSS_RUSH_TOTAL)) {
-    if (game.state === 'playing') cue.bossRushWon();
+  if (!game.betweenWaves) {
+    if (enemies.some(e => e.alive && e.kind.boss)) return;
+    game.betweenWaves = true;
+    game.waveTimer = BOSS_PAUSE;
+    if (run.boss >= BOSS_LEVELS.length) cue.levelOver('win');
     return;
   }
-  if (!enemies.some(e => e.alive && e.kind.boss) && pendingSpawns.length === 0) {
-    if (game.bossRushIndex < BOSS_RUSH_TOTAL) {
-      game.betweenWaves = true; game.waveTimer -= dt;
-      if (game.waveTimer <= 0) { game.waveTimer = 3; spawnBossRushBoss(); game.betweenWaves = false; }
-    }
-  }
+  game.waveTimer -= dt;
+  const level = BOSS_LEVELS[run.boss];
+  if (game.waveTimer > 0 || !level) return;
+  game.betweenWaves = false;
+  setWeather(level.weather, true);
+  ownDice('boss ' + level.id, () => spawnEnemy('campaignBoss', level.boss));
 }

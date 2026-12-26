@@ -8,9 +8,8 @@ import {
   achEarned, grantAch, checkAchievements,
   META_KEY, META_VERSION
 } from '../js/meta.js';
-import { bossRushNext, bossRushDone, betterTime, vetRank, VET_THRESHOLDS } from '../js/core.js';
+import { betterTime, vetRank, VET_THRESHOLDS } from '../js/core.js';
 
-const BOSS_RUSH_TOTAL = 5;
 
 function setMeta(obj) { saved[META_KEY] = JSON.stringify(obj); loadMeta(); }
 function getMeta() { saveMeta(); return JSON.parse(saved[META_KEY]); }
@@ -207,11 +206,11 @@ console.log('ok - validMeta accepts + defaults new fields; legacy saves heal on 
 
 let fresh = freshMeta();
 assert.strictEqual(fresh.bossRushUnlocked, false, 'boss-rush starts locked on a fresh meta');
-assert.strictEqual(fresh.bossRushBest, 0, 'no boss-rush record on a fresh meta');
-setMeta(Object.assign(freshMeta(), { sp: 90, bossRushUnlocked: true, bossRushBest: 142 }));
+assert.strictEqual(fresh.bossRushTime, 0, 'no boss-rush record on a fresh meta');
+setMeta(Object.assign(freshMeta(), { sp: 90, bossRushUnlocked: true, bossRushTime: 142 }));
 let mBr = getMeta();
 assert.strictEqual(mBr.bossRushUnlocked, true, 'boss-rush unlock persists across load');
-assert.strictEqual(mBr.bossRushBest, 142, 'boss-rush best time persists across load');
+assert.strictEqual(mBr.bossRushTime, 142, 'boss-rush best time persists across load');
 assert.strictEqual(mBr.sp, 90, 'SP intact alongside the new boss-rush fields');
 saved[META_KEY] = JSON.stringify({ v: 1, sp: 555, jets: { 'J-20': true }, skins: {}, perks: { hull: 4 }, ach: {} });
 assert.ok(validMeta(JSON.parse(saved[META_KEY])), 'legacy save (no boss-rush fields) still validates — validMeta stayed lenient');
@@ -221,18 +220,9 @@ assert.strictEqual(mLegacy.sp, 555, 'legacy save keeps its SP (no progression wi
 assert.strictEqual(mLegacy.perks.hull, 4, 'legacy save keeps its perk levels');
 assert.strictEqual(mLegacy.jets['J-20'], true, 'legacy save keeps its unlocked jets');
 assert.strictEqual(mLegacy.bossRushUnlocked, false, 'legacy save healed: boss-rush locked by default');
-assert.strictEqual(mLegacy.bossRushBest, 0, 'legacy save healed: boss-rush best defaults to 0');
+assert.strictEqual(mLegacy.bossRushTime, 0, 'legacy save healed: boss-rush best defaults to 0');
 console.log('ok - boss-rush: unlock+best persist; legacy save without fields keeps progression + heals');
 
-assert.strictEqual(bossRushNext(0), 'boss', 'first leg spawns a boss');
-assert.strictEqual(bossRushNext(BOSS_RUSH_TOTAL - 1), 'boss', 'last leg spawns a boss');
-assert.strictEqual(bossRushNext(BOSS_RUSH_TOTAL), null, 'past the end: no boss to spawn');
-assert.strictEqual(bossRushNext(-1), null, 'negative index: no spawn');
-assert.ok(BOSS_RUSH_TOTAL >= 1, 'the gauntlet has at least one boss');
-assert.strictEqual(bossRushDone(0, BOSS_RUSH_TOTAL), false, 'not done with zero kills');
-assert.strictEqual(bossRushDone(BOSS_RUSH_TOTAL - 1, BOSS_RUSH_TOTAL), false, 'not done one boss short');
-assert.strictEqual(bossRushDone(BOSS_RUSH_TOTAL, BOSS_RUSH_TOTAL), true, 'done at exactly total');
-assert.strictEqual(bossRushDone(BOSS_RUSH_TOTAL + 2, BOSS_RUSH_TOTAL), true, 'done stays true past total');
 assert.strictEqual(betterTime(0, 120), 120, 'first finish sets the record');
 assert.strictEqual(betterTime(120, 95), 95, 'a faster run replaces the record');
 assert.strictEqual(betterTime(95, 120), 95, 'a slower run does not replace the record');

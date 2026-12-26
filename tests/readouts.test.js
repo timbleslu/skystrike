@@ -1,12 +1,14 @@
 // The line that says what to do now, for each sort of mission: words, bars and colours. No browser needed.
 import './lib/blank-page.js';
+import './lib/browser-storage.js';
 import assert from 'node:assert/strict';
 import { missionWaypoint } from '../js/hud.js';
 import { OPERATIONS } from '../js/opmap.js';
 import { settings } from '../js/prefs.js';
-import { taskReadout } from '../js/readouts.js';
+import { starReadout, taskReadout } from '../js/readouts.js';
+import { loadMeta, meta } from '../js/meta.js';
 import { allies } from '../js/missions.js';
-import { setMission } from '../js/state.js';
+import { run, setMission, startRun } from '../js/state.js';
 
 const show = (type, params, more) => {
   setMission({ type, status: 'active', params, target: 3, progress: 1, timer: 56, ...more });
@@ -48,6 +50,18 @@ assert.match(show('intercept', {}).line, /0:56$/);
 // nothing to do, nothing to read
 setMission(null);
 assert.equal(taskReadout(), null);
+
+// Boss Rush: the clock, which stops with the last boss, the time to beat, and no stars
+loadMeta();
+startRun('bossRush', 1);
+run.time = 82.4;
+assert.deepEqual([taskReadout().texts[0][0], starReadout()], ['1:23', []]);
+meta.bossRushTime = 185;
+run.timeSecs = 83;
+run.time = 85;
+assert.equal(taskReadout().texts[0][0], '1:23  ·  BEST TIME 3:05');
+startRun('endless', 1);
+assert.equal(starReadout().length, 3);
 
 for (const lang of ['EN', 'ZH', 'KO']) {
   settings.lang = lang;

@@ -68,5 +68,12 @@ const refusal = await page.evaluate(() => {
 });
 checks.push([`a locked jet stays in the hangar, and the reason can be read there (${refusal.text})`, refusal.state === 'hangar' && refusal.text.length > 10 && refusal.seen]);
 
+const start = await page.evaluate(() => {
+  g('toast').classList.remove('show');
+  startGame(0);
+  return { state: game.state, banner: g('banner').textContent, box: g('toast').classList.contains('show'), wingmen: wingmen.length };
+});
+checks.push([`a flight begins with ${start.banner}, and no message box covers it`, start.state === 'playing' && start.banner === 'GET READY' && start.wingmen === 1 && !start.box]);
+
 await close();
 report('menus', checks);

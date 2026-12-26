@@ -19,7 +19,7 @@ import {
 } from './ui-hud.js';
 import { openTechScreen, resetDraftState } from './ui-tech.js';
 import { hangarPreview, launchBlocked } from './ui-hangar.js';
-import { clearArenaEntities, endRun, refreshBossRushEntry, returnToHangar, wireBtn } from './ui-flow.js';
+import { bossRushComplete, clearArenaEntities, endRun, refreshBossRushEntry, returnToHangar, wireBtn } from './ui-flow.js';
 import { setTxt } from './ui-settings.js';
 import { startFight, startLevel } from './fight.js';
 
@@ -35,9 +35,11 @@ function operationComplete(result) {
 
 const FAIL_REASONS = ['shotDown', 'assetLost', 'convoyLost', 'timeUp', 'bomberEscaped', 'courierEscaped', 'objective'];
 function failReasonKey(reason) { return 'fail.' + (FAIL_REASONS.indexOf(reason) >= 0 ? reason : 'objective'); }
-export function beginCampaignEnd(kind, reason, frozen) {
-  if (game.campaignEnd || !game.campaignMode) return;
-  game.campaignEnd = { kind: kind, reason: reason || null, t: kind === 'win' ? 2.8 : 2.6, frozen: !!frozen };
+/* A campaign level or Boss Rush is decided: the clock stops, a stamp and a radio line say how it went, then comes the debrief. */
+export function beginEnding(kind, reason, frozen) {
+  if (game.ending) return;
+  game.ending = { kind, reason: reason || null, t: kind === 'win' ? 2.8 : 2.6, frozen: !!frozen };
+  run.timeSecs = Math.ceil(run.time);
   if (player) player.invuln = 99;
   game.waveTimer = 99; game.betweenWaves = true;
   dismissMissionCard();
@@ -45,13 +47,15 @@ export function beginCampaignEnd(kind, reason, frozen) {
   clearComms();
   radioKey('ovl', kind === 'win' ? 'comms.gen.missionComplete' : (reason === 'shotDown' ? 'comms.gen.pilotDown' : 'comms.gen.missionFailed'));
 }
-export function tickCampaignEnd(dt) {
-  if (!game.campaignEnd) return;
-  game.campaignEnd.t -= dt;
-  if (game.campaignEnd.t > 0) return;
-  const c = game.campaignEnd; game.campaignEnd = null;
+export function tickEnding(dt) {
+  if (!game.ending) return;
+  game.ending.t -= dt;
+  if (game.ending.t > 0) return;
+  const { kind, reason } = game.ending; game.ending = null;
   hideOutroStamp();
-  if (c.kind === 'win') campaignLevelComplete(); else campaignLevelFailed(c.reason);
+  if (run.mode === 'bossRush') bossRushComplete();
+  else if (kind === 'win') campaignLevelComplete();
+  else campaignLevelFailed(reason);
 }
 function levelDebriefStats(lr) {
   const kills = runKills(lr);

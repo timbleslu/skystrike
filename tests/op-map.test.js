@@ -76,6 +76,7 @@ OPERATIONS.forEach(function (op) {
       assert.strictEqual(typeof lvl.boss.callsignKey, 'string', where + ' boss has a callsignKey');
       assert.strictEqual(typeof lvl.boss.introKey, 'string', where + ' boss has an introKey');
       assert.strictEqual(typeof lvl.boss.shape, 'string', where + ' boss names its airframe (boss.shape)');
+      assert.ok(lvl.boss.hp > 0, where + ' boss has hp');
       lvl.boss.phases.forEach(function (ph, pi) {
         const pw = where + ' phase ' + (pi + 1);
         assert.strictEqual(typeof ph.descKey, 'string', pw + ' has a descKey');

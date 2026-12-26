@@ -12,10 +12,11 @@ try {
   await shoot('range-modes.png');
   await page.locator('#modeRange').click();
   const start = await page.evaluate(() => {
+    const banner = g('banner').classList.contains('show') && g('banner').textContent;
     openManual(); stepFrames(60); closeManual();
-    return [game.state, rangeRun.elapsed, enemies.length, wingmen.length];
+    return [game.state, banner, rangeRun.elapsed, enemies.length, wingmen.length];
   });
-  assert.deepEqual(start, ['playing', 0, 3, 0]);
+  assert.deepEqual(start, ['playing', 'PURSUIT', 0, 3, 0]);
   const scores = await page.evaluate(() => {
     touchBtns.gun = true; stepFrames(12); touchBtns.gun = false; stepFrames(65);
     const gun = run.kills;

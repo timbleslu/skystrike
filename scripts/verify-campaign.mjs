@@ -48,8 +48,8 @@ const flights = await page.evaluate(async () => {
     Math.random = () => 0;                  // so this run, too, gets seed 0
     g('briefPlay').click();
     Math.random = random;
-    const { places } = flyMission(mode, () => game.campaignEnd);
-    tickCampaignEnd(3);
+    const { places } = flyMission(mode, () => game.ending);
+    tickEnding(3);
     return { places, debrief: ['levelCleared', 'levelFailed', 'gameover'].filter(id => g(id).classList.contains('show')).join() };
   };
   const list = [];

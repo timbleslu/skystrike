@@ -643,7 +643,7 @@ const _detectIn = { blown: false, firing: false, beingAimed: false, coneLOS: 0, 
 export function updateMission(dt) {
   if (allies.length || bombs.length) updateAllies(dt);
   if (!mission || mission.status !== 'active') return;
-  if (game.campaignEnd) return;
+  if (game.ending) return;
   phaseClock += dt;
   if (game.campaignMode) sortie.elapsed += dt;
   tickPhaseEvents();

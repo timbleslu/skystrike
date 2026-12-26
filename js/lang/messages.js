@@ -691,12 +691,11 @@ I18N.KO = {
   message("daily.done", "✔ FLOWN TODAY", "✔ 今日已完成", "✔ 오늘 비행 완료");
   message("daily.best", "TODAY’S BEST {best}", "今日最佳 {best}", "오늘의 최고 {best}");
   message("daily.locked", "COME BACK TOMORROW FOR A NEW SEED", "明天再来挑战新种子", "내일 새 시드로 다시 도전하세요");
-  message("bossrush.title", "☠ BOSS RUSH", "☠ 首领连战", "☠ 보스 러시");
   message("bossrush.start", "☠ BOSS RUSH", "☠ 首领连战", "☠ 보스 러시");
-  message("bossrush.locked", "☠ BOSS RUSH — CLEAR THE CAMPAIGN TO UNLOCK", "☠ 首领连战 — 通关战役后解锁", "☠ 보스 러시 — 전역을 클리어하면 잠금 해제");
-  message("bossrush.sub", "All bosses, one life, fixed loadout. Beat the clock.", "全部首领，一条命，固定配置。挑战最快用时。", "모든 보스, 단 한 목숨, 고정 무장. 기록에 도전하라.");
+  message("bossrush.locked", "☠ BOSS RUSH — CLEAR ACT I TO UNLOCK", "☠ 首领连战 — 通关第一幕后解锁", "☠ 보스 러시 — 제1막을 클리어하면 잠금 해제");
+  message("bossrush.sub", "{bosses}: one life, fixed loadout. Beat the clock.", "{bosses}：一条命，固定配置，挑战最快用时。", "{bosses}: 단 한 목숨, 고정 무장. 기록에 도전하라.");
+  message("bossrush.boss", "BOSS", "首领", "보스");
   message("bossrush.best", "BEST TIME {t}", "最佳用时 {t}", "최고 기록 {t}");
-  message("bossrush.wave", "BOSS {n} / {total}", "首领 {n} / {total}", "보스 {n} / {total}");
   message("bossrush.cleared", "GAUNTLET CLEARED — {t}", "连战通关 — {t}", "관문 돌파 — {t}");
   message("banner.streak", "⚡ KILL STREAK ×{mult} ⚡", "⚡ 连杀 ×{mult} ⚡", "⚡ 연속 격추 ×{mult} ⚡");
   message("hud.streak", "STREAK", "连杀", "연속");

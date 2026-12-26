@@ -3,7 +3,7 @@
 import { clamp } from './core.js';
 import { game, mission, player, run, sortie, weather } from './state.js';
 import { t, tf } from './i18n.js';
-import { levelRunDelta, runKills, STAR_KILL_FRAC, starCondLive } from './meta.js';
+import { levelRunDelta, meta, runKills, STAR_KILL_FRAC, starCondLive } from './meta.js';
 import { allies, fmtClock, objectiveText, playerAGL } from './missions.js';
 import { rangeRun } from './range.js';
 import { lessonRun } from './lessons.js';
@@ -22,6 +22,10 @@ const health = part => part > 0.5 ? 'ok' : part > 0.25 ? 'reward' : 'danger';
 /** @returns {Task | null} */
 export function taskReadout() {
   if (rangeRun) return rangeReadout();
+  if (run.mode === 'bossRush') {   // the clock, and the time to beat
+    const time = fmtClock(run.timeSecs || run.time), best = meta.bossRushTime;
+    return { texts: [[best ? time + '  ·  ' + tf('bossrush.best', { t: fmtClock(best) }) : time, 'primary']] };
+  }
   if (mission?.status !== 'active') return null;
   const m = mission, p = m.params, line = objectiveText(m);
   switch (m.type) {
@@ -60,7 +64,7 @@ export function taskReadout() {
 
 /** The three star goals, each as [how it stands, what it asks]. @returns {[string, string][]} 'met', 'track' (as things stand now), 'fail' or 'pending' */
 export function starReadout() {
-  if (rangeRun || lessonRun) return [];
+  if (rangeRun || lessonRun || run.mode === 'bossRush') return [];
   if (!game.campaignMode || !sortie) return [
     [runKills(run) / (Math.max(1, game.wave) * 4) >= STAR_KILL_FRAC ? 'met' : 'pending', t('stars.obj.kills')],
     [run.cleanWaves >= 1 ? 'met' : 'pending', t('stars.obj.noDamage')],

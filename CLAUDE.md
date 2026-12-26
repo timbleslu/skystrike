@@ -12,11 +12,12 @@ This file is the always-loaded map. Deeper, on-demand references (read only when
 | | |
 |---|---|
 | `npm start` | Serve the game at http://localhost:8080. Opening `index.html` from disk does not work |
-| `npm test` | Type check, then Node unit tests (`tests/*.test.js`, plain `assert`); 1 s in all, prints only failures. `npm test -- weekly meta` runs only those two tests |
+| `npm test` | Type check, then Node unit tests (`tests/*.test.js`, plain `assert`); 3 s in all, prints only failures. `npm test -- weekly meta` runs only those two tests |
 | `npm run typecheck` | Type check alone (0.3 s): misspelled fields, missing imports and functions, wrong arguments, unused names in `js/` |
-| `npm run verify` | ALL headless browser gates `scripts/verify-*.mjs`, four at a time (~40 s, retries a failure once, logs in `.scratch/gates/`) — **merge gate**. `npm run verify -- runs weekly` runs only those two |
+| `npm run verify` | ALL headless browser gates `scripts/verify-*.mjs`, four at a time (~70 s, retries a failure once, logs in `.scratch/gates/`) — **merge gate**. `npm run verify -- runs weekly` runs only those two |
 | `node scripts/verify-<name>.mjs` | one gate. `GATE_SHOTS=1` also saves its pictures to `.scratch/gates/` |
 | `node tests/campaign-flight.test.js sarai:2 [passive]` | A bot flies one campaign mission (operation:index) in 0.2 s and tells what happens when. `npm test` flies them all |
+| `node tests/boss-rush.test.js 40 [alone]` | An average pilot flies 40 Boss Rushes in 3 s: wins, seconds and damage per boss |
 | `node scripts/bench-flight.mjs medium --paired` | Seeded 960×540 render benchmark with hull batching off/on/on/off. Each pair of values is median and p95. |
 | `npm run check` | test + verify |
 | `node scripts/i18n.mjs get\|set\|rm\|apply\|check` | edit/inspect strings without opening `js/lang/*` (see Recipes) |
@@ -69,7 +70,7 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 | `player.js` · `specials.js` | The player's jet: `createPlayer`, and how it flies by what `pilot` asks for · `SPECIALS`: per jet its special ability, the wingman version, sound, cooldown and passive |
 | `models.js` | `buildEnemy`, `buildAlly`, `buildWingman` (cached opaque hull batches on non-hero jets), detailed jet models (`JET_MODELS`): `buildHeroJet` flies the drawn form until the file has arrived, then wears the model |
 | `combat.js` | Guns, missiles and flares, pickups, damage, lock-on (`selectLock`) and gun target, `killEnemy`, AWACS calls |
-| `waves.js` | What attacks and when: `nextWave`/`handleWaves`, `queueEnemy(id, n)`, strike sites, Boss Rush |
+| `waves.js` | What attacks and when: `nextWave`/`handleWaves`, `queueEnemy(id, n)`, strike sites, Boss Rush (`BOSS_LEVELS` of opmap.js, one after the other) |
 | `range.js` · `ui-range.js` | Training range: passes, moving targets, scoring · launch, HUD, result and per-jet records |
 | `main.js` · `smooth.js` · `view.js` | Game loop `animate` · movement between two steps · the models of everything in the fight: one row of `SHOWN` per sort of thing (`build`, `light`, `draw`), `lookOf(thing)` for gates |
 | `wingmen.js` | Wingmen and CCA drones, orders, steering and weapons |
@@ -81,7 +82,7 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 | `lessons.js` · `tutorial.js` | The first flight: six lessons and the drone that is always ahead · the title and the lesson cards, and which touch control is there yet |
 | `nav.js` | Full-screen router `SCREENS`/`showScreen`, Esc = BACK (`MENU_BACK`) |
 | `ui-flow.js` | Run settlement (`settleRun`), shared range/run debrief, run lifecycle (`startGame`/`gameOver`/`endRun`), `clearArenaEntities` and hangar return |
-| `ui-campaign.js` | Campaign screens (theater → dossier → sortie map → briefing → debriefs), `launchLevel`, `beginCampaignEnd` |
+| `ui-campaign.js` | Campaign screens (theater → dossier → sortie map → briefing → debriefs), `launchLevel` · `beginEnding`: the last 3 s of a level or a Boss Rush |
 | `upgrades.js` | Tech and armory definitions, prerequisites, costs, effects and shared resupply |
 | `ui-hangar.js` · `ui-tech.js` · `ui-settings.js` | Hangar, jet preview, perks · tech tree + armory · settings screen, `changeSetting`, data-i18n labels and data-manual sections in index.html, `applyLang` |
 | `controls.js` | `readPilot`: fills `pilot` from keys, mouse, touch stick or tilt before each step, the rules read nothing else · touch buttons, haptics |
@@ -94,7 +95,7 @@ New browser scripts MUST boot via `scripts/lib/boot.mjs`, never copied glue. It 
 - **Time:** in-flight rules and timers read `run.time` (seconds flown this run, stops while paused), never the real clock (test-enforced for rule files).
 - **What an enemy is:** ask its definition (`e.kind.boss`, `e.kind.ground`, `e.kind.points` …), never compare names. A new difference between enemies is a new `EnemyKind` field in `types.d.ts`.
 - **Scratch vectors:** `t1…tA`/`q1/q2` are shared; a hot function that needs scratch while callers may pass one of those as an argument gets its OWN file-local scratch (`explode` → `_xpV`). Reused output objects (`hudViewState`, `projectPoint(pos, out)`) are same-frame only.
-- **Flight screen:** something new with a fixed place is a node in `#readouts` (index.html) and a line in `updateReadouts`: the page stacks them, so nothing covers anything. `verify-touch-hud` looks at the busiest moment on six screen sizes.
+- **Flight screen:** something new with a fixed place is a node in `#readouts` (index.html) and a line in `updateReadouts`: the page stacks them, so nothing covers anything. `verify-touch-hud` looks at the busiest moments on six screen sizes, with the longest texts and a wide font: letters are as wide as the device makes them.
 - **Per-frame DOM writes** go through change-guarded `putText`/`putStyle`/`putVar` (ui-hud.js); anything else writing those nodes must too.
 - **Disposal:** `disposeGroup` skips `userData.shared` geometry/materials (tag anything shared); particles come from and return to the pool (`particleSprite`/`releaseParticle`); a rule that takes an enemy away calls `clearLocks(e)`.
 - **Shaders:** custom fragment shaders end with `#include <tonemapping_fragment>` + `#include <colorspace_fragment>`.

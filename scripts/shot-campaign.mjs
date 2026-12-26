@@ -22,7 +22,7 @@ for (const vp of vps) {
       const dt = 1 / 30;
       for (let t = 0; t < seconds && game.state === 'playing' && player; t += dt) {
         stepFlight(dt);
-        tickCampaignEnd(dt);
+        tickEnding(dt);
         updateDom(dt, hudViewState());
       }
     };
@@ -43,7 +43,7 @@ for (const vp of vps) {
     await page.evaluate(() => __ff(3)); await page.waitForTimeout(1500); await page.screenshot({ path: out + vp.n + '-flight-comms.png' });
     await page.evaluate(() => { __ff(1); enemies.filter(e => e.alive).forEach(e => killEnemy(e, true)); __ff(16); });
     await page.waitForTimeout(1500); await page.screenshot({ path: out + vp.n + '-flight-escort.png' });
-    await page.evaluate(() => { beginCampaignEnd('fail', 'convoyLost'); __ff(0.6); });
+    await page.evaluate(() => { beginEnding('fail', 'convoyLost'); __ff(0.6); });
     await page.waitForTimeout(1200); await page.screenshot({ path: out + vp.n + '-flight-outro.png' });
     await page.evaluate(() => __ff(2.4)); await page.waitForTimeout(900); await page.screenshot({ path: out + vp.n + '-levelFailed.png' });
     await page.evaluate(() => { openBriefing('kessel', 3); launchLevel('kessel', 3); __ff(3); enemies.filter(e => e.alive).forEach(e => killEnemy(e, true)); mission.timer = 0.3; __ff(1); enemies.filter(e => e.alive).forEach(e => killEnemy(e, true)); __ff(1); enemies.filter(e => e.alive).forEach(e => killEnemy(e, true)); __ff(4); });

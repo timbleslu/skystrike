@@ -241,15 +241,6 @@ export function rangeStage(pass) { return Math.ceil(pass / 4); }
 export function rangeScore(targets, sweeps) { return 100 * (targets + sweeps); }
 
 /* ---------------- boss rush ---------------- */
-const BOSS_RUSH_POOL = ['boss', 'boss', 'boss', 'boss', 'boss'];
-export const BOSS_RUSH_TOTAL = BOSS_RUSH_POOL.length;
-export function bossRushNext(index) {
-  if (index < 0 || index >= BOSS_RUSH_POOL.length) return null;
-  return BOSS_RUSH_POOL[index];
-}
-export function bossRushDone(killed, total) {
-  return killed >= total;
-}
 // Lower run time wins; 0/undefined means "no record yet".
 export function betterTime(prev, next) {
   if (!(next > 0)) return prev > 0 ? prev : 0;

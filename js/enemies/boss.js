@@ -22,7 +22,7 @@ export function bossKind() {
     dogfight: dogfightNumbers({
       range: 1700, near: 1150, cruise: 178, gunRunSpeed: 200,
       gunRange: 2200, rounds: 3, fireEvery: [0.24, 0.5], gunRunFireEvery: [0.24, 0.5],
-      missileRange: 3000, missileEvery: [3.5, 6], missileCap: 8, salvo: e => 1 + e.phase,
+      missileRange: [360, 3000], missileEvery: [3.5, 6], missileCap: 8, salvo: e => 1 + e.phase,
     }),
     gunRadius: 72, missileRadius: 130, missileKills: false,
     points: 6000, rp: 380, loot: 1, counts: ['boss', 'kills'],

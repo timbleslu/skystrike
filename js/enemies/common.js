@@ -157,7 +157,7 @@ export function enemyFlares(e) {
   spawnEnemyFlares(e, n, 50);
 }
 /** @param {Enemy} e */
-function spawnEnemyFlares(e, n, spread) {
+export function spawnEnemyFlares(e, n, spread) {
   sound.flare(e.group.position);
   for (let i = 0; i < n; i++) {
     flares.push({ mesh: placeAt(e.group.position), vel: new THREE.Vector3(rand(-spread, spread), rand(-30, -90), rand(-spread, spread)), life: 3, owner: 'enemy' });

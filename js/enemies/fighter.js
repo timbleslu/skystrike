@@ -33,9 +33,10 @@ export function fighterKind() {
 export function dogfightNumbers(changes = {}) {
   return {
     range: 1250, near: 760,                  // the distance it likes to fight at, and the one where it breaks away
+    wary: 800,                               // drops everything to dodge a missile this close
     cruise: 198, gunRunSpeed: 226,
     gunRange: 1750, rounds: 1, fireEvery: [0.4, 0.75], gunRunFireEvery: [0.14, 0.26],
-    missileRange: 2600, missileEvery: [5, 9], salvo: () => 1,
+    missileRange: [360, 2600], missileEvery: [5, 9], salvo: () => 1,
     missileCap: 6,                           // holds fire while this many enemy missiles are flying
     ...changes,
   };
@@ -69,7 +70,7 @@ export function dogfight(e, dt) {
 
   const prev = e.state;
   const missileSq = nearestMissileSq(e);
-  const incoming = missileSq < 640000;
+  const incoming = missileSq < d.wary * d.wary;
   if (elite && !e.desprintUsed && e.hp / e.maxHp < 0.3) { e.desprintUsed = true; e.sprintTimer = 2.5; e.orbitSign *= -1; }
   if (elite && e.flareCd <= 0 && e.flareAmmo > 0 && missileSq < (e.flareWall ? 1800 * 1800 : 1200 * 1200)) { enemyFlares(e); e.flareCd = 2.0; }
   applyEvade(e, dt, missileSq);
@@ -141,7 +142,7 @@ export function dogfight(e, dt) {
   if (e.state === 'engage' && visible && !scrambled) {
     const ang = nf.angleTo(toP);
     const df = DIFFS[run.rules.difficulty].fire, dms = DIFFS[run.rules.difficulty].missile;
-    const enr = e.phase >= 3 ? 0.42 : e.phase >= 2 ? 0.55 : 1;   // boss phases tighten fire cadence
+    const enr = (e.phase >= 3 ? 0.42 : e.phase >= 2 ? 0.55 : 1) / (e.phaseState?.fireMul || 1);   // a boss shoots faster in each phase
     e.fireCd -= dt;
     const gunCone = e.gunRun > 0 ? 0.34 : 0.24;
     const ai = _aimIn; ai.ang = ang; ai.dist = dist; ai.gunCone = gunCone; ai.gunRange = d.gunRange; ai.canSee = visible;
@@ -155,7 +156,7 @@ export function dogfight(e, dt) {
     }
     // jamming shuts down launches
     e.missileCd -= dt;
-    if (!jammed && dist < d.missileRange && dist > 360 && ang < 0.6 && e.missileCd <= 0 && e.missileAmmo > 0 && activeEnemyMissiles() < d.missileCap) {
+    if (!jammed && dist > d.missileRange[0] && dist < d.missileRange[1] && ang < 0.6 && e.missileCd <= 0 && e.missileAmmo > 0 && activeEnemyMissiles() < d.missileCap) {
       for (let n = d.salvo(e); n > 0; n--) enemyFireMissile(e);
       e.missileCd = roll(d.missileEvery) * dms * enr;
     }

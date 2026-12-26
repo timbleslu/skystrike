@@ -2,7 +2,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { vary } from './random.js';
 import { JETS } from './roster.js';
-import { mission, player } from './state.js';
+import { game, mission, player } from './state.js';
 import { jetText, t, tf } from './i18n.js';
 import { showLightning, showWeather } from './engine.js';
 import { explode, firePdBeam, flakPuff, spawnPulseRing, spawnShockwave, spawnSmoke, spawnTrail } from './effects.js';
@@ -11,9 +11,9 @@ import { objectiveText } from './missions.js';
 import { spawnDamageNumber, spawnHitMarker } from './hud.js';
 import { afterMissionIntro, radioKey, showBanner, showMissionCard, showObjective, weatherLabel } from './ui-hud.js';
 import { openTechScreen } from './ui-tech.js';
-import { bossRushComplete, gameOver, returnToHangar } from './ui-flow.js';
+import { gameOver, returnToHangar } from './ui-flow.js';
 import { nextLesson } from './tutorial.js';
-import { beginCampaignEnd } from './ui-campaign.js';
+import { beginEnding } from './ui-campaign.js';
 import { haptic } from './controls.js';
 import { finishRange } from './ui-range.js';
 
@@ -50,8 +50,8 @@ export const stage = {
   survived() { feedback.damage = 0; react('flash', 0.6); showBanner(t('banner.guardianAngel')); },
 
   /* ---------------- text ---------------- */
-  /** A line across the middle. @param {string} key @param {Record<string, any>} [vars] */
-  banner(key, vars) { showBanner(tf(key, vars)); },
+  /** A line across the middle. What a fight says before it is on the screen stays silent. @param {string} key @param {Record<string, any>} [vars] */
+  banner(key, vars) { if (game.state === 'playing') showBanner(tf(key, vars)); },
   ability(jetId) { showBanner(jetText(JETS.find(j => j.id === jetId), 'ability')); },
   killStreak(n) { const own = t('ks.' + n); showBanner(tf('banner.killStreak', { label: own === 'ks.' + n ? t('ks.5') : own, n })); },
   wave(n) { showBanner([tf('banner.wave', { n }), weatherLabel()].filter(Boolean).join('  ·  ')); },
@@ -65,8 +65,7 @@ export const stage = {
   /* ---------------- another screen takes over ---------------- */
   openShop: openTechScreen,
   gameOver,
-  levelOver: beginCampaignEnd,
-  bossRushWon: bossRushComplete,
+  levelOver: beginEnding,
   rangeOver: finishRange,
   lessonsOver: returnToHangar,
 };

@@ -57,14 +57,23 @@ Speakers: `ovl` OVERLORD (AWACS) · `hq` Accord Command · `pike` Pike, your win
 `hound` Hound flight · `ally` the unit you protect · `enemy` intercepted chatter · `boss` the act's ace. `{cs}` in a line = the pilot's callsign.
 
 ## Boss (FINAL levels)
-Open with an approach fight (a SWEEP beat), then `{ type: 'BOSS' }` spawns the named ace.
+Open with an approach fight (a SWEEP beat), then `{ type: 'BOSS' }` spawns the named ace. Every boss is also a round of
+Boss Rush, in the order of the war and in its level's `weather`; that needs no extra line.
 ```js
-boss: { shape: 'J20', callsignKey: 'boss.rook', introKey: 'comms.c.rk.boss', phases: [   // exactly 3 (HP 100/60/30%)
+boss: { shape: 'J20', hp: 1500, callsignKey: 'boss.rook', introKey: 'comms.c.rk.boss', phases: [   // exactly 3 (HP 100/60/30%)
   { descKey, turnMul: 1.0, fireMul: 1.0, extraMissiles: 0 },
   { descKey, fireMul: 1.3, extraMissiles: 2, weather: 'storm', flags: ['chaff'], say: 'wl.p2' },
   { descKey, turnMul: 1.4, pattern: 'headOn', say: 'wl.p3' } ] }
 ```
-`pattern`: `standoff` · `headOn` · `dive`. `flags`: `chaff` · `mirror`. `say` = taunt key on entering the phase.
+- `pattern` (none = an ordinary dogfight): `standoff` keeps away, turns in only to launch, and fights once you are within
+  1.4 km · `headOn` comes straight at you · `dive` climbs 800 m above you, then dives on you.
+- `flags`: `chaff` drops flares every 1.8 s · `mirror` breaks away whenever you lock on.
+- `extraMissiles` every two of them add one missile to each salvo · `fireMul` shoots that much more often · `say` the taunt.
+- Every phase opens with a wall of chaff that all missiles in the air lose the boss in: no salvo skips a phase.
+
+`npm test` demands that every boss hurts a jet flying straight ahead in each phase, and that every fight ends. How hard are
+they? `node tests/boss-rush.test.js 40 [alone]` flies 40 Boss Rushes with an average pilot in 3 s and prints wins, seconds
+and damage per boss. Note the numbers before you change `hp` or a phase.
 
 ## Stars
 Each level scores 3 stars: 2 defaults from its `type` + its `starUnique`.

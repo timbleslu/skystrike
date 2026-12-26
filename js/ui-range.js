@@ -9,7 +9,7 @@ import { jetText, t } from './i18n.js';
 import { H, h2d, W } from './engine.js';
 import { fmtClock } from './missions.js';
 import { hudScaleAt } from './hud.js';
-import { el, g } from './ui-hud.js';
+import { el, g, showBanner } from './ui-hud.js';
 import { launchBlocked } from './ui-hangar.js';
 import { showDebrief, startGame } from './ui-flow.js';
 import { setTxt } from './ui-settings.js';
@@ -22,7 +22,7 @@ export function startRange() {
   startGame(settings.selectedJet, 'range');
 }
 /* The flight has begun. */
-export function showRange() { setTxt('lblRd', t('range.targets')); }
+export function showRange() { setTxt('lblRd', t('range.targets')); showBanner(t('range.stage' + rangeStage(1))); }
 export function finishRange() {
   const r = rangeRun;
   const key = 'skystrike_range_' + player.jet.id;

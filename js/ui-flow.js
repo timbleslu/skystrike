@@ -21,15 +21,16 @@ import {
   bankSP, bestStars, checkAchievements, evalStarsFor, gradeRun, jetCost, jetUnlocked, meta, recordWeeklyBest, runKills, saveMeta, spAward, spBalance,
   stampVeterancy, starCondMet, STARTER_JETS, weeklyBest
 } from './meta.js';
+import { BOSS_LEVELS } from './opmap.js';
 import { fmtClock } from './missions.js';
-import { spawnBossRushBoss } from './waves.js';
+import { loadJetModel } from './models.js';
 import { clearHud } from './hud.js';
 import { hideAllScreens, showScreen } from './nav.js';
 import { clearComms, countUp, el, g, hideMissionIntro, hideObjective, hideOutroStamp, putStyle, replayClass, showBanner } from './ui-hud.js';
 import { leaveLessons, newcomer, showLesson } from './tutorial.js';
 import { resetDraftState } from './ui-tech.js';
 import { closeManual, dropPreviewJet, EMBLEM_GLYPHS, hangarPreview, launchBlocked, renderKillBoard, selectJet } from './ui-hangar.js';
-import { beginCampaignEnd, condText, cwEsc, openOperationsSelect } from './ui-campaign.js';
+import { beginEnding, condText, cwEsc, openOperationsSelect } from './ui-campaign.js';
 import { saveBest, setTxt, updateBest } from './ui-settings.js';
 import { rangeRun } from './range.js';
 import { finishRange, leaveRange, showRange, startRange } from './ui-range.js';
@@ -100,7 +101,6 @@ export function startGame(i, mode = settings.opMode ? 'campaign' : 'endless', ch
   if (mode === 'campaign') { settings.selectedJet = i; openOperationsSelect(); return; }
   setTxt('pilotCallsignTxt', meta?.callsign || '');
   setTxt('pilotEmblemIcon', EMBLEM_GLYPHS[meta?.emblem || 'wings'] || '✈');
-  settings.selectedJet = i;
   closeManual();
   dropPreviewJet();
   removePlatform();
@@ -119,6 +119,7 @@ export function redeployRun() {
   const { mode } = run;
   returnToHangar();
   if (mode === 'range') startRange();
+  else if (mode === 'bossRush') startBossRush();
   else if (mode === 'endless') startGame(settings.selectedJet);
 }
 export function showDebrief(title, win, retry, seconds) {
@@ -134,11 +135,11 @@ export function showDebrief(title, win, retry, seconds) {
   g(retry ? 'redeploy' : 'goHangar').focus({ preventScroll: true });
 }
 export function gameOver() {
-  if (game.state !== 'playing' || game.campaignEnd) return;
+  if (game.state !== 'playing' || game.ending) return;
   if (rangeRun) return finishRange();
   explode(player.group.position, true);
   player.group.visible = false;
-  if (game.campaignMode) return beginCampaignEnd('fail', 'shotDown', true);
+  if (game.campaignMode) return beginEnding('fail', 'shotDown', true);
   wingmen.length = 0;
   if (h2d) h2d.clearRect(0, 0, W, H);
   endRun(t('banner.missionFailed'));
@@ -156,7 +157,7 @@ function settleRun(win, result) {
 
   run.waveReached = game.wave;
   run.rivalLevel = rival?.level || 0;
-  run.timeSecs = Math.round(run.time);
+  run.timeSecs ||= Math.ceil(run.time);   // what was decided in the air has stopped the clock already
   const grade = gradeRun(run, player);
   const earned = Math.round(spAward(run, player) * grade.mult);
   const achievements = checkAchievements(run, player);
@@ -165,7 +166,7 @@ function settleRun(win, result) {
   stampVeterancy(jet, runKills(run));
 
   let objectives = null;
-  if (win || run.mode === 'campaign') {
+  if (run.mode === 'campaign') {
     const { lr = run, conds, stars = evalStarsFor(run, player, conds) } = result || {};
     objectives = { lr, conds, stars, best: bestStars(meta, jet, stars) };
     saveMeta();
@@ -190,15 +191,17 @@ function showRunStars(objectives) {
 }
 
 export function endRun(title, win = false, result) {
+  const rush = run.mode === 'bossRush';
   game.state = 'dead';
   audio.stopEngine();
-  if (run.mode !== 'campaign') musicSting(win);   // a campaign level played its own when it was decided
+  if (run.mode !== 'campaign' && !win) musicSting(false);   // what was decided in the air has played its own
   closeUpgrade();
   const { grade, total, unlocked, objectives } = settleRun(win, result);
   const panel = g('gameover').querySelector('.gowrap');
   const reduced = prefersReducedMotion();
   setTxt('go_score', player.score.toLocaleString());
-  setTxt('go_wave', game.wave);
+  setTxt('goLblWave', t(rush ? 'bossrush.boss' : 'go.wave'));
+  setTxt('go_wave', rush ? run.boss + '/' + BOSS_LEVELS.length : game.wave);
   setTxt('go_kills', runKills(run));
   if (reduced || total <= 0) setTxt('go_sp', '+' + total.toLocaleString());
   else countUp(g('go_sp'), total, 560, v => '+' + Math.round(v).toLocaleString());
@@ -212,7 +215,8 @@ export function endRun(title, win = false, result) {
   const glyph = EMBLEM_GLYPHS[meta?.emblem || 'wings'];
   setTxt('go_pilot', [glyph, meta?.callsign].filter(Boolean).join(' '));
   updateBest();
-  showDebrief(title, win, !win && run.mode === 'endless', run.timeSecs);
+  if (rush) setTxt('go_best', meta.bossRushTime ? fmtClock(meta.bossRushTime) : '—');
+  showDebrief(title, win, rush || !win && run.mode === 'endless', run.timeSecs);
   if (reduced) panel.classList.add('reveal');
   else replayClass(panel, 'reveal');
 }
@@ -220,18 +224,14 @@ export function startBossRush() {
   if (game.state !== 'hangar') return;
   if (!meta || (!meta.bossRushUnlocked && !settings.devUnlockAll)) { showBanner(t('bossrush.locked')); audio.ui('deny'); return; }
   settings.opMode = false;
+  for (const { boss } of BOSS_LEVELS) loadJetModel(boss.shape);   // on their way before they arrive
   startGame(Math.max(0, JETS.findIndex(j => j.id === STARTER_JETS[0])), 'bossRush');
-  // startGame may refuse to launch
-  if (/** @type {string} */ (game.state) === 'playing') { spawnBossRushBoss(); showBanner(t('bossrush.title')); }
 }
 export function bossRushComplete() {
-  if (game.state !== 'playing') return;
-  const secs = Math.round(run.time);
-  if (meta) { meta.bossRushBest = betterTime(meta.bossRushBest || 0, secs); saveMeta(); }
   player.score += 8000;
-  showBanner(tf('bossrush.cleared', { t: fmtClock(secs) }));
-  endRun(t('bossrush.title'), true);
-  refreshBossRushEntry();
+  meta.bossRushTime = betterTime(meta.bossRushTime, run.timeSecs);
+  saveMeta();
+  endRun(tf('bossrush.cleared', { t: fmtClock(run.timeSecs) }), true);
 }
 export function refreshBossRushEntry() {
   const btn = g('bossRushBtn'); if (!btn) return;
@@ -242,9 +242,8 @@ export function refreshBossRushEntry() {
   btn.textContent = unlocked ? t('bossrush.start') : t('bossrush.locked');
   const note = g('bossRushNote');
   if (note) {
-    const best = (meta && meta.bossRushBest) || 0;
-    note.textContent = !unlocked ? t('bossrush.locked')
-      : (best > 0 ? tf('bossrush.best', { t: fmtClock(best) }) : t('bossrush.sub'));
+    note.textContent = meta?.bossRushTime ? tf('bossrush.best', { t: fmtClock(meta.bossRushTime) })
+      : tf('bossrush.sub', { bosses: BOSS_LEVELS.map(level => t(level.boss.callsignKey)).join(' · ') });
   }
 }
 
