@@ -137,7 +137,7 @@ export const OPERATIONS = [
           { type: 'INTERCEPT', timer: 75, checkpoint: true, spawn: { courier: 1 }, say: [['pike', 'c.ch.2'], ['hq', 'c.ch.3']], events: [{ at: 10, turncoats: 2, say: [['hound', 'c.ch.4']] }] },
           { type: 'SWEEP', spawn: { fighters: 2 }, say: [['pike', 'c.ch.5']] },
         ] },
-      { id: 'halberd', coords: { x: 84, y: 40 }, ...briefingKeys('op.harrow.l5'), type: 'FINAL', starUnique: { type: 'noFlares' }, isBoss: true, noSupport: true,
+      { id: 'halberd', coords: { x: 86, y: 44 }, ...briefingKeys('op.harrow.l5'), type: 'FINAL', starUnique: { type: 'noFlares' }, isBoss: true, noSupport: true,
         weather: 'fog', tod: 1,
         objectives: [
           { type: 'SWEEP', spawn: { fighters: 3, aces: 1 }, say: [['pike', 'c.hb.1'], ['sable', 'c.hb.2']] },

@@ -6,6 +6,7 @@ import { t, tf } from './i18n.js';
 import { audio } from './audio.js';
 import { goToLesson, lessonRun, LESSONS } from './lessons.js';
 import { g, showBanner } from './ui-hud.js';
+import { showHangar } from './ui-shell.js';
 import { returnToHangar, startGame } from './ui-flow.js';
 import { isTouchEnabled } from './controls.js';
 import { changeSetting } from './ui-settings.js';
@@ -15,10 +16,10 @@ export let newcomer = !isReturningPlayer;      // until the first flight is over
 /* The touch control of each lesson. */
 const CONTROL = { steer: 'joyBase', throttle: 'tb-thr', gun: 'tb-gun', lock: 'tb-lck', missile: 'tb-msl', roll: 'joyBase' };
 
-/* A first visit opens in the air, not in the hangar, and in the language of the device. */
+/* The hangar opens. A first visit opens in the air instead, and in the language of the device. */
 export function greet() {
   store.set('skystrike_onboarded', isReturningPlayer ? '1' : '0');
-  if (isReturningPlayer) return;
+  if (isReturningPlayer) return showHangar();
   atTitle = true;
   document.documentElement.classList.add('at-title');
   const language = navigator.language?.slice(0, 2).toUpperCase();

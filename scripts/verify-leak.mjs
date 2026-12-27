@@ -12,7 +12,6 @@ const rows = await page.evaluate(cycles => {
   const clones = new Set(), material = THREE.Material.prototype, { clone, dispose } = material;
   material.clone = function () { const copy = clone.call(this); clones.add(copy.uuid); return copy; };
   material.dispose = function () { clones.delete(this.uuid); return dispose.call(this); };
-  settings.opMode = false;
   return Array.from({ length: cycles }, () => {
     startGame(settings.selectedJet);
     stepFrames(45);

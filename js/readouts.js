@@ -1,13 +1,14 @@
-/* SKYSTRIKE — readouts.js: the column under the pause button, how the fight stands: what to do now, stars, weather, kill streak.
-   The page stacks it (#column in styles.css), so nothing covers anything else. What moves with the world is drawn by hud.js. */
+/* SKYSTRIKE — readouts.js: the column at the top, how the fight stands: what to do now, stars, weather, kill streak.
+   The page stacks it (#column in css/flight.css), so nothing covers anything else. What moves with the world is drawn by hud.js. */
 import { clamp } from './core.js';
-import { game, mission, player, run, sortie, weather } from './state.js';
+import { game, mission, player, run, sortie } from './state.js';
 import { t, tf } from './i18n.js';
 import { levelRunDelta, meta, runKills, STAR_KILL_FRAC, starCondLive } from './meta.js';
 import { allies, fmtClock, objectiveText, playerAGL } from './missions.js';
 import { rangeRun } from './range.js';
 import { lessonRun } from './lessons.js';
 import { rangeReadout } from './ui-range.js';
+import { star } from './ui-campaign.js';
 import { g, putStyle, putText, weatherLabel } from './ui-hud.js';
 
 /** Where the column ends, in pixels from the top of the screen. The pitch ladder begins below it. */
@@ -15,7 +16,7 @@ export let readoutsEnd = 0;
 
 /** What to do now. Colours are names of the theme: 'ok' is --ok-rgb.
  * @typedef {{ texts: [string, string][], bar?: [number, string], pips?: [number, string][] }} Task
- * `texts`: one line, or four in two columns. `bar` and each of `pips`: how full (0..1) and in which colour. */
+ * `texts`: what to do and, smaller below it, how it stands; or four in two columns. `bar` and each of `pips`: how full (0..1) and in which colour. */
 
 const health = part => part > 0.5 ? 'ok' : part > 0.25 ? 'reward' : 'danger';
 
@@ -24,20 +25,20 @@ export function taskReadout() {
   if (rangeRun) return rangeReadout();
   if (run.mode === 'bossRush') {   // the clock, and the time to beat
     const time = fmtClock(run.timeSecs || run.time), best = meta.bossRushTime;
-    return { texts: [[best ? time + '  ·  ' + tf('bossrush.best', { t: fmtClock(best) }) : time, 'primary']] };
+    return { texts: best ? [[time, 'primary'], [tf('bossrush.best', { t: fmtClock(best) }), 'primary']] : [[time, 'primary']] };
   }
   if (mission?.status !== 'active') return null;
   const m = mission, p = m.params, line = objectiveText(m);
   switch (m.type) {
     case 'intercept':
-      return { texts: [[line + '  ·  ' + fmtClock(Math.max(0, m.timer)), m.timer <= 10 ? 'warn' : 'primary']] };
+      return { texts: [[line, 'primary'], [fmtClock(Math.max(0, m.timer)), m.timer <= 10 ? 'warn' : 'primary']] };
     case 'stealth': {
       const seen = clamp(p.detect || 0, 0, 1);
       return { texts: [[line, seen >= 0.6 ? 'warn' : 'primary']], bar: [seen, seen < 0.4 ? 'ok' : seen < 0.7 ? 'reward' : seen < 0.9 ? 'warn' : 'danger'] };
     }
     case 'defend': {
       const left = p._asset?.alive ? clamp(p._asset.hp / p._asset.maxHp, 0, 1) : 0;
-      return { texts: [[line + '  ·  ' + Math.ceil(left * 100) + '%', 'primary']], bar: [left, health(left)] };
+      return { texts: [[line, 'primary'], [Math.ceil(left * 100) + '%', 'primary']], bar: [left, health(left)] };
     }
     case 'escort': {
       const trucks = allies.filter(a => !a.static), pips = /** @type {[number, string][]} */ ([]);
@@ -55,7 +56,7 @@ export function taskReadout() {
         [tf(below < 0 ? 'mission.penetrate.high' : below === 0 ? 'mission.penetrate.edge' : 'mission.penetrate.low', { n: Math.abs(below) }),
           below < 0 ? 'danger' : below <= 50 ? 'reward' : 'ok'],
         [t('hud.waypoint') + ' ' + m.progress + '/' + m.target, 'primary-bright'],
-        [p.spotted ? t('mission.penetrate.spotted') : tf('mission.penetrate.detect', { pct: Math.floor(seen * 100) }) + (below < 0 ? ' ↑' : seen > 0 ? ' ↓' : ''), pressure],
+        [p.spotted ? t('mission.penetrate.spotted') : tf('mission.penetrate.detect', { pct: Math.floor(seen * 100) }), pressure],
       ], bar: [seen, pressure] };
     }
   }
@@ -81,7 +82,13 @@ export function starReadout() {
     return [live.state, label];
   });
 }
-const STAR_GLYPH = { met: '★', track: '✓', fail: '✗', pending: '☆' };
+/* In the standard display some things show only for a while after they have changed. */
+const news = {};
+export function fresh(name, value, seconds = 5) {
+  const seen = news[name] ||= { value, until: 0 };
+  if (seen.value !== value || run.time < seen.until - seconds) Object.assign(seen, { value, until: run.time + seconds });
+  return run.time < seen.until;
+}
 
 /** Fills `box` to `part` (0..1) in a colour of the theme. */
 function fill(box, [part, colour]) {
@@ -98,7 +105,7 @@ export function updateReadouts() {
   putStyle(box, 'display', task ? '' : 'none');
   if (task) {
     const [texts, bar, pips] = box.children, lost = pips.children;
-    box.classList.toggle('two', task.texts.length > 1);
+    box.classList.toggle('two', task.texts.length > 2);
     [...rows(texts, task.texts.length, '<span></span>')].forEach((node, i) => {
       putText(node, task.texts[i][0]);
       putStyle(node, 'color', `rgb(var(--${task.texts[i][1]}-rgb))`);
@@ -110,20 +117,20 @@ export function updateReadouts() {
   }
   const goals = starReadout();
   putStyle(g('stars'), 'display', goals.length ? '' : 'none');
-  [...rows(g('stars'), goals.length, '<div><i></i><span></span></div>')].forEach((row, i) => {
+  [...rows(g('stars'), goals.length, '<div>' + star() + '<span></span></div>')].forEach((row, i) => {
     const [state, label] = goals[i];
     if (row.className !== state) row.className = state;
-    putText(row.children[0], STAR_GLYPH[state]);
     putText(row.children[1], label);
   });
 
-  putText(g('weatherChip'), weatherLabel());
-  g('weatherChip').classList.toggle('storm', weather.type === 'storm');
+  g('stars').classList.toggle('now', fresh('stars', goals.map(([state]) => state).join()));
+
+  const sky = weatherLabel();
+  putText(g('weatherChip'), sky);
+  g('weatherChip').classList.toggle('now', fresh('sky', sky));
   const s = player.streak, frenzy = player.frenzyMax ? clamp(player.frenzy / player.frenzyMax, 0, 1) : 0;
-  putText(g('streakChip'), s?.count >= 2 ? t('hud.streak') + ' ' + s.count + '  ×' + s.mult : '');
-  g('streakChip').classList.toggle('hot', s?.mult >= 2);
+  putText(g('streakChip'), s?.count >= 2 ? t('hud.streak') + ' ' + s.count + ' ×' + s.mult : '');
   putText(g('frenzyChip'), frenzy ? t('hud.frenzy') + ' ×' + (1 + 0.3 * frenzy).toFixed(2) : '');
-  putStyle(g('frenzyChip'), 'backgroundSize', (frenzy * 100).toFixed(0) + '% 100%');
 }
 
 /** Keeps `readoutsEnd` right without asking the page for it in every frame. */

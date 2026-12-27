@@ -34,7 +34,6 @@ export let renderer;
 /** @type {ReturnType<typeof evenClock>} */
 export let clock;
 export let sun, ambientLight, hemiLight, rimLight, starsMat;
-export let platform = null;          // what the jet stands on in the hangar
 export let timeOfDay = 0;            // the light now; settings.timeOfDay is the player's choice
 export let W = 0, H = 0;             // canvas size in CSS pixels
 /** @type {CanvasRenderingContext2D} */
@@ -101,9 +100,6 @@ export function initThree() {
   buildSky(); buildTerrain(); buildClouds(); buildAssets(); buildScenery();
   syncEffects = buildEffectRenderer();
   applyTimeOfDay(settings.timeOfDay);
-
-  makePlatform();
-  buildGroundObjects();
 
   const hc = g('h2d');
   h2d = hc.getContext('2d'); hc.width = W; hc.height = H;
@@ -271,12 +267,19 @@ function applyEnvTier() {
   if (!scene || !terrainMesh || !seaMesh) return;   // first boot: meshes not built yet (no-op; built tier-aware)
   retuneTerrain();
   retuneSea();
-  buildGroundObjects();
+  if (!menuBiome) buildGroundObjects();
   showWeather();
 }
 
 export const TERRAIN_SIZE = 26000;
 export let arenaBiome = 'temperate';
+let menuBiome = null;   // the menus show a place of their own
+/* Land and light behind a menu, without trees and houses. The next fight takes its own land back (buildGroundObjects). */
+export function dressWorld(biome, tod) {
+  menuBiome = biome;
+  clearGroundObjects();
+  dressLand(biome, tod);
+}
 function arenaBiomeId() {
   if (game.campaignMode && game.campaignOpId) {
     const op = OPERATIONS.find(o => o.id === game.campaignOpId);
@@ -284,12 +287,11 @@ function arenaBiomeId() {
   }
   return 'temperate';
 }
-function syncArenaBiome() {
-  const id = arenaBiomeId();
-  if (id === arenaBiome) return;
-  arenaBiome = id;
-  if (terrainMesh) paintTerrain(terrainMesh.geometry, biomeFor(id));
-  if (seaMat) applyTimeOfDay(timeOfDay);
+function dressLand(biome, tod) {
+  if (biome === arenaBiome && tod === timeOfDay) return;
+  if (biome !== arenaBiome && terrainMesh) paintTerrain(terrainMesh.geometry, biomeFor(biome));
+  arenaBiome = biome;
+  applyTimeOfDay(tod);
 }
 // smooth value noise over a random (N+1)² lattice; val(u, v, scale) with u, v in [0, 1)
 function latticeNoise(N) {
@@ -686,9 +688,10 @@ function buildRoadGeo(roads) {
   g.setIndex(idx); g.computeVertexNormals();
   return g;
 }
-// (Re)build the per-arena ground objects for the current tier + biome. Idempotent — clears any existing
-export function buildGroundObjects() {
-  syncArenaBiome();
+/* The land of the fight in its light, with trees, houses and roads for the current tier. What stood there before goes. */
+export function buildGroundObjects(tod = timeOfDay) {
+  menuBiome = null;
+  dressLand(arenaBiomeId(), tod);
   clearGroundObjects();
   if (!scene || gfxTier === 'low') return;
   const B = biomeFor(arenaBiome);
@@ -751,7 +754,7 @@ export function updateSunRig() {
   if (!sun) return;
   const T = TODS[timeOfDay];
   t1.set(0.5, T.sunY, 0.35).normalize();
-  const focus = (player && player.group) ? player.group.position : camera.position;
+  const focus = player?.group && game.state === 'playing' ? player.group.position : camera.position;
   sun.position.copy(focus).addScaledVector(t1, 2600);
   sun.target.position.copy(focus);
 }
@@ -785,25 +788,6 @@ export function updatePlayerShadow() {
   playerShadow.position.set(p.x, gh + 2.5, p.z);
   playerShadow.material.opacity = 0.32 * (1 - agl / 700);
   playerShadow.scale.setScalar(1 + agl * 0.0035);
-}
-
-let _platformCache = null;   // F10: the hangar platform is a fixed prop — build its geo/mats once and reuse the group across
-                             // returnToHangar, so the reset path (startGame removes it with no dispose) can never leak it.
-export function makePlatform() {
-  if (!_platformCache) {
-    _platformCache = new THREE.Group();
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(20, 23, 2.4, 36),
-      new THREE.MeshStandardMaterial({ color: 0x0b1622, metalness: 0.45, roughness: 0.55, emissive: 0x06121e }));
-    disc.position.y = -3; disc.receiveShadow = true; _platformCache.add(disc);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(20, 0.5, 8, 40), new THREE.MeshBasicMaterial({ color: 0x19f0d4 }));
-    ring.rotation.x = Math.PI / 2; ring.position.y = -1.7; _platformCache.add(ring);
-  }
-  platform = _platformCache;
-  scene.add(platform);
-}
-export function removePlatform() {
-  if (platform) scene.remove(platform);
-  platform = null;
 }
 
 /** Shapes and materials that many things share; initThree fills it. @type {Record<string, any>} */

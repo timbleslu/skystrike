@@ -2,22 +2,22 @@
 import { store } from './storage.js';
 import { DIFFS, saveSettings, settings, SETTINGS } from './prefs.js';
 import { game, player } from './state.js';
-import { activeSkin, applyPalette, applySkin } from './theme.js';
+import { applyPalette } from './theme.js';
 import { t } from './i18n.js';
 import { audio } from './audio.js';
-import { applyGfxQuality, applyTimeOfDay, refreshGfxTier } from './engine.js';
+import { applyGfxQuality, refreshGfxTier } from './engine.js';
+import { refreshBackdrop } from './backdrop.js';
 import { spBalance } from './meta.js';
-import { el, g, isShown, putText, replayClass } from './ui-hud.js';
+import { g, isShown, putText } from './ui-hud.js';
 import { showLesson } from './tutorial.js';
 import { renderArmory, renderDraftBar, renderTechTree, techTab } from './ui-tech.js';
-import { previewJet, refreshLaunchSub, renderJetCard, renderKillBoard, renderMetaScreen, selectJet } from './ui-hangar.js';
-import { refreshBossRushEntry, refreshDailyEntry, refreshWeeklyEntry } from './ui-flow.js';
+import { previewJet, refreshLaunchSub, renderJetCard, renderMetaScreen, selectJet } from './ui-hangar.js';
+import { renderQuick } from './ui-flow.js';
+import { refreshCampaign } from './ui-campaign.js';
+import { refreshBar } from './ui-shell.js';
+import { renderSquadron } from './ui-squadron.js';
 import { applyButtonStyle, haptic, recenterMotion, requestMotionPermission, stopMotion } from './controls.js';
 
-export function updateBest() {
-  const a = g('go_best'); if (a) a.textContent = game.bestScore.toLocaleString();
-  const b = g('hangarBest'); if (b) { b.style.display = game.bestScore > 0 ? 'block' : 'none'; const v = g('hangarBestVal'); if (v) v.textContent = game.bestScore.toLocaleString(); }
-}
 export function updateSpHud() { const v = g('hangarSpVal'); if (v) v.textContent = spBalance().toLocaleString(); }
 export function loadBest() { game.bestScore = parseInt(store.get('skystrike_best'), 10) || 0; }
 export function saveBest() { store.set('skystrike_best', String(game.bestScore)); }
@@ -27,29 +27,25 @@ export function applyUnitLabels() {
   setTxt('lblAlt', t(settings.unitSystem === 'metric' ? 'hud.metres' : 'hud.ft'));
 }
 export function applyLang() {
+  document.documentElement.lang = settings.lang.toLowerCase();
   for (const label of document.querySelectorAll('[data-i18n]')) label.textContent = t(label.dataset.i18n);
+  for (const node of document.querySelectorAll('[data-i18n-label]')) node.setAttribute('aria-label', t(node.dataset.i18nLabel));
   // Only the bundled manual entries contain trusted markup.
   for (const body of document.querySelectorAll('#manual [data-manual]')) body.innerHTML = t(body.dataset.manual);
   showLesson();
-  setTxt('modeBack', '◀ ' + t('common.back'));
-  setTxt('endlessBack', '◀ ' + t('common.back'));
-  setTxt('endlessStart', '▶ ' + t('mode.start'));
-  refreshLaunchSub();
-  refreshDailyEntry();
-  refreshWeeklyEntry();
-  refreshBossRushEntry();
-  const ci = g('callsignInput'); if (ci) ci.placeholder = t('pilot.placeholder');
   showDifficulty();
   document.querySelectorAll('.tech-tab').forEach(b => { b.textContent = b.dataset.tab === 'armory' ? t('tech.tabArmory') : t('tech.tabTech'); });
   renderDraftBar();
-  if (el.abIndicator) el.abIndicator.textContent = t('hud.ab');
-  { const lw = g('lblWave'); if (lw) putText(lw, t('hud.wave')); }
+  putText(g('lblWave'), t('hud.wave'));             // updateDom's guarded-write cache owns these two
+  putText(g('w_lock'), t('hud.targetLocked'));
   applyUnitLabels();
-  refreshSkinGallery(activeSkin);
-  { const wl = g('w_lock'); if (wl) putText(wl, t('hud.targetLocked')); }   // updateDom's guarded-write cache owns this node
   if (player && game.choosingUpgrade) { techTab === 'armory' ? renderArmory() : renderTechTree(false); }
   renderJetCard(settings.selectedJet);
-  renderKillBoard();
+  refreshLaunchSub();
+  renderQuick();
+  refreshCampaign();
+  renderSquadron();
+  refreshBar();
   updateSpHud();
   if (isShown('meta')) renderMetaScreen();
 }
@@ -65,7 +61,7 @@ function bindDeveloperPanel() {
   const tryDevUnlock = () => {
     if (!dpf) return;
     if (dpf.value === 'timbles') { changeSetting('devUnlocked', true); if (dpd) dpd.hidden = true; dpf.value = ''; syncDevPanel(); audio.ui('on'); }
-    else { if (dpd) dpd.hidden = false; audio.ui('deny'); const dl = g('devLock'); if (dl) replayClass(dl, 'deny-shake'); }
+    else { if (dpd) dpd.hidden = false; audio.ui('deny'); }
   };
   if (dpb) dpb.addEventListener('click', tryDevUnlock);
   if (dpf) dpf.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); tryDevUnlock(); } });
@@ -78,7 +74,9 @@ const AFTER_CHANGE = {
   unitSystem: applyUnitLabels,
   hudScale: applyHudScale,
   uiScale: applyUiScale,
-  gfxQuality() { refreshGfxTier(); applyGfxQuality(); if (previewJet) selectJet(settings.selectedJet); },
+  hudDetail: applyHudDetail,
+  palette() { applyPalette(settings.palette); },
+  gfxQuality() { refreshGfxTier(); applyGfxQuality(); refreshBackdrop(); if (previewJet) selectJet(settings.selectedJet); },
   buttonOpacity: applyButtonStyle,
   buttonLayout: applyButtonStyle,
   async mobileControl() {
@@ -90,8 +88,7 @@ const AFTER_CHANGE = {
   },
   haptics() { if (settings.haptics) haptic(20); },
   difficulty: showDifficulty,
-  timeOfDay() { applyTimeOfDay(settings.timeOfDay); },
-  devUnlockAll() { renderJetCard(settings.selectedJet); },
+  devUnlockAll() { renderJetCard(settings.selectedJet); refreshLaunchSub(); },
 };
 function applyVolume() { audio.setMaster(settings.muted ? 0 : settings.volume); }
 function showDifficulty() { setTxt('diffdesc', t('diff.desc' + DIFFS[settings.difficulty].key)); }
@@ -135,19 +132,13 @@ function bindSetting(control) {
   }
 }
 export function bindSettings() {
-  // Touch screens start denser, so their five menu sizes begin smaller.
-  if ('ontouchstart' in window) ['0.5', '0.65', '0.8', '1', '1.15'].forEach((v, i) => { g('setUiScale').options[i].value = v; });
   settingControls().forEach(bindSetting);
   showSettings();
   applyHudScale();
   applyUiScale();
   bindDeveloperPanel();
-  const skin = store.get('skystrike_skin') || 'standard', palette = store.get('skystrike_palette') || 'amber';
-  applySkin(skin);
-  applyPalette(palette);
-  buildSkinGallery(skin);
-  g('setPalette').value = palette;
-  g('setPalette').addEventListener('change', e => { applyPalette(e.target.value); audio.ui('paint'); });
+  applyHudDetail();
+  applyPalette(settings.palette);
   g('setEnableMotion').addEventListener('click', () => { changeSetting('mobileControl', 'motion'); audio.ui('on'); });
   g('setRecenter').addEventListener('click', () => { recenterMotion(); audio.ui('adjust'); });
 }
@@ -175,61 +166,6 @@ function applyHudScale() {
   if (h) h.style.setProperty('--hud-scale', String(settings.hudScale));
   applyButtonStyle();
 }
-// UI size: publishes the --ui-content scale factor (root custom prop). Menu BOXES keep their fixed
-// footprint; only the CONTENT inside (text, map nodes, jet preview…) scales, via CSS that consumes
-// var(--ui-content) on `.ui-dense` cores. Lower = denser = more content visible per same-size box.
-// (NOT whole-screen zoom — that just shrank the box too and showed the same amount of content.)
-export function applyUiScale() {
-  document.documentElement.style.setProperty('--ui-content', String(settings.uiScale));
-}
-const SKIN_IDS = ['standard', 'futuristic', 'analog', 'manual', 'flat', 'blueprint'];
-function buildSkinGallery(current) {
-  const gal = g('skinGallery');
-  if (!gal) return;
-  if (!gal._built) {
-    gal._built = true;
-    SKIN_IDS.forEach(id => {
-      const card = document.createElement('button');
-      card.type = 'button'; card.className = 'skin-card'; card.dataset.skin = id; card.dataset.id = id;
-      card.setAttribute('role', 'radio');
-      card.innerHTML =
-        '<span class="sc-name"></span>' +
-        '<span class="sc-prev" aria-hidden="true">' +
-          '<span class="pv pv-spd"><i class="pv-dial"></i><i class="pv-needle"></i><b class="pv-val">340</b></span>' +
-          '<span class="pv pv-alt"><i class="pv-dial"></i><i class="pv-needle"></i><b class="pv-val">12.4k</b></span>' +
-          '<span class="pv pv-thr"><i class="pv-bar"></i><i class="pv-dial"></i><i class="pv-needle"></i></span>' +
-        '</span>' +
-        '<span class="sc-desc"></span>';
-      card.addEventListener('click', () => selectSkinCard(id));
-      gal.appendChild(card);
-    });
-    gal.addEventListener('keydown', (e) => {
-      const cur = SKIN_IDS.indexOf(activeSkin);
-      let ni = -1;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') ni = (cur + 1) % SKIN_IDS.length;
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') ni = (cur - 1 + SKIN_IDS.length) % SKIN_IDS.length;
-      if (ni < 0) return;
-      e.preventDefault();
-      selectSkinCard(SKIN_IDS[ni]);
-      gal.querySelectorAll('.skin-card')[ni]?.focus();
-    });
-  }
-  refreshSkinGallery(current || activeSkin);
-}
-function selectSkinCard(id) {
-  applySkin(id);
-  refreshSkinGallery(id);
-  audio.ui('paint');
-}
-function refreshSkinGallery(current) {
-  const gal = g('skinGallery');
-  if (!gal) return;
-  Array.prototype.forEach.call(gal.children, (card) => {
-    const id = card.dataset.id, on = id === current;
-    card.classList.toggle('sel', on);
-    card.setAttribute('aria-checked', on ? 'true' : 'false');
-    card.tabIndex = on ? 0 : -1;
-    const nm = card.querySelector('.sc-name'); if (nm) nm.textContent = t('skin.' + id);
-    const ds = card.querySelector('.sc-desc'); if (ds) ds.textContent = t('skin.' + id + '.d');
-  });
-}
+/* Everything in the menus is in rem, so one factor on the root scales them (css/base.css). */
+function applyUiScale() { document.documentElement.style.setProperty('--menu-size', String(settings.uiScale)); refreshBackdrop(); }
+function applyHudDetail() { document.documentElement.dataset.detail = settings.hudDetail; }

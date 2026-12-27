@@ -7,6 +7,7 @@ import { atmoUniforms } from './atmosphere.js';
 import { unitModel } from './props.js';
 import { loadModel } from './gltf.js';
 import { SHAPES } from './airframes.js';
+import { dressForSquadron } from './markings.js';
 
 /* Jet geometry is deterministic per key, so build it once and share it (per-spawn triangulation
    caused the wave-start freeze). Tagged userData.shared so disposeGroup never frees geometry still
@@ -26,16 +27,18 @@ export function markShadowCasters(g) {
 /* object-space (UV-free) panel grime + roughness breakup for hull skins. The shader source must stay
    identical across materials so they share one compiled program. */
 function patchJetSurface(mat) {
+  const tip = mat.userData.tip = { value: new THREE.Vector4(0, 0, 0, 1e9) };   // paint of the wing tips, and how far out they begin
   mat.onBeforeCompile = (sh) => {
     atmoUniforms(sh);
+    sh.uniforms.uTip = tip;
     const batched = mat.defines.JET_BATCH;
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vOPos;' + (batched ? '\nattribute vec3 partPosition;' : ''))
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOPos = ' + (batched ? 'partPosition;' : 'position;'));
+      .replace('#include <common>', '#include <common>\nvarying vec3 vOPos; varying float vOut;' + (batched ? '\nattribute vec3 partPosition;' : ''))
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvOPos = ' + (batched ? 'partPosition;' : 'position;') + ' vOut = abs(position.x);');
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', [
         '#include <common>',
-        'varying vec3 vOPos;',
+        'varying vec3 vOPos; varying float vOut; uniform vec4 uTip;',
         'float jhash(vec3 p){ return fract(sin(dot(p, vec3(17.1, 31.7, 53.7))) * 43758.5453); }',
         'float jnoise(vec3 p){ vec3 i = floor(p); vec3 f = fract(p); vec3 u = f*f*(3.0-2.0*f);',
         '  return mix(mix(mix(jhash(i), jhash(i+vec3(1,0,0)), u.x), mix(jhash(i+vec3(0,1,0)), jhash(i+vec3(1,1,0)), u.x), u.y),',
@@ -43,6 +46,7 @@ function patchJetSurface(mat) {
       ].join('\n'))
       .replace('#include <color_fragment>', [
         '#include <color_fragment>',
+        'if (vOut > uTip.w) diffuseColor.rgb = uTip.rgb;',
         'diffuseColor.rgb *= 0.93 + jnoise(vOPos * 0.55) * 0.10 + jnoise(vOPos * 2.3) * 0.04;',
         // scribed panel lines at fuselage stations (z) and butt lines (x), faintly darker
         'float jst = fract(vOPos.z * 0.30); float jln = smoothstep(0.045, 0.0, min(jst, 1.0 - jst));',
@@ -549,11 +553,11 @@ function cloneJetModel(shape, color, accent, opts) {
 
 /* A jet in full detail. While its model is on the way (always on Low) it flies in its drawn form, then the model
    takes over. `dress` recolours either of them. What the drawn form has in userData and the model lacks goes away. */
-/** @param {{ skin?: any, enemy?: boolean, dress?: (form: any) => void }} [opts] */
+/** @param {{ skin?: any, enemy?: boolean, dress?: (form: any, shape: string) => void }} [opts] */
 export function buildHeroJet(color, accent, cfg, opts = {}) {
   const jet = new THREE.Group();
   const wear = form => {
-    opts.dress?.(form);
+    opts.dress?.(form, cfg.id);
     const old = jet.userData.form;
     if (old) { jet.remove(old); disposeGroup(old); }
     jet.add(form);
@@ -563,8 +567,8 @@ export function buildHeroJet(color, accent, cfg, opts = {}) {
   if (jetGLTF[cfg.id] && gfxTier !== 'low') wear(model());
   else {
     const drawn = buildJet(color, accent, cfg, true);
-    drawn.scale.setScalar(cfg.drawnScale || 1);
     wear(drawn);
+    drawn.scale.setScalar(cfg.drawnScale || 1);
     loadJetModel(cfg.id, () => { if (jet.parent) wear(model()); });
   }
   return jet;
@@ -740,13 +744,14 @@ const ALLY_MODELS = { truck: buildFriendlyTruck, transport: buildTransport, outp
 /** @param {Ally} a */
 export const buildAlly = a => ALLY_MODELS[a.kind]();
 
-const WINGMAN = { hull: 0x1f7d68, accent: 0x2dffb0, size: 0.95, paint: { emissive: 0x05322a, intensity: 0.7 } };
+const WINGMAN = { hull: 0x7d8d9a, accent: 0x8fd8ff, size: 0.95, paint: { emissive: 0x10202c, intensity: 0.7 } };   // the squadron's marks come on top
 const CCA_DRONE = { hull: 0x0d9cd4, accent: 0x00ffee, size: 0.82, paint: { emissive: 0x003a6e, intensity: 1.5, glow: 0x00ffee, flame: 0x00ddff } };
 /** @param {Wingman} w */
 export function buildWingman(w) {
   const { hull, accent, size, paint } = w.cca ? CCA_DRONE : WINGMAN;
   const jet = buildJet(hull, accent, SHAPES[w.shape]);
   dress(jet, paint);
+  if (!w.cca) dressForSquadron(jet, w.shape);
   jet.scale.setScalar(size);
   return jet;
 }

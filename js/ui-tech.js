@@ -3,18 +3,19 @@ import { DRAFT_OFFER_N, draftOffer, frontierEligible, prereqPath, reqSatisfied, 
 import { makeRng } from './random.js';
 import { JETS } from './roster.js';
 import { game, player, run } from './state.js';
-import { FAM_C, TECH_BY_ID, TECH_TAB_NODES, TECH_TREE } from './upgrades.js';
+import { TECH_BY_ID, TECH_TAB_NODES, TECH_TREE } from './upgrades.js';
 import { react } from './feedback.js';
 import { jetText, t, techText, tf } from './i18n.js';
 import { audio } from './audio.js';
 import { clock } from './engine.js';
 import { g, showBanner } from './ui-hud.js';
 import { capWeeklyAmmo } from './player.js';
-import { openLevelMap } from './ui-campaign.js';
+import { openCampaign } from './ui-campaign.js';
+import { silhouette } from './silhouettes.js';
 import { isTouchEnabled } from './controls.js';
 
 let techPanMoved = false;     // set while dragging to pan the tree (suppresses the click)
-const TECH_COLW = 160, TECH_ROWH = 130, TECH_NODEW = 152, TECH_NODEH = 104, TECH_PAD = 28;
+const TECH_COLW = 12.4, TECH_ROWH = 9.6, TECH_NODEW = 11.5, TECH_NODEH = 7.4, TECH_PAD = 0.4;   // in rem, as in css/shop.css
 export let techTab = 'tech';
 function owns(id) { return player.tech.indexOf(id) >= 0; }
 function repeatCount(node) { return player.techRepeat[node.id] || 0; }
@@ -84,20 +85,18 @@ export function openTechScreen() {
   showTechTab('tech');   // once it is on the screen: before that it cannot scroll to the offers
 }
 function nodeXY(node) { return { left: TECH_PAD + node.x * TECH_COLW, top: TECH_PAD + node.y * TECH_ROWH }; }
-function nodeBody(n, costTxt) {
-  return '<div class="tn-sym">' + n.sym + '</div>' +
-    '<div class="tn-name">' + techText(n, 'name') + '</div>' +
-    '<div class="tn-desc">' + techText(n, 'desc') + '</div>' +
-    '<span class="tn-cost">' + costTxt + '</span>';
+/* A card: name, what it does, and at the foot what it costs or why it is not for sale. */
+function card(n, state, foot, style = '') {
+  return '<div class="tnode ' + state + '" data-id="' + n.id + '"' + style + '><b>' + techText(n, 'name') + (n.repeat && repeatCount(n) ? ' ×' + repeatCount(n) : '') + '</b>' + techText(n, 'desc') + (foot ? '<span>' + foot + '</span>' : '') + '</div>';
 }
-function repeatBadge(n) { return n.repeat ? '<span class="tn-rep">×' + repeatCount(n) + '</span>' : ''; }
+const costText = n => tf('tech.cost', { n: nodeCost(n) });
 export function renderTechTree(recenter) {
   const rv = g('rpval'); if (rv) rv.textContent = Math.floor(player.tp).toLocaleString();
   const grid = g('techgrid'); if (!grid) return;
   let maxX = 0, maxY = 0; for (const n of TECH_TAB_NODES) { if (n.x > maxX) maxX = n.x; if (n.y > maxY) maxY = n.y; }
   const W = TECH_PAD * 2 + maxX * TECH_COLW + TECH_NODEW;
   const H = TECH_PAD * 2 + maxY * TECH_ROWH + TECH_NODEH;
-  let svg = '<svg width="' + W + '" height="' + H + '">';
+  let svg = '<svg viewBox="0 0 ' + W + ' ' + H + '">';
   for (const n of TECH_TAB_NODES) {
     const ns = nodeState(n);
     // `req` parents are OR-gates (solid edge), `reqAll` are AND-gates (dashed)
@@ -111,11 +110,7 @@ export function renderTechTree(recenter) {
       const midY = (pb + ct) / 2;
       const lit = owns(edge.id) && (n.repeat ? repeatCount(n) > 0 : owns(n.id));
       const open = owns(edge.id) && ns !== 'locked';
-      const next = open && ns === 'avail';
-      // tokens: --ok (both owned) · --primary-bright (affordable next) · --primary low (reachable) · --hairline (dormant)
-      const col = lit ? '#4dffa0' : next ? '#ffd36b' : open ? 'rgba(255,185,56,.4)' : 'rgba(120,170,140,.34)';
-      const dash = edge.and ? ' stroke-dasharray="7,5"' : '';
-      svg += '<path d="M' + px + ',' + pb + ' V' + midY + ' H' + cx + ' V' + ct + '" fill="none" stroke="' + col + '" stroke-width="' + (lit ? 3 : 2) + '"' + dash + '/>';
+      svg += '<path class="' + (lit ? 'lit' : open ? 'near' : '') + '" vector-effect="non-scaling-stroke" d="M' + px + ' ' + pb + 'V' + midY + 'H' + cx + 'V' + ct + '"' + (edge.and ? ' stroke-dasharray="7 5"' : '') + '/>';
     }
   }
   svg += '</svg>';
@@ -126,15 +121,11 @@ export function renderTechTree(recenter) {
     const buyable = raw === 'avail' || raw === 'cantafford';
     const offered = buyable && inOffer(n.id);
     const st = buyable && !offered ? 'lockvisit' : raw;   // shown, but not buyable this visit
-    const p = nodeXY(n), ac = FAM_C[n.fam] || '#ffb938';
-    const pinned = draftState.pin === n.id;
-    const costTxt = n.id === 'core' ? t('tech.core') : raw === 'bought' ? t('tech.owned') : raw === 'na' ? t('tech.na')
-      : st === 'lockvisit' ? t('tech.lockVisit') : nodeCost(n) + ' RP';
-    const cls = 'tnode ' + st + (n.repeat ? ' rep' : '') + (offered ? ' offered' : '') + (pinned ? ' pinned' : '');
-    nodes += '<div class="' + cls + '" data-id="' + n.id + '" style="left:' + p.left + 'px;top:' + p.top + 'px;--ac:' + ac + '">' +
-      repeatBadge(n) + (pinned ? '<span class="tn-pin">◈</span>' : '') + nodeBody(n, costTxt) + '</div>';
+    const p = nodeXY(n);
+    const foot = n.id === 'core' ? '' : raw === 'bought' ? t('tech.owned') : raw === 'na' ? t('tech.na') : offered ? costText(n) : '';
+    nodes += card(n, st + (offered ? ' offered' : '') + (draftState.pin === n.id ? ' pinned' : ''), foot, ' style="left:' + p.left + 'rem;top:' + p.top + 'rem"');
   }
-  grid.innerHTML = '<div id="techcanvas" style="width:' + W + 'px;height:' + H + 'px">' + svg + nodes + '</div>';
+  grid.innerHTML = '<div id="techcanvas" style="width:' + W + 'rem;height:' + H + 'rem">' + svg + nodes + '</div>';
   // OFFERED+affordable nodes buy; any other non-bought node toggles the PIN goal
   const cv = g('techcanvas');
   cv.querySelectorAll('.tnode.avail.offered').forEach(el => el.addEventListener('click', () => { if (techPanMoved) { techPanMoved = false; return; } buyNode(TECH_BY_ID[el.dataset.id]); }));
@@ -162,7 +153,7 @@ export function renderDraftBar() {
     pinEl.textContent = draftState.pin ? tf('tech.pinned', { name: techText(TECH_BY_ID[draftState.pin], 'name') }) : t('tech.pinHint');
     pinEl.classList.toggle('active', !!draftState.pin);
   }
-  g('techDeploy').textContent = fromLevelMap() ? '◀ ' + t('campaign.map') : t('tech.deploy');
+  g('techDeploy').textContent = fromLevelMap() ? t('campaign.map') : t('tech.deploy');
   const rr = g('techReroll');
   if (rr) { rr.disabled = draftState.rerollUsed; rr.textContent = t('tech.reroll'); }
 }
@@ -190,9 +181,7 @@ export function renderArmory() {
     if (n.tab !== 'armory') continue;
     const st = nodeState(n);
     if (st === 'hidden') continue;
-    const costTxt = st === 'bought' ? t('tech.owned') : st === 'na' ? t('tech.na') : nodeCost(n) + ' RP';
-    html += '<div class="tnode ' + st + (n.repeat ? ' rep' : '') + '" data-id="' + n.id + '" style="--ac:' + (FAM_C[n.fam] || '#ffe14d') + '">' +
-      repeatBadge(n) + nodeBody(n, costTxt) + '</div>';
+    html += card(n, st, st === 'bought' ? t('tech.owned') : st === 'na' ? t('tech.na') : costText(n));
   }
   html += '</div>';
   grid.innerHTML = html;
@@ -204,7 +193,7 @@ function switchTechTab(tab) {
 }
 function showTechTab(tab) {
   techTab = tab;
-  document.querySelectorAll('.tech-tab').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  document.querySelectorAll('.tech-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   if (tab === 'tech') { renderTechTree(true); return; }
   renderArmory();
   g('techgrid').scrollTop = 0;
@@ -241,7 +230,7 @@ function openWingPicker(node) {
   pendingWingNode = node;
   const grid = g('wpGrid');
   grid.innerHTML = JETS.map((j, i) =>
-    '<div class="wp-jet" data-i="' + i + '"><div class="wp-name">' + jetText(j, 'name') + '</div><div class="wp-role">' + jetText(j, 'role') + '</div></div>'
+    '<button class="wp-jet" data-i="' + i + '">' + silhouette(j.shape) + '<b>' + j.code + '</b>' + jetText(j, 'role') + '</button>'
   ).join('');
   grid.querySelectorAll('.wp-jet').forEach(el =>
     el.addEventListener('click', () => confirmWingPick(+el.dataset.i)));
@@ -269,7 +258,7 @@ export function deployFromTech() {
   game.choosingUpgrade = false; game.paused = false;
   clock.getDelta();   // swallow the paused interval so dt doesn't spike
   if (isTouchEnabled && game.state === 'playing') g('touchControls').classList.add('show');
-  if (fromLevelMap()) { openLevelMap(game.campaignOpId); return; }
+  if (fromLevelMap()) { openCampaign(game.campaignOpId); return; }
   game.betweenWaves = true; game.waveTimer = 1.4;
   showBanner(tf('banner.waveInbound', { n: game.wave + 1 }));
   audio.ui('launch');

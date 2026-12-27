@@ -1,0 +1,74 @@
+/* The campaign: the land of one act from above; its missions lie on it, the chosen one is told at the right. */
+#campaign::before{background:linear-gradient(270deg,rgba(var(--alt-rgb),.95) 0,rgba(var(--alt-rgb),.88) 27%,rgba(var(--alt-rgb),0) 46%),linear-gradient(180deg,rgba(var(--alt-rgb),.88),rgba(var(--alt-rgb),.6) 18%,rgba(var(--alt-rgb),0) 42%),linear-gradient(0deg,rgba(var(--alt-rgb),.92),rgba(var(--alt-rgb),.7) 12%,rgba(var(--alt-rgb),0) 24%)}
+#campaign .act{position:absolute;left:var(--left);top:calc(var(--bar) + .9rem);max-width:58%}
+#campTitle{font-size:5.5rem;text-align:left}
+#campTitle:hover{color:var(--ghost)}
+#campMeta{margin-top:.55rem}
+#campMap{position:absolute;left:4%;right:33%;top:27%;bottom:15%}
+#campMap svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#campMap path{fill:none;stroke:var(--paint);stroke-width:2;stroke-dasharray:2 8;stroke-linecap:round;opacity:.85}
+#campMap .flown{stroke-width:3;stroke-dasharray:none}
+.pin{position:absolute;display:flex;align-items:flex-start;gap:.6rem;translate:-.6rem -.7rem;line-height:1.35;white-space:nowrap;text-shadow:0 1px 6px rgba(var(--alt-rgb),.9),0 0 2px rgba(var(--alt-rgb),.9)}
+.pin.flip{flex-direction:row-reverse;text-align:right;translate:calc(-100% + .6rem) -.7rem}
+.pin i{flex:none;width:1.2rem;height:1.2rem;border-radius:50%;border:3px solid var(--paint);background:var(--altitude);margin-top:.1rem}
+.pin b{display:block}
+.pin em{font-style:normal}
+.pin.up{align-items:flex-end;translate:-.6rem calc(-100% + .7rem)}   /* the way on leaves below its name */
+.pin.flip.up{translate:calc(-100% + .6rem) calc(-100% + .7rem)}
+.pin.up span{translate:0 -.75rem}
+.pin.on{gap:1.1rem}
+.pin.cleared i{background:var(--paint)}
+.pin.locked{color:var(--ghost)}
+.pin.locked i{border-color:var(--ghost);border-width:2px}
+.pin.on i{border-color:var(--squad);background:var(--squad);box-shadow:0 0 0 .4rem rgba(var(--alt-rgb),.55),0 0 0 calc(.4rem + 3px) var(--squad)}
+.pin.on b{font-size:1.15rem}
+.pin:hover b{text-decoration:underline;text-underline-offset:.25em}
+#campBrief{position:absolute;right:var(--right);top:calc(var(--bar) + 1.5rem);bottom:calc(var(--foot) + 5rem);width:21rem;padding-right:.4rem}
+#campBrief h2{font-size:2.9rem;margin-bottom:.8rem}
+#campBrief ol{list-style:none;counter-reset:n;margin:1.2rem 0}
+#campBrief ol li{counter-increment:n;display:grid;grid-template-columns:1.6rem 1fr auto;gap:.2rem;padding:.55rem 0;border-top:1px solid var(--line)}
+#campBrief ol li::before{content:counter(n);font-weight:700}
+#campBrief ol em{font-style:normal;color:var(--ghost)}
+#campBrief .stars{margin-bottom:1.1rem}
+.phases{list-style:none;margin-top:.7rem}
+.phases li+li{margin-top:.35rem}
+.stars{list-style:none}
+.stars li{display:grid;grid-template-columns:1.6rem 1fr;align-items:start;padding:.2rem 0;color:var(--ghost)}
+.star{width:1.05rem;height:1.05rem;margin-top:.12rem;fill:currentColor}
+.stars .got{color:var(--paint)}
+.stars .got .star{fill:var(--squad)}
+#campActs{position:absolute;left:var(--left);bottom:calc(var(--foot) + .2rem);display:flex;gap:1.9rem}
+#campActs button{color:var(--ghost);padding:.35rem 0;border-bottom:3px solid transparent}
+#campActs button:hover:not(.locked){color:var(--paint)}
+#campActs .on{color:var(--paint);font-weight:700;border-color:var(--paint)}
+#campActs .locked{opacity:.6}
+#campStory{position:absolute;inset:0;z-index:3;display:none;padding:var(--bar) var(--right) var(--foot) var(--left);background:linear-gradient(90deg,rgba(var(--alt-rgb),.96) 50%,rgba(var(--alt-rgb),.75))}
+#campStory.show{display:block}
+#campaign:has(#campStory.show)>:not(#campStory){visibility:hidden}
+#campStory .in{height:calc(100% - 4rem);max-width:40rem;padding-top:1.5rem;font-size:1.1rem;line-height:1.6;white-space:pre-line}
+#campStoryClose{position:absolute;right:var(--right);bottom:var(--foot)}
+@media (max-height:500px) and (orientation:landscape){
+  #campTitle{font-size:3.1rem}
+  #campaign .act{top:var(--bar)}
+  #campMap{top:33%;bottom:21%;right:calc(var(--right) + 22rem)}
+  .pin:not(.on) em{display:none}
+  .pin.flip.on span{translate:0 -.8rem}
+  #campBrief{top:var(--bar);bottom:calc(var(--foot) + 4rem);width:19.5rem}
+  #campBrief h2{font-size:2.2rem;margin-bottom:.5rem}
+  .pin{font-size:.85rem}
+}
+@media (orientation:portrait) and (max-width:900px){
+  #campaign::before{background:linear-gradient(0deg,rgba(var(--alt-rgb),.97) 46%,rgba(var(--alt-rgb),.3) 62%,rgba(var(--alt-rgb),0) 70%),linear-gradient(180deg,rgba(var(--alt-rgb),.92),rgba(var(--alt-rgb),.66) 22%,rgba(var(--alt-rgb),0) 38%)}
+  #campaign .act{top:calc(var(--bar) + .6rem);max-width:none}
+  #campTitle{font-size:3.2rem}
+  #campMap{left:7%;right:7%;top:27%;bottom:51%}
+  .pin{font-size:.8rem}
+  .pin.on b{font-size:.95rem}
+  .pin:not(.on) em{display:none}
+  .pin.flip.on span{translate:0 -.8rem}
+  #campActs{top:calc(51% + .4rem);bottom:auto;right:var(--right);gap:.4rem;justify-content:space-between;font-size:min(.9rem,3.5vw)}
+  #campBrief{left:var(--left);width:auto;top:calc(51% + 3.6rem);bottom:calc(var(--foot) + 4.2rem)}
+  #campBrief h2{font-size:2.4rem}
+  #campaign .foot{left:var(--left)}
+  #campFly{flex:1}
+}

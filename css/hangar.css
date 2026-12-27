@@ -1,0 +1,75 @@
+/* The hangar: the jet in the sky, its designation painted behind it. */
+#hangar::before{z-index:2;background:linear-gradient(0deg,rgba(var(--alt-rgb),.92) 0,rgba(var(--alt-rgb),.72) 17%,rgba(var(--alt-rgb),0) 46%),
+  linear-gradient(90deg,rgba(var(--alt-rgb),.8) 12%,rgba(var(--alt-rgb),.62) 25%,rgba(var(--alt-rgb),0) 44%),linear-gradient(180deg,rgba(var(--alt-rgb),.55),rgba(var(--alt-rgb),0) 18%)}
+#hangar>*{z-index:3}
+#jetCode{position:absolute;z-index:0!important;left:0;right:0;top:6rem;text-align:center;--w:1.7;font-size:min(27.5rem,calc(62vw/var(--w)));white-space:nowrap;pointer-events:none;translate:.9rem 0}
+#jetStage{position:absolute;inset:0;z-index:1!important}
+#jetStage canvas{width:100%;height:100%;touch-action:none;cursor:grab}
+#jetWho{position:absolute;left:var(--left);bottom:calc(var(--foot) + 7.6rem);width:18.5rem}
+#jetName{display:block;font-size:2.1rem;line-height:1.1;font-weight:700}
+#jetName:hover{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.3em}
+#jetVet{color:var(--squad)}
+#jetWho .ability{margin-top:1.1rem}
+#jetWho .ability b{display:block;font-size:1rem}
+#jetMeta{margin-top:1rem}
+.paints{display:flex;flex-wrap:wrap;gap:.75rem;align-items:center}
+.jmskin{width:1.6rem;height:1.6rem;border-radius:50%;background:var(--sw);box-shadow:0 0 0 1px rgba(255,255,255,.35);position:relative}
+.jmskin::before{content:'';position:absolute;inset:-.55rem -.35rem}
+.jmskin:is(.on,.preview){box-shadow:0 0 0 2px var(--altitude),0 0 0 4px var(--paint)}
+.jmskin.locked{background:linear-gradient(135deg,var(--sw) 48%,var(--altitude) 48% 54%,var(--sw) 54%)}
+#jetRate{position:absolute;right:var(--right);bottom:calc(var(--foot) + 5.4rem);width:12.5rem}
+.rate{display:grid;grid-template-columns:5.6rem 1fr;align-items:center;gap:.6rem;height:1.45rem}
+.rate i{height:4px;background:linear-gradient(90deg,var(--paint) var(--v),rgba(var(--paint-rgb),.25) var(--v))}
+#jetStrip{position:absolute;left:var(--left);right:19rem;bottom:var(--foot);display:flex;gap:.25rem;align-items:flex-end}
+#jetStrip button{flex:0 1 4.1rem;min-width:0;text-align:center;font-size:.8rem;color:var(--ghost);white-space:nowrap;line-height:1.3}
+#jetStrip .sil{width:2.75rem;height:2.75rem;margin:0 auto .5rem;transition:width .16s,height .16s}
+#jetStrip button:hover{color:var(--paint)}
+#jetStrip .on{color:var(--paint);font-weight:700}
+#jetStrip .on .sil{width:3.85rem;height:3.85rem}
+#jetStrip .locked .sil{opacity:.4}
+
+/* All about the jet, from its name. */
+#jetFile{position:absolute;inset:0;z-index:5!important;display:none;padding:var(--bar) var(--right) var(--foot) var(--left);background:linear-gradient(90deg,rgba(var(--alt-rgb),.9) 40%,rgba(var(--alt-rgb),.1))}
+#jetFile.show{display:block}
+#hangar:has(#jetFile.show)>:not(#jetFile,#jetStage){visibility:hidden}
+#jetFile .in{max-width:41rem;height:100%;padding-right:1rem}
+#jetFile h2{font-size:4.6rem;margin:.6rem 0 1.4rem}
+#jetFile h3{font-size:1rem;margin:1.2rem 0 .15rem}
+#jetFile p{color:var(--ghost);max-width:38rem}
+#jetFile dl{display:grid;grid-template-columns:9rem 1fr;gap:.3rem 1rem;margin-top:1.2rem}
+#jetFile dt{color:var(--ghost)}
+#jetFileClose{position:absolute;right:var(--right);bottom:var(--foot)}
+
+@media (max-height:500px) and (orientation:landscape){
+  #jetCode{top:3.4rem;left:calc(var(--left) + 14.5rem);right:calc(var(--right) + 10.5rem);font-size:min(68vh,calc((100vw - var(--left) - var(--right) - 25.5rem)/var(--w)));translate:0 0}
+  #jetWho{bottom:calc(var(--foot) + 5.3rem);width:15rem}
+  #jetName{font-size:1.6rem}
+  #jetWho .ability{margin-top:.5rem}
+  #jetMeta{margin-top:.55rem}
+  #jetRate{bottom:calc(var(--foot) + 4rem);width:10.5rem;font-size:.85rem}
+  .rate{height:1.25rem;grid-template-columns:4.8rem 1fr}
+  #jetStrip{right:13.8rem;gap:0}
+  #jetStrip button{font-size:.72rem}
+  #jetStrip .sil{width:1.9rem;height:1.9rem;margin-bottom:.2rem}
+  #jetStrip .on .sil{width:2.7rem;height:2.7rem}
+  #jetFile h2{font-size:3rem;margin:.2rem 0 .8rem}
+}
+@media (max-width:720px) and (orientation:landscape){#jetStrip button:not(.on){font-size:0}#jetStrip button:not(.on) .sil{margin-bottom:1.3rem}}   /* too narrow for twelve names */
+@media (orientation:portrait) and (max-width:900px){
+  #hangar::before{background:linear-gradient(0deg,rgba(var(--alt-rgb),.96) 0,rgba(var(--alt-rgb),.9) 44%,rgba(var(--alt-rgb),0) 62%),linear-gradient(180deg,rgba(var(--alt-rgb),.62),rgba(var(--alt-rgb),0) 20%)}
+  #jetCode{top:calc(var(--bar) + 2vh);font-size:min(34vh,calc(92vw/var(--w)));translate:0 0}
+  #jetStage{bottom:44vh;top:var(--bar)}
+  #jetWho{top:55vh;bottom:auto;right:var(--right);width:auto}
+  #jetName{font-size:1.7rem}
+  #jetWho .ability{margin-top:.6rem}
+  #jetMeta{position:absolute;right:0;top:.3rem;margin:0}
+  #jetSkinName,#jetRate{display:none}
+  #jetStrip{right:var(--right);bottom:calc(var(--foot) + 3.9rem);display:grid;grid-template-columns:repeat(6,1fr);gap:.35rem 0}
+  #jetStrip .sil,#jetStrip .on .sil{width:2rem;height:2rem;margin-bottom:.15rem}
+  #jetStrip .on .sil{fill:var(--squad)}
+  #hangar .foot{left:var(--left)}
+  #hangar .go{flex:1}
+  #jetFile{background:rgba(var(--alt-rgb),.94)}
+  #jetFile h2{font-size:3rem}
+}
+@media (orientation:portrait) and (max-height:600px){#jetAbilityDesc{display:none}}

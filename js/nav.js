@@ -1,116 +1,79 @@
-/* SKYSTRIKE — nav.js: full-screen router. Owns only the mutually-exclusive screens that REPLACE one another;
-   modal overlays drawn over the current screen (meta, manual, tech, wingpick, title) stay
-   hand-rolled at their call sites. */
+/* SKYSTRIKE — nav.js: which screen is shown. One at a time. Settings, the shop and the wingman choice lie over whatever is
+   there and are opened where they are needed; ui-shell.js has the bar that leads from menu to menu. */
 import { game } from './state.js';
 import { g, isShown } from './ui-hud.js';
-import { openModeChoice } from './ui-hangar.js';
+import { cycleJet, mainAction } from './ui-hangar.js';
+import { syncBar } from './ui-shell.js';
 import { atTitle } from './tutorial.js';
 import { isTouchEnabled } from './controls.js';
 
-/* panel    : DOM overlay id, or null for the panel-less flight screen.
-   state    : `state` value written on enter, or null = leave alone.
-   touch    : 'show' (if isTouchEnabled) | 'hide' | null.
-   inverted : hangar only — shown by REMOVING 'hide' rather than adding 'show'.
-   entry    : 'manual' = menu overlay over the hangar, entered by hand (openModeChoice/openEndlessSetup) and
-              listed only so hideAllScreens() resets it. Never showScreen() these — it would hide the hangar. */
+/* panel : element shown while the screen is, or null for the flight screen
+   state : what game.state becomes, or null to leave it
+   touch : the touch controls: 'show', 'hide' or null */
 export const SCREENS = {
-  hangar:       { panel: 'hangar',       state: 'hangar',  touch: 'hide', inverted: true,  entry: 'router' },
-  playing:      { panel: null,           state: 'playing', touch: 'show', inverted: false, entry: 'router' },
-  gameover:     { panel: 'gameover',     state: 'dead',    touch: 'hide', inverted: false, entry: 'router' },
-  opsSelect:    { panel: 'opsSelect',    state: null,      touch: null,   inverted: false, entry: 'router' },
-  opLore:       { panel: 'opLore',       state: null,      touch: null,   inverted: false, entry: 'router' },
-  levelMap:     { panel: 'levelMap',     state: null,      touch: null,   inverted: false, entry: 'router' },
-  briefing:     { panel: 'briefing',     state: null,      touch: null,   inverted: false, entry: 'router' },
-  levelCleared: { panel: 'levelCleared', state: 'dead',    touch: 'hide', inverted: false, entry: 'router' },
-  levelFailed:  { panel: 'levelFailed',  state: 'dead',    touch: 'hide', inverted: false, entry: 'router' },
-  modeChoice:   { panel: 'modeChoice',   state: null,      touch: null,   inverted: false, entry: 'manual' },
-  endlessSetup: { panel: 'endlessSetup', state: null,      touch: null,   inverted: false, entry: 'manual' },
+  hangar:       { panel: 'hangar',       state: 'hangar',  touch: 'hide' },
+  squadron:     { panel: 'squadron',     state: 'hangar',  touch: 'hide' },
+  campaign:     { panel: 'campaign',     state: 'hangar',  touch: 'hide' },
+  quick:        { panel: 'quick',        state: 'hangar',  touch: 'hide' },
+  upgrades:     { panel: 'meta',         state: 'hangar',  touch: 'hide' },
+  playing:      { panel: null,           state: 'playing', touch: 'show' },
+  gameover:     { panel: 'gameover',     state: 'dead',    touch: 'hide' },
+  levelCleared: { panel: 'levelCleared', state: 'dead',    touch: 'hide' },
+  levelFailed:  { panel: 'levelFailed',  state: 'dead',    touch: 'hide' },
 };
-
 export let currentScreen = 'hangar';
 
-// Pure: { hide, show, state, touch }; hide/show are { panel, inverted } or null.
-export function navPlan(fromRow, toRow) {
-  if (!toRow) return { hide: null, show: null, state: null, touch: null };
-  const hide = (fromRow && fromRow.panel && fromRow.panel !== toRow.panel)
-    ? { panel: fromRow.panel, inverted: !!fromRow.inverted }
-    : null;
-  const show = toRow.panel ? { panel: toRow.panel, inverted: !!toRow.inverted } : null;
-  return { hide: hide, show: show, state: toRow.state || null, touch: toRow.touch || null };
+/** Pure: which panel to hide and to show, and what becomes of state and touch controls. */
+export function navPlan(from, to) {
+  if (!to) return { hide: null, show: null, state: null, touch: null };
+  return { hide: from?.panel && from.panel !== to.panel ? from.panel : null, show: to.panel, state: to.state, touch: to.touch };
 }
-
-function applyPanel(p, visible) {
-  if (!p) return;
-  const el = g(p.panel);
-  if (p.inverted) el.classList.toggle('hide', !visible);
-  else el.classList.toggle('show', visible);
-}
-
 export function showScreen(name) {
-  const toRow = SCREENS[name];
-  if (!toRow) return;
-  const plan = navPlan(SCREENS[currentScreen], toRow);
-  applyPanel(plan.hide, false);
-  applyPanel(plan.show, true);
+  const to = SCREENS[name];
+  if (!to) return;
+  const plan = navPlan(SCREENS[currentScreen], to);
+  if (plan.hide) g(plan.hide).classList.remove('show');
+  if (plan.show) g(plan.show).classList.add('show');
   if (plan.state) game.state = plan.state;
-  if (plan.touch === 'show') { if (isTouchEnabled) g('touchControls').classList.add('show'); }
-  else if (plan.touch === 'hide') { g('touchControls').classList.remove('show'); }
+  if (plan.touch) g('touchControls').classList.toggle('show', plan.touch === 'show' && isTouchEnabled);
   currentScreen = name;
+  document.documentElement.classList.toggle('flying', name === 'playing');
+  syncBar();
 }
 
-// Hide every overlay panel + touch controls (the hangar and the panel-less flight screen are skipped).
-export function hideAllScreens() {
-  for (const key in SCREENS) {
-    const row = SCREENS[key];
-    if (row.inverted || !row.panel) continue;
-    g(row.panel).classList.remove('show');
-  }
-  g('touchControls').classList.remove('show');
-}
-
-/* Esc = BACK: overlay panel id → the id of the button whose click already implements that screen's BACK.
-   Topmost-first precedence. */
+/* Esc = BACK: panel → the button that already does it. The first one that is shown counts. */
 export const MENU_BACK = [
+  ['campStory',    'campStoryClose'],
+  ['jetFile',      'jetFileClose'],
   ['gameover',     'goHangar'],
   ['levelCleared', 'lvlcMap'],
   ['levelFailed',  'lvlfMap'],
-  ['briefing',     'briefBack'],
-  ['opLore',       'opLoreBack'],
-  ['levelMap',     'levelMapBack'],
-  ['opsSelect',    'opsBack'],
-  ['endlessSetup', 'endlessBack'],
-  ['modeChoice',   'modeBack'],
-  ['meta',         'metaClose'],
+  ['campaign',     'barHangar'],
+  ['quick',        'barHangar'],
+  ['meta',         'barHangar'],
+  ['squadron',     'barHangar'],
 ];
-export function menuBackTarget(openPanels) {
-  for (let i = 0; i < MENU_BACK.length; i++) if (openPanels.indexOf(MENU_BACK[i][0]) !== -1) return MENU_BACK[i][1];
-  return null;
-}
-// Capture-phase so it runs BEFORE the handler in controls.js; claims keys only on menus.
+export function menuBackTarget(openPanels) { return MENU_BACK.find(([panel]) => openPanels.includes(panel))?.[1] || null; }
+
+// Capture-phase, so that it runs before the handler in controls.js; it takes keys only on menus.
 export function installMenuKeys() {
-  const activatable = (el) => !!(el && el !== document.body && el.closest && el.closest('button,a,select,[role="button"],[role="radio"],[tabindex]'));
-  window.addEventListener('keydown', function (e) {
-    const ae = document.activeElement, tag = ae && ae.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-    if (isShown('manual') || isShown('upgrade') || isShown('wingpick') || atTitle) return;   // those own their keys
-    const open = MENU_BACK.map(r => r[0]).filter(isShown);
+  const activatable = el => !!el?.closest?.('button,a,select,[role="button"],[tabindex]') && el !== document.body;
+  addEventListener('keydown', e => {
+    const at = document.activeElement;
+    if (['INPUT', 'TEXTAREA', 'SELECT'].includes(at?.tagName)) return;
+    if (isShown('manual') || isShown('upgrade') || isShown('wingpick') || atTitle) return;   // those have keys of their own
+    const take = () => { e.preventDefault(); e.stopImmediatePropagation(); };
+    const open = MENU_BACK.map(([panel]) => panel).filter(isShown);
     if (e.code === 'Escape') {
       const b = g(menuBackTarget(open) || '');
-      if (b && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); b.click(); }
+      if (b && !e.repeat) { take(); b.click(); }
       return;
     }
-    const actKey = e.code === 'Enter' || e.code === 'Space' || e.code === 'NumpadEnter';
-    // debriefs (state 'dead'): focused buttons activate natively
-    if ((isShown('gameover') || isShown('levelCleared') || isShown('levelFailed')) && actKey && activatable(ae)) { e.stopImmediatePropagation(); return; }
+    const press = ['Enter', 'NumpadEnter', 'Space'].includes(e.code), side = { ArrowLeft: -1, ArrowRight: 1 }[e.code];
+    if (press && activatable(at) && game.state !== 'playing') { e.stopImmediatePropagation(); return; }   // the button in focus answers itself
     if (game.state !== 'hangar') return;
-    if (open.length) {
-      // an overlay is up: hangar carousel shortcuts must not fire beneath it; focused buttons activate natively
-      if (actKey || e.code === 'ArrowLeft' || e.code === 'ArrowRight') e.stopImmediatePropagation();
-      return;
-    }
-    if (actKey && activatable(ae)) { e.stopImmediatePropagation(); return; }
-    if ((e.code === 'Enter' || e.code === 'NumpadEnter') && !e.repeat) {
-      e.preventDefault(); e.stopImmediatePropagation(); openModeChoice();
-    }
+    if (open.length) { if (press || side) e.stopImmediatePropagation(); return; }
+    if (side) { take(); cycleJet(side); }
+    else if (press && e.code !== 'Space' && !e.repeat) { take(); mainAction(); }
   }, true);
 }

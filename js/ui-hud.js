@@ -2,14 +2,12 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { store } from './storage.js';
 import {
-  altDisplay, AWACS_COOLDOWNS, AWACS_USES_MAX, CAMSHAKE_K, clamp, fogDeckMul, HEAT, instrumentState, lerp, pad2, precipFor, RANGE_PASSES, rangeScore,
-  speedDisplay, terrainH
+  altDisplay, AWACS_COOLDOWNS, AWACS_USES_MAX, clamp, fogDeckMul, HEAT, lerp, precipFor, RANGE_PASSES, rangeScore, speedDisplay
 } from './core.js';
-import { vary } from './random.js';
 import { JETS } from './roster.js';
 import { settings } from './prefs.js';
 import { enemies, game, player, run, weather, wingmen } from './state.js';
-import { fwdOf, q1, t1, t2, t3, ZERO } from './vec.js';
+import { t1, ZERO } from './vec.js';
 import { prefersReducedMotion } from './theme.js';
 import { feedback } from './feedback.js';
 import { jetText, t, tf } from './i18n.js';
@@ -21,63 +19,15 @@ import { missionSeq } from './missions.js';
 import { awacsLast, awacsUses, interceptPoint, lowHull, pickGunTarget } from './combat.js';
 import { BOSS_LEVELS } from './opmap.js';
 import { condLabel } from './ui-campaign.js';
-import { down, isTouchEnabled, mouseRight } from './controls.js';
+import { isTouchEnabled } from './controls.js';
 import { rangeRun } from './range.js';
 import { firstAliveWingman } from './wingmen.js';
-import { updateReadouts } from './readouts.js';
+import { fresh, updateReadouts } from './readouts.js';
+import { outline } from './silhouettes.js';
 
 const pp1 = new THREE.Vector3(), pp2 = new THREE.Vector3(), pp3 = new THREE.Vector3();
 const _hudIp = new THREE.Vector3();   // hudViewState's gun lead point (read by drawHUD later the same frame)
-const _hudGun = { target: null, interceptPoint: null }, _hudView = { k: 1, gun: null, kt: 0, altFt: 0, inst: null };   // reused per frame
-const CAM_NAMES = ['CHASE', 'CLOSE', 'COCKPIT'];
-const lookingAt = new THREE.Vector3();
-let flownBy = null, lookedBack = false;                // whose flight `lookingAt` belongs to; was the last picture a look back?
-export function updateCamera(dt) {
-  const p = player.group, fwd = fwdOf(p, t1);
-  const trackCam = mouseRight && player.lockedTarget && player.lockedTarget.alive;
-  const lookBack = down('KeyV') && !trackCam;
-  const snap = lookBack || lookedBack;               // don't sweep through the jet
-  lookedBack = lookBack;
-
-  if (game.camMode === 2) {
-    p.visible = false;
-    const local = t2.set(0, 1.3, -3.8).applyQuaternion(p.quaternion).add(p.position);
-    camera.position.copy(local);
-    if (lookBack) {
-      camera.lookAt(t3.copy(p.position).addScaledVector(fwd, -60));
-    } else if (trackCam) {
-      camera.lookAt(player.lockedTarget.group.position);
-    } else {
-      q1.copy(p.quaternion);
-      camera.quaternion.slerp(q1, 1 - Math.exp(-24 * dt));
-    }
-  } else {
-    p.visible = true;
-    const off = game.camMode === 0 ? t2.set(0, 7.5, 27) : t2.set(0, 4.6, 15);
-    if (lookBack) { off.z = -off.z * 0.82; off.y *= 0.8; }
-    const desired = off.applyQuaternion(p.quaternion).add(p.position);
-    const gh = terrainH(desired.x, desired.z) + 8; if (desired.y < gh) desired.y = gh;
-    let look;
-    if (trackCam) look = t3.copy(player.lockedTarget.group.position);
-    else if (lookBack) look = t3.copy(p.position).addScaledVector(fwd, -90);
-    else look = t3.copy(p.position).addScaledVector(fwd, 90);
-    if (snap || flownBy !== player) lookingAt.copy(look);
-    else lookingAt.lerp(look, 1 - Math.exp(-13 * dt));
-    if (snap) camera.position.copy(desired);
-    else camera.position.lerp(desired, 1 - Math.exp(-9 * dt));
-    flownBy = player;
-    camera.lookAt(lookingAt);
-  }
-  const { recoil, shake } = feedback, jolt = recoil * 3 + shake * CAMSHAKE_K;
-  if (jolt > 0) {
-    camera.position.x += vary(-1, 1) * jolt;
-    camera.position.y += vary(-1, 1) * jolt;
-    camera.position.z += vary(-1, 1) * recoil * 2;
-  }
-  camera.updateMatrixWorld();   // Camera.updateMatrixWorld also refreshes matrixWorldInverse
-}
-export function cycleCamera() { game.camMode = (game.camMode + 1) % 3; audio.ui('tab'); showBanner(tf('banner.cam', { name: t('cam.' + CAM_NAMES[game.camMode]) })); }
-
+const _hudGun = { target: null, interceptPoint: null }, _hudView = { k: 1, gun: null, kt: 0, altFt: 0 };   // reused per frame
 // `out` (optional) is filled and returned instead of a fresh {x,y,behind} — hot per-frame loops pass one.
 export function projectPoint(pos, out) {
   pp1.copy(pos).project(camera);
@@ -91,41 +41,21 @@ export function projectPoint(pos, out) {
 // Canvas-HUD size multiplier driven by the global hudScale setting (Settings → UI size).
 // World-projected x/y positions stay EXACT; only sizes (radii, fonts, line offsets) get ×k.
 function hudK() { return clamp(settings.hudScale, 0.6, 1.6); }
-// Cancels any prior count-up on the same element (stored on el._cuRaf) so re-opens don't stack tweens.
-export function countUp(el, target, ms, fmt) {
-  if (!el) return;
-  if (el._cuRaf) cancelAnimationFrame(el._cuRaf);
-  const t0 = performance.now();
-  const step = now => {
-    const p = Math.min(1, (now - t0) / ms);
-    const eased = 1 - (1 - p) * (1 - p);
-    el.textContent = fmt(target * eased);
-    if (p < 1) el._cuRaf = requestAnimationFrame(step); else { el.textContent = fmt(target); el._cuRaf = 0; }
-  };
-  el._cuRaf = requestAnimationFrame(step);
-}
-
 export function weatherLabel() {
   const night = timeOfDay === 2, wt = weather.type;
   if (wt === 'clear' && !night) return '';
   const pk = precipFor(wt, arenaBiome);
   let s = wt === 'storm' && pk !== 'rain' ? t(pk === 'sand' ? 'weather.sandstorm' : 'weather.blizzard') : wt !== 'clear' ? t('weather.' + wt) : '';
   // fog deck: tell the pilot whether they are hidden inside it or have climbed out above it
-  if (wt === 'fog' && player && player.group) s += ' · ' + t(fogDeckMul('fog', player.group.position.y) < 0.5 ? 'weather.aboveDeck' : 'weather.inDeck');
-  if (night) s = s ? (s + ' · ' + t('weather.night')) : t('weather.night');
+  if (wt === 'fog' && player && player.group) s += ', ' + t(fogDeckMul('fog', player.group.position.y) < 0.5 ? 'weather.aboveDeck' : 'weather.inDeck');
+  if (night) s = s ? (s + ', ' + t('weather.night')) : t('weather.night');
   return s;
 }
 
-/* ---------------- per-frame HUD view-model ----------------
-   ONE presentation model, assembled at the top of each HUD frame (main.js animate) and handed to
-   BOTH adapters — the canvas renderer (drawHUD, via a param) and the DOM renderer (updateDom, via a
-   param). It owns the numbers that used to be recomputed on drift-prone paths (canvas / DOM readout /
-   per-skin CSS gauges) PLUS the two helpers the canvas adapter used to reach SIDEWAYS into this file
-   for (hudK / pickGunTarget). Compute once, read everywhere → the surfaces cannot diverge.
-     k          — canvas-HUD scale (hudK's value; 0.6–1.6)
-     gun        — gun-lead solution { target, interceptPoint } or null (null ⇒ draw no pipper)
-     kt / altFt — displayed airspeed (kt) + altitude (ft): the shared flight numbers
-     inst       — instrumentState(kt, altFt, throttle): gauge fracs + pre-clamped needle angles (core.js) */
+/* What one picture of the flight display needs to know, for the canvas (hud.js) and the page (updateDom) alike:
+     k          — size of what is drawn on the canvas
+     gun        — where to aim: { target, interceptPoint }, or null
+     kt / altFt — speed and height in knots and feet */
 export function hudViewState() {
   let gun = null;
   if (settings.gunLead && !player.noCannon) {
@@ -141,7 +71,6 @@ export function hudViewState() {
   v.k = hudK(); v.gun = gun;
   v.kt = Math.round(player.speed * 2.3);
   v.altFt = Math.round(Math.max(0, player.group.position.y) * 3.28);
-  v.inst = instrumentState(v.kt, v.altFt, player.throttle);
   return v;
 }
 
@@ -153,16 +82,14 @@ export function g(id) { return /** @type {PageElement} */ (document.getElementBy
 export function isShown(id) { const e = g(id); return !!e && e.classList.contains('show'); }
 function findElements() {
   return {
-    hudRoot: g('hud'), hp: g('hpfill'), thr: g('thrfill'), shd: g('shfill'), spd: g('spd'), alt: g('alt'),
-    score: g('score'), wave: g('wave'), combo: g('combo'), tp: g('tp'),
-    flares: g('flares'), missiles: g('missiles'), bullets: g('bullets'), special: g('special'), special2: g('special2'),
-    hpbar: g('hpbar'), banner: g('banner'), sidebar: g('wingSidebar'),
+    spd: g('spd'), alt: g('alt'), thr: g('thr'), abIndicator: g('abIndicator'), hull: g('hull'), hp: g('hp'),
+    score: g('score'), wave: g('wave'), lblWave: g('lblWave'), combo: g('combo'), tp: g('tp'),
+    flares: g('flares'), missiles: g('missiles'), bullets: g('bullets'), special: g('special'), special2: g('special2'), heatBar: g('heatBar'), heatLbl: g('lblHeat'),
+    banner: g('banner'), sidebar: g('wingSidebar'),
     wPull: g('w_pull'), wMissile: g('w_missile'), wHighG: g('w_highg'), wStealth: g('w_stealth'), wLock: g('w_lock'), wDrone: g('w_drone'),
     vignette: g('vignette'), dmg: g('dmg'), flash: g('flash'),
-    bossbar: g('bossbar'), bossfill: g('bossfill'),
-    abIndicator: g('abIndicator'), heatBar: g('heatBar'), heatLbl: g('lblHeat'),
-    lblWave: g('lblWave'), tbSpc: g('tb-spc'), tbSpc2: g('tb-spc2'), touch: g('touchControls'), pilotTag: g('pilotTag'),
-    bossLabel: document.querySelector('#bossbar .bosslabel'),
+    bossbar: g('bossbar'), bossfill: g('bossfill'), bossLabel: document.querySelector('#bossbar .bosslabel'),
+    tbSpc: g('tb-spc'), tbSpc2: g('tb-spc2'), touch: g('touchControls'),
   };
 }
 function tog(e, on) { e.classList.toggle('show', !!on); }
@@ -194,7 +121,7 @@ export function showBanner(text) {
 }
 /** A new objective in large letters. */
 export function showObjective(text, phase, total) {
-  putText(g('calloutHead'), t('objective.new') + (total > 1 ? '   ' + phase + '/' + total : ''));
+  putText(g('calloutHead'), t('objective.new') + (total > 1 ? ' ' + phase + '/' + total : ''));
   putText(g('calloutText'), text);
   g('callout').classList.add('show'); calloutT = 3;
 }
@@ -233,16 +160,15 @@ function updateWingmanSidebar() {
   if (!el.sidebar) return;
   if (!wingmen.length) { el.sidebar.classList.remove('visible'); return; }
   el.sidebar.classList.add('visible');
-  // F3 wingman-wheel: active flight-ORDER badge — a persistent child 0 (wingman rows follow at 1..n), patched
-  // in place and excluded from the count-driven row rebuild below. Order read from player.wingOrder (|| FREE).
+  // the first child is the order they fly under, then comes a row for each
   let badge = el.sidebar.firstElementChild;
-  if (!badge || badge.className !== 'wing-order') {
-    badge = document.createElement('div'); badge.className = 'wing-order';
+  if (!badge || !badge.classList.contains('order')) {
+    badge = document.createElement('div'); badge.className = 'order';
     el.sidebar.insertBefore(badge, el.sidebar.firstChild);
   }
   const ord = player.wingOrder || 'FREE';
-  putText(badge, '◆ ' + t('wing.order.' + ord.toLowerCase()));
-  putStyle(badge, 'color', ord === 'ENGAGE' ? '#ff6a4d' : ord === 'COVER' ? '#ffd24d' : ord === 'REGROUP' ? '#6cc8ff' : '#7dffcf');
+  putText(badge, t('wing.order.' + ord.toLowerCase()));
+  badge.classList.toggle('now', fresh('order', ord));
   // Rebuild wingman rows only when the count changes; otherwise just patch text/style. (Badge is child 0.)
   if (el.sidebar.children.length - 1 !== wingmen.length) {
     while (el.sidebar.children.length > 1) el.sidebar.removeChild(el.sidebar.lastChild);
@@ -258,32 +184,45 @@ function updateWingmanSidebar() {
     if (row.className !== cls) row.className = cls;
     const hp = w.alive ? clamp(w.hp / w.maxHp * 100, 0, 100) : 0;
     let sub;
-    if (w.cca) sub = (w.jetName || '?') + ' · ' + t('hud.exp') + ' ' + Math.max(0, Math.ceil(w.expire || 0)) + t('hud.sec');
+    if (w.cca) sub = t('hud.exp') + ' ' + Math.max(0, Math.ceil(w.expire || 0)) + t('hud.sec');
     else if (!w.alive) sub = t('hud.rtb') + ' ' + Math.max(0, Math.ceil(w.rtb)) + t('hud.sec');
-    else sub = (w.jetName || '?') + (w.flares != null ? ' · ★' + w.flares : '');
+    else sub = '';
     putText(row.children[0], w.name);
     putText(row.children[1], sub);
     putStyle(row.children[2].children[0], 'width', hp.toFixed(1) + '%');
   }
 }
-function updateAwacsHud() {
-  const box = g('awacsHud'); if (!box) return;
-  const show = game.state === 'playing' && !game.paused && !rangeRun;
-  putStyle(box, 'display', show ? 'flex' : 'none');
-  if (!show) return;
-  for (const [key, id] of AWACS_CHIPS) {
-    const rem = Math.max(0, (AWACS_USES_MAX[key] || 0) - (awacsUses[key] || 0));
-    const c = g('awacsUses' + id); if (c) putText(c, '×' + rem);
-    const cd = AWACS_COOLDOWNS[key] || 0, last = awacsLast[key] || 0;
-    const left = last > 0 ? Math.max(0, cd - (run.time - last)) : 0;
-    const k = g('awacsCost' + id); if (k) putText(k, left > 0 ? Math.ceil(left) + 's' : cd + 's');
-  }
-}
 const AWACS_CHIPS = [['strike', 'Strike'], ['resupply', 'Resupply'], ['jam', 'Jam']];
+/* Support calls: how many are left of each, and the seconds until the next one. */
+function updateAwacsHud() {
+  putStyle(g('awacsHud'), 'display', rangeRun ? 'none' : '');
+  let waiting = false;
+  for (const [key, id] of AWACS_CHIPS) {
+    const last = awacsLast[key] || 0, left = last > 0 ? Math.max(0, (AWACS_COOLDOWNS[key] || 0) - (run.time - last)) : 0;
+    putText(g('awacsUses' + id), '×' + Math.max(0, (AWACS_USES_MAX[key] || 0) - (awacsUses[key] || 0)));
+    putText(g('awacsCost' + id), left > 0 ? Math.ceil(left) + t('hud.sec') : '');
+    g('awacs' + id).classList.toggle('now', left > 0);
+    waiting ||= left > 0;
+  }
+  g('awacsHud').classList.toggle('now', waiting);
+}
 /** @param {SpecialSlot} st */
-function specialChipText(st) {
-  if (!st.id) return t('hud.noSpecial');
-  return jetText(JETS.find(j => j.id === st.id), 'ability') + ' \u25B8 ' + (st.cd <= 0 ? t('hud.ready') : Math.ceil(st.cd) + t('hud.sec'));
+function showSpecial(row, st) {
+  const ready = !!st.id && st.cd <= 0;
+  putText(row.children[0], st.id ? jetText(JETS.find(j => j.id === st.id), 'ability') : t('hud.noSpecial'));
+  putText(row.children[1], !st.id ? '' : ready ? t('hud.ready') : Math.ceil(st.cd) + t('hud.sec'));
+  row.classList.toggle('ready', ready);
+  return ready;
+}
+/* The hull is the jet itself, which empties from the nose down; its shield is a line around it. */
+let hullShape = '';
+function showHull() {
+  const { shape } = player.jet, left = clamp(player.hp / player.maxHp * 100, 0, 100);
+  if (shape !== hullShape) { hullShape = shape; for (const path of el.hull.querySelectorAll('path')) path.setAttribute('d', outline(shape)); }
+  putVar(el.hull, '--hp', left.toFixed(1) + '%');
+  putVar(el.hull, '--shield', clamp(player.shield / player.maxShield * 100, 0, 100).toFixed(1));
+  putText(el.hp, Math.ceil(left));
+  el.hull.classList.toggle('low', lowHull());
 }
 const beepIn = { ground: 0, incoming: 0, locking: 0 };   // seconds until a warning may sound again
 /* A warning repeats for as long as its cause lasts. */
@@ -292,31 +231,14 @@ function beep(name, on, every, dt, ...how) {
   if (on && beepIn[name] <= 0) { audio[name](...how); beepIn[name] = every; }
 }
 export function updateDom(dt, hudView) {
-  putStyle(el.hp, 'width', clamp(player.hp / player.maxHp * 100, 0, 100).toFixed(1) + '%');
-  putStyle(el.shd, 'width', clamp(player.shield / player.maxShield * 100, 0, 100).toFixed(1) + '%');
-  putStyle(el.thr, 'width', clamp(player.throttle * 100, 0, 100).toFixed(1) + '%');
-  putStyle(el.abIndicator, 'display', player.afterburning ? 'inline-block' : 'none');
-  const kt = hudView.kt, altFt = hudView.altFt;
-  const sd = speedDisplay(kt, settings.unitSystem), ad = altDisplay(altFt, settings.unitSystem);
-  putText(el.spd, sd.value);
-  putText(el.alt, ad.value);
-  // INSTRUMENT SEAM: publish normalized flight state so per-skin CSS gauges (analog needles,
-  // blueprint dials, flat arcs) render the same numbers the bl-panel readouts show. CSS derives
-  // sweep angles from the *-frac via calc(); altimeter hands need real periodic angles, so we
-  // hand those over precomputed. Set on the #hud root so it cascades to every instrument widget.
-  if (el.hudRoot) {
-    const m = hudView.inst;
-    const r = el.hudRoot;
-    putVar(r, '--spd-frac', m.spdFrac.toFixed(3));
-    putVar(r, '--alt-frac', m.altFrac.toFixed(3));
-    putVar(r, '--spd-deg', m.spdDeg.toFixed(1) + 'deg');
-    putVar(r, '--thr-deg', m.thrDeg.toFixed(1) + 'deg');
-    putVar(r, '--alt-deg', m.altDeg.toFixed(1) + 'deg');
-    putVar(r, '--alt-deg-k', m.altDegK.toFixed(1) + 'deg');
-  }
+  showHull();
+  putText(el.thr, Math.round(clamp(player.throttle, 0, 1) * 100) + '%');
+  putStyle(el.abIndicator, 'display', player.afterburning ? '' : 'none');
+  putText(el.spd, speedDisplay(hudView.kt, settings.unitSystem).value);
+  putText(el.alt, altDisplay(hudView.altFt, settings.unitSystem).value);
   const score = rangeRun ? rangeScore(run.kills, rangeRun.sweeps) : player.score;
   putText(el.score, score.toLocaleString());
-  if (el.tp) { putText(el.tp, rangeRun ? run.kills : Math.floor(player.tp).toLocaleString()); putStyle(el.tp, 'color', !rangeRun && player.tp >= 120 ? '#ffe14d' : ''); }
+  putText(el.tp, rangeRun ? run.kills : Math.floor(player.tp).toLocaleString());
   if (rangeRun) { putText(el.wave, rangeRun.pass + '/' + RANGE_PASSES); putText(el.lblWave, t('range.pass')); }
   else if (game.campaignMode && missionSeq) { putText(el.wave, (missionSeq.idx + 1) + '/' + missionSeq.phases.length); putText(el.lblWave, t('hud.phase')); }
   else if (run.mode === 'bossRush') { putText(el.wave, Math.min(run.boss + 1, BOSS_LEVELS.length) + '/' + BOSS_LEVELS.length); putText(el.lblWave, t('bossrush.boss')); }
@@ -329,42 +251,25 @@ export function updateDom(dt, hudView) {
   }
   putText(el.flares, player.flares);
   putText(el.missiles, player.missiles);
-  if (player.noCannon) { putText(el.bullets, '\u2014'); putStyle(el.bullets, 'color', '#6cf2c8'); }
-  else { putText(el.bullets, player.bullets); putStyle(el.bullets, 'color', player.bullets <= 80 ? '#ff8c2b' : ''); }
-  putStyle(el.missiles, 'color', player.missiles <= 0 ? '#ff394b' : '');
-  if (el.heatBar) {
-    if (player.noCannon) putStyle(el.heatBar, 'display', 'none');
-    else {
-      const heat = clamp(player.gunHeat || 0, 0, 1), locked = !!player.gunLocked;
-      putStyle(el.heatBar, 'display', '');
-      putVar(el.heatBar, '--heat', heat.toFixed(3));
-      putVar(el.heatBar, '--rearm', '' + HEAT.rearm);
-      el.heatBar.classList.toggle('warm', heat > 0.55 && heat <= 0.82);
-      el.heatBar.classList.toggle('hot', heat > 0.82);
-      el.heatBar.classList.toggle('locked', locked);
-      const lbl = t(locked ? 'hud.overheat' : 'hud.gunHeat');
-      if (el.heatLbl && el.heatLbl.textContent !== lbl) el.heatLbl.textContent = lbl;
-    }
-  }
-  const s1 = player.special, ready = !!s1.id && s1.cd <= 0;
-  putText(el.special, specialChipText(s1));
-  el.special.classList.toggle('ready', ready);
-  if (el.tbSpc) el.tbSpc.classList.toggle('ready', ready);
-  if (el.special2) {
-    const s2 = player.special2;
-    const equipped = !!s2.id;
-    putStyle(el.special2, 'display', equipped ? '' : 'none');
-    if (equipped) {
-      putText(el.special2, specialChipText(s2));
-      el.special2.classList.toggle('ready', s2.cd <= 0);
-    }
-    const tb2 = el.tbSpc2;
-    if (tb2) { putStyle(tb2, 'display', (equipped && isTouchEnabled) ? '' : 'none'); tb2.classList.toggle('ready', equipped && s2.cd <= 0); }
-  }
+  putText(el.bullets, player.noCannon ? '\u2014' : player.bullets);
+  el.bullets.parentElement.classList.toggle('low', !player.noCannon && player.bullets <= 80);
+  el.missiles.parentElement.classList.toggle('none', player.missiles <= 0);
+  const heat = clamp(player.gunHeat || 0, 0, 1), jammed = !!player.gunLocked;
+  putStyle(el.heatBar, 'display', player.noCannon ? 'none' : '');
+  putVar(el.heatBar, '--heat', heat.toFixed(3));
+  putVar(el.heatBar, '--rearm', '' + HEAT.rearm);
+  el.heatBar.classList.toggle('now', heat > 0.35 || jammed);
+  el.heatBar.classList.toggle('hot', heat > 0.82);
+  el.heatBar.classList.toggle('locked', jammed);
+  putText(el.heatLbl, t(jammed ? 'hud.overheat' : 'hud.gunHeat'));
+
+  el.tbSpc.classList.toggle('ready', showSpecial(el.special, player.special));
+  const second = !!player.special2.id;
+  putStyle(el.special2, 'display', second ? '' : 'none');
+  putStyle(el.tbSpc2, 'display', second && isTouchEnabled ? '' : 'none');
+  el.tbSpc2.classList.toggle('ready', showSpecial(el.special2, player.special2) && second);
   updateWingmanSidebar();
-  if (el.touch) {
-    el.touch.classList.toggle('no-wing', !firstAliveWingman());
-  }
+  el.touch.classList.toggle('no-wing', !firstAliveWingman());
   tog(el.wStealth, player.stealth);
   tog(el.wHighG, player.highG);
   tog(el.wPull, player.gpws); beep('ground', player.gpws, 0.5, dt);
@@ -374,9 +279,8 @@ export function updateDom(dt, hudView) {
   const lockedNow = !!(player.lockedTarget && player.lockedTarget.alive && player.lockProgress >= 1);
   const acquiringNow = !lockedNow && player.lockTarget && player.lockTarget.alive && player.lockProgress > 0.02;
   tog(el.wLock, lockedNow || acquiringNow);
-  if (lockedNow) { putText(el.wLock, t('hud.targetLocked')); putStyle(el.wLock, 'color', '#ff394b'); }
-  else if (acquiringNow) { putText(el.wLock, t('hud.acquiring') + ' ' + Math.round(player.lockProgress * 100) + '%'); putStyle(el.wLock, 'color', '#ffe14d'); }
-  el.hpbar.classList.toggle('low', lowHull());
+  if (lockedNow) { putText(el.wLock, t('hud.targetLocked')); putStyle(el.wLock, 'color', 'rgb(var(--danger-rgb))'); }
+  else if (acquiringNow) { putText(el.wLock, t('hud.acquiring') + ' ' + Math.round(player.lockProgress * 100) + '%'); putStyle(el.wLock, 'color', ''); }
 
   const boss = enemies.find(e => e.alive && e.kind.boss);
   if (boss) {
@@ -398,7 +302,6 @@ export function updateDom(dt, hudView) {
   putStyle(el.dmg, 'opacity', clamp(feedback.damage / 0.5, 0, 1).toFixed(2));
   putStyle(el.flash, 'opacity', (feedback.flash * 0.5).toFixed(2));
   updateAwacsHud();
-  if (el.pilotTag) putStyle(el.pilotTag, 'display', (game.state === 'playing' && !game.paused && meta) ? 'flex' : 'none');
 }
 
 const COMMS_TONE = { ovl: 'info', wing: 'ok', ally: 'ok', hq: 'primary', enemy: 'danger', boss: 'boss' };
@@ -465,10 +368,9 @@ export function afterMissionIntro(fn) { if (missionIntroT > 0) missionIntroAfter
 /** @param {Operation} op @param {Level} lvl */
 export function showMissionIntro(op, idx, lvl) {
   const box = g('missionIntro'); if (!box || !op || !lvl) return;
-  putText(g('miOp'), t(op.nameKey));
-  putText(g('miNum'), tf('campaign.sectorN', { n: pad2(idx + 1) }) + '  ·  ' + t('campaign.type.' + lvl.type));
-  putText(g('miName'), t(lvl.nameKey));
-  putText(g('miCond'), [t(op.theaterKey), ...condLabel(lvl)].join('  ·  '));
+  putText(g('miName'), t(lvl.nameKey)); putVar(g('miName'), '--len', letters(t(lvl.nameKey)));
+  putText(g('miOp'), t(op.nameKey) + ', ' + tf('campaign.sectorN', { n: idx + 1 }));
+  putText(g('miCond'), [t(op.theaterKey), ...condLabel(lvl)].join(', '));
   replayClass(box, 'show');
   missionIntroT = 3.8; missionIntroAfter = null;
 }

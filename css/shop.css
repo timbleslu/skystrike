@@ -1,0 +1,63 @@
+/* Research between two waves or missions, the wingman's jet, and the upgrades that stay. */
+#upgrade,#wingpick{position:fixed;inset:0;z-index:66;display:none;padding:calc(1.6rem + var(--safe-t)) var(--right) var(--foot) var(--left);background:rgba(var(--alt-rgb),.9)}
+#upgrade.show{display:flex;flex-direction:column;gap:1rem}
+:root:has(:is(#upgrade,#wingpick).show) :is(#hud,#h2d,#touchControls){visibility:hidden}
+#upgrade .head{display:flex;align-items:baseline;gap:2.4rem}
+#upgrade h2,#wingpick h2{font-size:1.9rem;line-height:1.1}
+#upgrade .rp{margin-left:auto;color:var(--ghost)}
+#rpval{font-size:1.9rem;line-height:1;color:var(--paint)}
+#upgrade .tail{display:flex;align-items:flex-end;gap:2rem}
+#upgrade .tail .go{margin-left:auto}
+#upgrade .hints{flex:1;font-size:.88rem;line-height:1.4;max-width:46rem}
+#draftBar{display:flex;align-items:center;gap:1.6rem;margin-top:.3rem}
+#draftPin.active{color:var(--squad);font-weight:700}
+#techReroll{flex:none;text-decoration:underline;text-underline-offset:.3em;padding:.4rem 0}
+#techReroll:disabled{opacity:.4}
+#techDeploy{flex:none}
+#techgrid{flex:1;min-height:0;overflow:auto;position:relative;touch-action:none;cursor:grab;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#techcanvas{position:relative;margin:0 auto}
+#techcanvas svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#techcanvas path{fill:none;stroke:rgba(var(--paint-rgb),.2);stroke-width:2}
+#techcanvas .near{stroke:rgba(var(--paint-rgb),.55)}
+#techcanvas .lit{stroke:var(--paint);stroke-width:3}
+.tnode{position:absolute;width:11.5rem;min-height:7.4rem;padding:.65rem .75rem;font-size:.78rem;line-height:1.35;background:#132638;color:var(--ghost)}
+.tnode b{display:block;font-size:.92rem;line-height:1.2;margin-bottom:.25rem;color:inherit}
+.tnode span{display:block;margin-top:.35rem;font-weight:700}
+.tnode:not(.bought,.avail){color:#93a4ae}
+.tnode.bought{color:var(--paint);box-shadow:inset 0 3px var(--paint)}
+.tnode.avail{cursor:pointer;color:var(--paint)}
+.tnode.cantafford span{color:var(--hostile)}
+.tnode.offered,.armory-grid .avail{background:var(--paint);color:var(--altitude)}
+.tnode.offered.cantafford{background:#a9b6bd}
+.tnode.offered.cantafford span{color:#8c1a10}
+.tnode:is(.offered.avail,.armory-grid .avail):hover{background:#fff}
+.tnode.pinned{box-shadow:0 0 0 3px var(--squad)}
+.armory-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(13rem,1fr));gap:.8rem}
+.armory-grid .tnode{position:static;width:auto}
+#wingpick{z-index:70;background:var(--altitude);overflow-y:auto}
+#wingpick.show{display:block}
+#wpGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(11rem,1fr));gap:1.4rem;margin:1.8rem 0}
+.wp-jet{text-align:center;color:var(--ghost)}
+.wp-jet .sil{width:5rem;height:5rem;margin:0 auto .7rem}
+.wp-jet b{display:block;color:var(--paint)}
+.wp-jet:hover{color:var(--paint)}
+
+#meta .head{display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem 1.8rem;padding-top:.8rem}
+#meta h2{font-size:1.9rem}
+#metaNav{margin-left:auto}
+#meta.show{display:flex;flex-direction:column;gap:1rem;padding-bottom:0}
+#metaGrid{flex:1;min-height:0;padding-bottom:var(--foot);display:grid;grid-template-columns:repeat(3,1fr);gap:0 2.6rem;align-content:start}
+.perk{padding:1rem 0 1.1rem;border-top:1px solid var(--line);display:flex;flex-direction:column}
+.perk h3{font-size:1.05rem}
+.perk p{color:var(--ghost);font-size:.9rem;margin:.2rem 0 .7rem}
+.perk .steps{display:flex;gap:.3rem;margin-bottom:.55rem}
+.perk .steps i{width:1.7rem;height:.35rem;background:rgba(var(--paint-rgb),.24)}
+.perk .steps .on{background:var(--paint)}
+.perk button{align-self:flex-start;font-weight:700;padding:.3rem 0;border-color:var(--squad)}
+.perk.poor button{color:var(--ghost);border-color:var(--line);font-weight:400}
+.perk .note{color:var(--ghost);font-size:.9rem;padding:.3rem 0}
+.perk.locked h3{color:var(--ghost)}
+.perk.earned{box-shadow:inset 0 3px var(--squad)}
+@media (max-width:1000px){#metaGrid{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:640px){#upgrade h2{display:none}#metaGrid{grid-template-columns:1fr}#metaNav{margin:.4rem 0 0}#upgrade .head{flex-wrap:wrap;gap:.2rem 1.4rem}#upgrade .rp{order:-1;margin:0;flex:0 0 100%}#upgrade .tail{flex-direction:column;align-items:stretch;gap:.6rem}#wpGrid{grid-template-columns:repeat(3,1fr);gap:1rem .4rem}}
+@media (max-height:500px){#upgrade{padding-top:calc(.6rem + var(--safe-t));padding-bottom:calc(.6rem + var(--safe-b))}#upgrade.show{gap:.5rem}#techhint{display:none}#upgrade h2{font-size:1.4rem}#metaHint{display:none}#meta.show{gap:.6rem}#meta .head{padding-top:.3rem}#wingpick .quiet{display:none}#wpGrid{grid-template-columns:repeat(6,1fr);gap:.9rem .5rem;margin:.9rem 0}.wp-jet{font-size:.85rem}.wp-jet .sil{width:3.4rem;height:3.4rem;margin-bottom:.3rem}}

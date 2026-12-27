@@ -1,4 +1,4 @@
-/* A phone's screen at the busiest moment of a fight: on every size, in every language, button layout and menu look, nothing covers
+/* A phone's screen at the busiest moment of a fight: on every size, in every language, button layout and amount of detail, nothing covers
    anything else and nothing lies under the notch. */
 import { launchGame, report } from './lib/boot.mjs';
 import { crowded, PHONE, resize, SIZES } from './lib/screen.mjs';
@@ -15,19 +15,18 @@ await page.evaluate(() => {
   spawnEnemy('boss');
   stepFrames(5);
 });
-// The standard look writes in the font of the device. This is a wide one: what fits in it fits in the others.
-const LOOKS = ['EN', 'ZH', 'KO'].flatMap(lang => ['right', 'left', 'compact'].map(layout => ({ lang, layout, skin: 'standard' })))
-  .concat(['futuristic', 'analog', 'manual', 'flat', 'blueprint'].flatMap(skin => ['right', 'left'].map(layout => ({ lang: 'EN', layout, skin }))));
+// Chinese and Korean are written in a font of the device. This is a wide one: what fits in it fits in the others.
+await page.evaluate(() => document.documentElement.style.setProperty('--text', "'DejaVu Sans',Verdana"));
+const LOOKS = ['EN', 'ZH', 'KO'].flatMap(lang => ['right', 'left', 'compact'].flatMap(layout => ['standard', 'full'].map(detail => ({ lang, layout, detail }))));
 const checks = [];
 for (const [n, size] of Object.keys(SIZES).entries()) {
   await resize(page, size);
   const found = new Set();
   for (const look of LOOKS) {
-    await page.evaluate(({ lang, layout, skin }) => {
+    await page.evaluate(({ lang, layout, detail }) => {
       changeSetting('lang', lang);
       changeSetting('buttonLayout', layout);
-      applySkin(skin);
-      for (const font of ['--disp', '--mono']) document.documentElement.style.setProperty(font, skin === 'standard' ? "'DejaVu Sans',Verdana" : '');
+      changeSetting('hudDetail', detail);
       Object.assign(player, { hp: player.maxHp, invuln: 9, score: 1234560, tp: 1234, combo: 12, stealthField: 9 });
       player.streak = { count: 14, mult: 2.5, t: run.time, tierUp: false };
       game.wave = 12;
@@ -44,18 +43,29 @@ for (const [n, size] of Object.keys(SIZES).entries()) {
     for (const pair of await crowded(page)) found.add(`${pair} (${Object.values(look).join(' ')})`);
     await page.evaluate(() => {   // a new objective in the campaign, which follows the banner in the same place
       for (const id of ['w_pull', 'w_missile', 'banner']) g(id).classList.remove('show');
-      showObjective(`${t('mission.strike')}  2:30  ·  ${tf('mission.strike.left', { n: 4 })}`, 2, 4);
+      showObjective(`${t('mission.strike')}, 2:30, ${tf('mission.strike.left', { n: 4 })}`, 2, 4);
     });
     for (const pair of await crowded(page)) found.add(`${pair} (${Object.values(look).join(' ')}, objective)`);
-    await page.evaluate(() => hideObjective());
+    for (const [when, show] of Object.entries({
+      'mission name': () => {
+        hideObjective();
+        const all = OPERATIONS.flatMap(op => op.levels.map((level, i) => [op, i, level]));
+        showMissionIntro(...all.reduce((a, b) => letters(t(a[2].nameKey)) >= letters(t(b[2].nameKey)) ? a : b));
+      },
+      'the end': () => { hideMissionIntro(); showOutroStamp(false, 'fail.convoyLost'); },
+    })) {
+      await page.evaluate(show);
+      for (const pair of await crowded(page)) found.add(`${pair} (${Object.values(look).join(' ')}, ${when})`);
+    }
+    await page.evaluate(() => hideOutroStamp());
   }
   await shoot(`touch-hud-${n}.png`);
   checks.push([`${size}: nothing in the way${[...found].map(pair => '\n         ' + pair).join('')}`, !found.size]);
 }
 const shown = await page.evaluate(() => {
   const seen = [], look = () => seen.push(['banner', 'callout'].filter(id => g(id).classList.contains('show') && g(id).offsetHeight).join() || 'nothing');
-  showBanner('PHASE CLEAR');
-  showObjective('DESTROY THE SITE', 2, 4);
+  showBanner('Phase clear');
+  showObjective('Destroy the site', 2, 4);
   for (let i = 0; i <= 330; i++) { if ([0, 130, 280, 330].includes(i)) look(); updateDom(1 / 60, hudViewState()); }
   return seen.join(' - ');
 });

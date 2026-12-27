@@ -9,7 +9,7 @@ import { jetText, t } from './i18n.js';
 import { H, h2d, W } from './engine.js';
 import { fmtClock } from './missions.js';
 import { hudScaleAt } from './hud.js';
-import { el, g, showBanner } from './ui-hud.js';
+import { el, showBanner } from './ui-hud.js';
 import { launchBlocked } from './ui-hangar.js';
 import { showDebrief, startGame } from './ui-flow.js';
 import { setTxt } from './ui-settings.js';
@@ -17,8 +17,6 @@ import { rangeRun } from './range.js';
 
 export function startRange() {
   if (game.state !== 'hangar' || launchBlocked()) return;
-  g('modeChoice').classList.remove('show');
-  settings.opMode = false;
   startGame(settings.selectedJet, 'range');
 }
 /* The flight has begun. */
@@ -32,31 +30,21 @@ export function finishRange() {
   el.banner.classList.remove('show');
   sound.stopEngine();
   h2d.clearRect(0, 0, W, H);
-  g('gameover').querySelector('.gowrap').classList.add('range-result');
-  setTxt('go_pilot', jetText(player.jet, 'name'));
-  setTxt('go_score', score.toLocaleString());
-  setTxt('go_best', Math.max(score, best).toLocaleString());
-  setTxt('goLblWave', t('range.sweeps'));
-  setTxt('go_wave', r.sweeps + '/' + RANGE_PASSES);
-  setTxt('goLblKills', t('range.targets'));
-  setTxt('go_kills', run.kills + '/' + RANGE_PASSES * 3);
-  setTxt('goLblAcc', t('range.accuracy'));
-  showDebrief(t(score > best ? 'range.record' : 'range.complete'), true, true, RANGE_SECONDS);
+  showDebrief({
+    lead: score.toLocaleString(), result: t(score > best ? 'range.record' : 'range.complete'), again: true,
+    stats: [['jet', t('range.name'), jetText(player.jet, 'name')], ['wave', t('range.sweeps'), r.sweeps + '/' + RANGE_PASSES], ['kills', t('range.targets'), run.kills + '/' + RANGE_PASSES * 3],
+      ['acc', t('range.accuracy'), (run.shots ? Math.round(run.hits / run.shots * 100) : 0) + '%'], ['time', t('go.time'), fmtClock(RANGE_SECONDS)]],
+    best: t('hangar.best') + ' ' + Math.max(score, best).toLocaleString(),
+  });
 }
-export function leaveRange() {
-  g('gameover').querySelector('.gowrap').classList.remove('range-result', 'win');
-  setTxt('goLblWave', t('go.wave'));
-  setTxt('goLblKills', t('go.kills'));
-  setTxt('goLblAcc', t('go.accuracy'));
-  setTxt('lblRd', t('hud.rd'));
-}
+export function leaveRange() { setTxt('lblRd', t('hud.rd')); }
 
 /** The range's part of the column under the pause button: stage and clock, the time left in this pass, the three targets. */
 export function rangeReadout() {
   const r = rangeRun, left = RANGE_SECONDS - r.elapsed;
   const label = r.hits === 3 ? t('range.bonus') : t('range.stage' + rangeStage(r.pass));
   return /** @type {import('./readouts.js').Task} */ ({
-    texts: [[label + '   ' + fmtClock(left), left <= 10 ? 'warn' : 'ink']],
+    texts: [[label, 'ink'], [fmtClock(left), left <= 10 ? 'warn' : 'ink']],
     bar: [clamp(r.pass - r.elapsed / RANGE_PASS_SECONDS, 0, 1), r.hits === 3 ? 'ok' : 'primary'],
     pips: [1, 2, 3].map(n => [r.hits >= n ? 1 : 0, 'ok']),
   });

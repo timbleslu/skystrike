@@ -9,8 +9,10 @@ import { feedback } from './feedback.js';
 import { ASSET, buildCrate, buildMissileMesh, disposeGroup, gfxTier, glowTex, holoTint, makeMarker, scene, surfaceH } from './engine.js';
 import { inCloud } from './weather.js';
 import { spawnMissileTrail, spawnSmoke, spawnTrail } from './effects.js';
-import { playerRibbons, ribbonEmit } from './trails.js';
+import { playerRibbons, ribbonEmit, trailSmoke } from './trails.js';
 import { SHAPES } from './airframes.js';
+import { dressForSquadron } from './markings.js';
+import { squadColour } from './squadron.js';
 import { ALLY_GREEN, animEngines, buildAlly, buildEnemy, buildHeroJet, buildJet, buildWingman } from './models.js';
 import { jetPaint } from './meta.js';
 import { allies, barrageShells, bombs } from './missions.js';
@@ -115,11 +117,16 @@ function drawEnemy(e, look, dt, worldDt) {
 
 /* ---------------- friends ---------------- */
 
+const FRIEND = 0x8fd8ff;
+/* A won mission ends with smoke in the squadron's colour. */
+const wonSmoke = () => game.ending?.kind === 'win' && squadColour();
 /** @param {Wingman} w @param {Look} look */
 function drawWingman(w, look, dt, worldDt) {
   swell(w, look, worldDt, 0.1, 0.12);
   animEngines(look.model, 0.85);
-  if (!inCloud(look.place.position)) leave(look, 'trail', 0.06, worldDt, w.vel, at => spawnTrail(at, w.cca ? 0x49b6ff : 0x2dffb0, 0.3));
+  const { position } = look.place, smoke = wonSmoke();
+  if (!w.cca) trailSmoke(wingmen.indexOf(w) + 1, position, smoke);
+  if (!smoke && !inCloud(position)) leave(look, 'trail', 0.06, worldDt, w.vel, at => spawnTrail(at, w.cca ? 0x49b6ff : FRIEND, 0.3));
 }
 /* A friendly unit smokes once it has lost some health, and burns when little is left. Its light hangs above it. */
 /** @param {Ally} a @param {Look} look */
@@ -188,7 +195,7 @@ function drawLoot(l, { model }, dt) {
 
 /* The jet in its paint, with the fire at its gun. Only paint the pilot owns: any other can be looked at in the hangar, not flown. */
 function buildPlayer({ jet }) {
-  const paint = jetPaint(jet), model = buildHeroJet(paint.color, paint.accent, SHAPES[jet.shape], { skin: paint });
+  const paint = jetPaint(jet), model = buildHeroJet(paint.color, paint.accent, SHAPES[jet.shape], { skin: paint, dress: dressForSquadron });
   const muzzle = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffd76a, blending: THREE.AdditiveBlending, transparent: true, opacity: 0.95, depthWrite: false, fog: false }));
   muzzle.position.z = -14;
   model.add(muzzle);
@@ -208,8 +215,9 @@ export function drawPlayer(dt) {
   ribbonEmit(rb.tipR, from.copy(pos).addScaledVector(right, span), rb.tipK);
   // contrails: at full burner, and always in the cold air up high
   const hot = boost ? 1 : (throttle > 0.95 && player.speed > stats.maxSpeed * 0.92) ? 0.55 : 0;
-  const high = clamp((pos.y - 3000) / 900, 0, 1) * 0.8;
-  rb.conK += (Math.max(hot, high) - rb.conK) * Math.min(1, dt * 3);
+  const high = clamp((pos.y - 3000) / 900, 0, 1) * 0.8, smoke = wonSmoke();
+  trailSmoke(0, from.copy(pos).addScaledVector(back, 12), smoke);
+  rb.conK += ((smoke ? 0 : Math.max(hot, high)) - rb.conK) * Math.min(1, dt * 3);
   ribbonEmit(rb.conL, from.copy(pos).addScaledVector(right, -3).addScaledVector(back, 10), rb.conK);
   ribbonEmit(rb.conR, from.copy(pos).addScaledVector(right, 3).addScaledVector(back, 10), rb.conK);
 

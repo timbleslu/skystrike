@@ -848,24 +848,7 @@ export function stealthWon(m) {
   return reconWon(m);
 }
 
-/* ---------------- HUD instruments + units ---------------- */
-// Full scale: 1000 kt airspeed, 20000 ft altitude arc. Angles pre-clamped so the CSS only rotates.
-export function instrumentState(kt, altFt, throttle) {
-  kt = Math.max(0, kt | 0);
-  altFt = Math.max(0, altFt | 0);
-  const thr = Math.min(1, Math.max(0, +throttle || 0));
-  const spdFrac = Math.min(1, kt / 1000);
-  const altFrac = Math.min(1, altFt / 20000);
-  return {
-    spdKt: kt, altFt: altFt,
-    spdFrac: spdFrac, altFrac: altFrac, thrFrac: thr,
-    spdDeg: spdFrac * 240 - 120,
-    thrDeg: thr * 270 - 135,
-    altDeg: (altFt % 1000) / 1000 * 360,     // hundreds hand: 1 rev / 1000 ft
-    altDegK: (altFt % 10000) / 10000 * 360,  // thousands hand: 1 rev / 10000 ft
-  };
-}
-
+/* ---------------- units ---------------- */
 // The sim carries knots + feet; the readout is mph/ft (imperial, default) or kph/m (metric).
 const KT_TO_MPH = 1.15078, KT_TO_KPH = 1.852, FT_TO_M = 0.3048;
 export function speedDisplay(kt, system) {

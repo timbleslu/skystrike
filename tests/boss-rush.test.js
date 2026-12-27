@@ -52,7 +52,7 @@ if (count) {
 
 // The four named aces in the order of the war, each in the weather of the mission or of the first phase, until all are down.
 const aces = BOSS_LEVELS.map(({ boss, weather }) => ({ name: t(boss.callsignKey), shape: boss.shape, weather: boss.phases[0].weather || weather, phases: 3 }));
-assert.deepEqual(aces.map(ace => ace.name), ['ROOK', 'MIRAGE', 'HALBERD', 'VESPER']);
+assert.deepEqual(aces.map(ace => ace.name), ['Rook', 'Mirage', 'Halberd', 'Vesper']);
 for (const seed of [1, 2]) {
   const flight = fly(seed, { alone: true, safe: true });
   assert.deepEqual(flight.bosses.map(({ name, shape, weather, phases }) => ({ name, shape, weather, phases })), aces, 'seed ' + seed);

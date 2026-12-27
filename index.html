@@ -3,9 +3,18 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>SKYSTRIKE // ACE PROTOCOL</title>
+<title>Skystrike</title>
 <link rel="stylesheet" href="vendor/fonts/fonts.css">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/hangar.css">
+<link rel="stylesheet" href="css/squadron.css">
+<link rel="stylesheet" href="css/campaign.css">
+<link rel="stylesheet" href="css/quick.css">
+<link rel="stylesheet" href="css/debrief.css">
+<link rel="stylesheet" href="css/shop.css">
+<link rel="stylesheet" href="css/settings.css">
+<link rel="stylesheet" href="css/flight.css">
+<link rel="stylesheet" href="css/title.css">
 <!-- Every file js/boot.js pulls in, so the browser fetches them all at once. tests/modules.test.js keeps this list right. -->
 <link rel="modulepreload" href="vendor/three.module.min.js">
 <link rel="modulepreload" href="vendor/GLTFLoader.js">
@@ -14,6 +23,7 @@
 <link rel="modulepreload" href="js/core.js">
 <link rel="modulepreload" href="js/random.js">
 <link rel="modulepreload" href="js/roster.js">
+<link rel="modulepreload" href="js/silhouettes.js">
 <link rel="modulepreload" href="js/prefs.js">
 <link rel="modulepreload" href="js/content-packs.js">
 <link rel="modulepreload" href="js/state.js">
@@ -27,6 +37,7 @@
 <link rel="modulepreload" href="js/audio.js">
 <link rel="modulepreload" href="js/music.js">
 <link rel="modulepreload" href="js/engine.js">
+<link rel="modulepreload" href="js/backdrop.js">
 <link rel="modulepreload" href="js/weather.js">
 <link rel="modulepreload" href="js/effects.js">
 <link rel="modulepreload" href="js/gfx-textures.js">
@@ -39,6 +50,7 @@
 <link rel="modulepreload" href="js/props.js">
 <link rel="modulepreload" href="js/airframes.js">
 <link rel="modulepreload" href="js/models.js">
+<link rel="modulepreload" href="js/markings.js">
 <link rel="modulepreload" href="js/player.js">
 <link rel="modulepreload" href="js/specials.js">
 <link rel="modulepreload" href="js/enemies/aces.js">
@@ -55,12 +67,15 @@
 <link rel="modulepreload" href="js/enemies/raider.js">
 <link rel="modulepreload" href="js/enemies/rival.js">
 <link rel="modulepreload" href="js/meta.js">
+<link rel="modulepreload" href="js/squadron.js">
 <link rel="modulepreload" href="js/opmap.js">
 <link rel="modulepreload" href="js/missions.js">
 <link rel="modulepreload" href="js/combat.js">
 <link rel="modulepreload" href="js/waves.js">
 <link rel="modulepreload" href="js/hud.js">
+<link rel="modulepreload" href="js/camera.js">
 <link rel="modulepreload" href="js/nav.js">
+<link rel="modulepreload" href="js/ui-shell.js">
 <link rel="modulepreload" href="js/ui-hud.js">
 <link rel="modulepreload" href="js/tutorial.js">
 <link rel="modulepreload" href="js/lessons.js">
@@ -71,6 +86,7 @@
 <link rel="modulepreload" href="js/ui-campaign.js">
 <link rel="modulepreload" href="js/controls.js">
 <link rel="modulepreload" href="js/ui-settings.js">
+<link rel="modulepreload" href="js/ui-squadron.js">
 <link rel="modulepreload" href="js/range.js">
 <link rel="modulepreload" href="js/ui-range.js">
 <link rel="modulepreload" href="js/wingmen.js">
@@ -86,565 +102,370 @@
 <body>
 <canvas id="gl"></canvas>
 <canvas id="h2d"></canvas>
+<div id="vignette" class="overlay"></div>
+<div id="dmg" class="overlay"></div>
+<div id="flash" class="overlay"></div>
 
+<!-- The flight display. What moves with the world is drawn on #h2d (hud.js). -->
 <div id="hud">
-  <div class="panel tl">
-    <div class="barrow" id="hpbar"><span class="lab" id="lblHp" data-i18n="hud.hp">HP</span><div class="meter hp"><div id="hpfill" style="width:100%"></div></div></div>
-    <div class="barrow"><span class="lab" id="lblShd" data-i18n="hud.shd">SHD</span><div class="meter shd"><div id="shfill" style="width:100%"></div></div></div>
-    <div class="barrow inst inst-thr"><span class="lab" id="lblThr" data-i18n="hud.thr">THR</span><div class="meter thr"><div id="thrfill" style="width:60%"></div></div><span class="gauge gauge-thr" aria-hidden="true"><i class="ticks"></i><i class="needle"></i></span><span class="ab-chip" id="abIndicator" style="display:none">AB</span></div>
-  </div>
-  <div class="panel tr">
-    <div class="stat"><span class="lab" id="lblScore" data-i18n="hud.score">Score</span><b id="score">0</b></div>
-    <div class="stat"><span class="lab" id="lblRd" data-i18n="hud.rd">R&amp;D</span><b id="tp">0</b></div>
-    <div class="stat"><span class="lab" id="lblWave">Wave</span><b id="wave">0</b></div>
-    <div class="stat combo"><span class="lab" id="lblCombo" data-i18n="hud.combo">Combo</span><b id="combo"></b></div>
-  </div>
-  <div class="panel bl">
-    <div class="big inst inst-spd"><span class="gauge gauge-spd" aria-hidden="true"><i class="ticks"></i><i class="needle"></i></span><b id="spd">0</b><span class="unit" id="lblSpd">Knots</span></div>
-    <div class="big inst inst-alt"><span class="gauge gauge-alt" aria-hidden="true"><i class="ticks"></i><i class="needle needle-h"></i><i class="needle needle-k"></i></span><b id="alt">0</b><span class="unit" id="lblAlt">Ft</span></div>
-  </div>
-  <div class="panel br">
-    <canvas id="radar" width="170" height="170"></canvas>
-    <div class="ammo">
-      <div><span class="lab" id="lblGun" data-i18n="hud.gun">Gun</span><b id="bullets">800</b></div>
-      <div><span class="lab" id="lblFlares" data-i18n="hud.flares">Flares</span><b id="flares">10</b></div>
-      <div><span class="lab" id="lblMsl" data-i18n="hud.msl">Msl</span><b id="missiles">30</b></div>
-    </div>
-    <div id="heatBar" class="heatbar" aria-hidden="true"><span class="lab" id="lblHeat">GUN HEAT</span><div class="heat-track"><i id="heatFill"></i><i class="heat-rearm"></i></div></div>
-    <div id="awacsHud" class="awacs-hud" style="display:none">
-      <span class="awacs-chip"><span id="awacsLblStrike" data-i18n="awacs.chipStrike"></span><b id="awacsUsesStrike">×1</b><i id="awacsCostStrike">30s</i></span>
-      <span class="awacs-chip"><span id="awacsLblResupply" data-i18n="awacs.chipResupply"></span><b id="awacsUsesResupply">×1</b><i id="awacsCostResupply">26s</i></span>
-      <span class="awacs-chip"><span id="awacsLblJam" data-i18n="awacs.chipJam"></span><b id="awacsUsesJam">×2</b><i id="awacsCostJam">18s</i></span>
-    </div>
-    <div id="special" class="special">ABILITY &#9656; READY</div>
-    <div id="special2" class="special" style="display:none">SLOT 2 &#9656; READY</div>
-    <div id="wingStatus" data-i18n="hud.escort" class="special wing" style="display:none">&#9650; ESCORT</div>
-  </div>
-  <div id="wingSidebar"></div>
-  <div id="pilotTag" class="pilot-tag" style="display:none"><span id="pilotEmblemIcon"></span><span id="pilotCallsignTxt"></span></div>
-
-  <div id="btnPause" data-i18n="hud.pause">&#9881; PAUSE &middot; SETTINGS</div>
-  
+  <button id="btnPause" data-i18n-label="hud.pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg></button>
+  <div id="stars"></div>
   <div id="column">
     <div class="upper">
       <div id="readouts">
-        <div id="bossbar"><div class="bosslabel">&#9670; BOSS</div><div class="bosstrack"><i id="bossfill"></i></div></div>
+        <div id="bossbar"><div class="bosslabel"></div><div class="bosstrack"><i id="bossfill"></i></div></div>
         <div id="task" style="display:none"><div class="texts"></div><div class="bar"><i></i></div><div class="pips"></div></div>
-        <div id="stars"></div>
-        <div id="weatherChip" class="hud-chip"></div>
-        <div id="streakChip" class="hud-chip"></div>
-        <div id="frenzyChip" class="hud-chip"></div>
+        <div id="chips"><span id="weatherChip"></span><span id="streakChip"></span><span id="frenzyChip"></span></div>
         <div id="warns-status">
-          <div id="w_drone" data-i18n="hud.droneSwarm" class="warn red warn--status">&#9888; DRONE SWARM &#9888;</div>
-          <div id="w_highg" data-i18n="hud.highG" class="warn cyan warn--status">HIGH-G PULL</div>
-          <div id="w_stealth" data-i18n="hud.stealthActive" class="warn green warn--status">STEALTH ACTIVE</div>
-          <div id="w_lock" class="warn yellow warn--status">&#9679; TARGET LOCKED</div>
+          <div id="w_drone" data-i18n="hud.droneSwarm" class="warn danger"></div>
+          <div id="w_highg" data-i18n="hud.highG" class="warn"></div>
+          <div id="w_stealth" data-i18n="hud.stealthActive" class="warn ok"></div>
+          <div id="w_lock" class="warn"></div>
         </div>
       </div>
-      <div id="comms" data-tone="info" aria-live="polite"><div class="cm-head"><span class="cm-dot"></span><span id="commsWho"></span></div><div id="commsText"></div></div>
+      <div id="comms" data-tone="info" aria-live="polite"><b id="commsWho"></b><span id="commsText"></span></div>
     </div>
     <div id="alerts">
       <div id="warns-survival">
-        <div id="w_pull" data-i18n="hud.pullUp" class="warn red warn--survival">&#9888; PULL UP &#9888;</div>
-        <div id="w_missile" data-i18n="hud.missileAlert" class="warn orange warn--survival">&#9650; MISSILE ALERT &#9650;</div>
+        <div id="w_pull" data-i18n="hud.pullUp" class="warn"></div>
+        <div id="w_missile" data-i18n="hud.missileAlert" class="warn"></div>
       </div>
       <div id="banner"></div>
       <div id="callout"><div id="calloutHead"></div><div id="calloutText"></div></div>
     </div>
   </div>
-  <div id="missionCard"><div class="mcard">
-    <div class="mcard-type" id="missionCardTitle"></div>
-    <div class="mcard-desc" id="missionCardDesc"></div>
-    <div class="mcard-hint" id="missionCardHint"></div>
+  <div id="tally">
+    <b id="score">0</b>
+    <span class="wave"><span id="lblWave"></span> <i id="wave">0</i></span>
+    <span class="rd"><span id="lblRd" data-i18n="hud.rd"></span> <i id="tp">0</i></span>
+    <b id="combo"></b>
+    <div id="awacsHud">
+      <span id="awacsStrike"><span data-i18n="awacs.chipStrike"></span> <b id="awacsUsesStrike"></b> <i id="awacsCostStrike"></i></span>
+      <span id="awacsResupply"><span data-i18n="awacs.chipResupply"></span> <b id="awacsUsesResupply"></b> <i id="awacsCostResupply"></i></span>
+      <span id="awacsJam"><span data-i18n="awacs.chipJam"></span> <b id="awacsUsesJam"></b> <i id="awacsCostJam"></i></span>
+    </div>
+  </div>
+  <div id="speed"><b id="spd">0</b><span id="lblSpd"></span><span class="thr"><span data-i18n="hud.thr"></span> <i id="thr"></i></span><span id="abIndicator" data-i18n="hud.ab" style="display:none"></span></div>
+  <div id="height"><b id="alt">0</b><span id="lblAlt"></span></div>
+  <canvas id="radar" width="340" height="340"></canvas>
+  <div id="wingSidebar"></div>
+  <div id="arms">
+    <div id="weapons">
+      <div class="row msl"><span data-i18n="hud.msl"></span><b id="missiles">0</b></div>
+      <div class="row"><span data-i18n="hud.gun"></span><b id="bullets">0</b></div>
+      <div class="row heat" id="heatBar"><span id="lblHeat"></span><div class="track"><i id="heatFill"></i><i class="rearm"></i></div></div>
+      <div class="row"><span data-i18n="hud.flares"></span><b id="flares">0</b></div>
+      <div class="row special" id="special"><span></span><b></b></div>
+      <div class="row special" id="special2" style="display:none"><span></span><b></b></div>
+    </div>
+    <div id="hull"><svg viewBox="-6 -6 112 112" aria-hidden="true"><path class="lost"/><path class="left"/><path class="shield" pathLength="100"/></svg><b id="hp">100</b></div>
+  </div>
+  <div id="missionCard"><div class="in">
+    <h2 id="missionCardTitle"></h2>
+    <p id="missionCardDesc"></p>
+    <p id="missionCardHint" class="quiet"></p>
   </div></div>
-  <div id="missionIntro" aria-hidden="true"><div class="mi-bar mi-top"></div><div class="mi-bar mi-bot"></div>
-    <div class="mi-copy"><div class="mi-op" id="miOp"></div><div class="mi-num" id="miNum"></div><div class="mi-name" id="miName"></div><div class="mi-cond" id="miCond"></div></div></div>
-  <div id="outroStamp" aria-live="assertive"><div class="os-rule"></div><div class="os-title" id="outroTitle"></div><div class="os-reason" id="outroReason"></div><div class="os-rule"></div></div>
+  <div id="missionIntro" aria-hidden="true"><div class="mark" id="miName"></div><div id="miOp"></div><div id="miCond"></div></div>
+  <div id="outroStamp" aria-live="assertive"><div class="mark" id="outroTitle"></div><div id="outroReason"></div></div>
 </div>
 
 <div id="touchControls">
-  <div class="joy-base" id="joyBase">
-    <div class="joy-stick" id="joyStick"></div>
-  </div>
-  <div class="t-btn" id="tb-gun" data-i18n="touch.gun">GUN</div>
-  <div class="t-btn" id="tb-msl" data-i18n="touch.msl">MSL</div>
-  <div class="t-btn" id="tb-flr" data-i18n="touch.flr">FLR</div>
-  <div class="t-btn" id="tb-spc" data-i18n="touch.spc">SPC</div>
-  <div class="t-btn" id="tb-spc2" style="display:none">SPC2</div>
-  <div id="tb-thr" class="t-slider">
-    <div class="t-slider-fill" id="tb-thr-fill"></div>
-    <div class="t-slider-thumb" id="tb-thr-thumb"></div>
-    <div class="t-slider-cap" id="tb-thr-lbl" data-i18n="touch.thr">THR</div>
-  </div>
-  <div class="t-btn" id="tb-cam" data-i18n="touch.cam">CAM</div>
-  <div class="t-btn" id="tb-lck" data-i18n="touch.lck">LOCK</div>
-  <div class="t-btn" id="tb-aws" data-i18n="touch.aws">STRK</div>
-  <div class="t-btn" id="tb-ars" data-i18n="touch.ars">RSPLY</div>
-  <div class="t-btn" id="tb-ajm" data-i18n="touch.ajm">JAM</div>
-  <div class="t-btn" id="tb-weng" data-i18n="touch.weng">ENG</div>
-  <div class="t-btn" id="tb-wcov" data-i18n="touch.wcov">COV</div>
-  <div class="t-btn" id="tb-wrgp" data-i18n="touch.wrgp">RGP</div>
+  <div class="joy-base" id="joyBase"><div class="joy-stick" id="joyStick"></div></div>
+  <div class="t-btn" id="tb-gun" data-i18n="touch.gun"></div>
+  <div class="t-btn" id="tb-msl" data-i18n="touch.msl"></div>
+  <div class="t-btn" id="tb-flr" data-i18n="touch.flr"></div>
+  <div class="t-btn" id="tb-spc" data-i18n="touch.spc"></div>
+  <div class="t-btn" id="tb-spc2" style="display:none">2</div>
+  <div id="tb-thr" class="t-slider"><div class="t-slider-fill" id="tb-thr-fill"></div><div class="t-slider-thumb" id="tb-thr-thumb"></div><div class="t-slider-cap" id="tb-thr-lbl" data-i18n="touch.thr"></div></div>
+  <div class="t-btn" id="tb-cam" data-i18n="touch.cam"></div>
+  <div class="t-btn" id="tb-lck" data-i18n="touch.lck"></div>
+  <div class="t-btn" id="tb-aws" data-i18n="touch.aws"></div>
+  <div class="t-btn" id="tb-ars" data-i18n="touch.ars"></div>
+  <div class="t-btn" id="tb-ajm" data-i18n="touch.ajm"></div>
+  <div class="t-btn" id="tb-weng" data-i18n="touch.weng"></div>
+  <div class="t-btn" id="tb-wcov" data-i18n="touch.wcov"></div>
+  <div class="t-btn" id="tb-wrgp" data-i18n="touch.wrgp"></div>
 </div>
 
-<div id="vignette" class="overlay"></div>
-<div id="dmg" class="overlay"></div>
-<div id="flash" class="overlay"></div>
-<div id="crt" class="overlay"></div>
+<!-- The menus. One .screen at a time (nav.js), the bar over all of them (ui-shell.js). -->
+<header id="bar">
+  <button class="logo mark" id="barHangar" data-go="hangar">Skystrike</button>
+  <nav>
+    <button data-go="hangar" data-i18n="bar.hangar"></button>
+    <button data-go="campaign" data-i18n="bar.campaign"></button>
+    <button data-go="quick" data-i18n="bar.quick"></button>
+    <button data-go="upgrades" data-i18n="bar.upgrades"></button>
+    <button data-go="settings" data-i18n="bar.settings"></button>
+  </nav>
+  <button id="barPilot" data-go="squadron"><span id="barEmblem"></span><span id="barCallsign"></span></button>
+  <span id="barPoints"><b id="hangarSpVal">0</b> <span data-i18n="meta.sp"></span></span>
+</header>
 
-<button id="manualBtn" data-i18n="hangar.manualBtn" class="ghostbtn manual-cta manual-fixed mb-hide">&#9881; CONTROLS &amp; MANUAL</button>
-<div id="versionTag" class="version-tag mb-hide">Version 2.0</div>
-<div id="loadingScreen" class="loading-screen" aria-hidden="true">
-  <div class="loading-spinner"></div>
-  <div id="loadingLabel" class="loading-label">DEPLOYING</div>
-</div>
-
-<div id="hangar">
-  <div class="hwrap">
-    <div class="hmast"><h1>SKYSTRIKE<span>ACE PROTOCOL</span></h1></div>
-    <div class="hbar">
-      <p id="hangarSub" data-i18n="hangar.sub" class="sub">// SELECT YOUR AIRCRAFT //</p>
-      <div id="pilotPanel">
-        <span id="lblCallsign" data-i18n="pilot.callsign" class="dlab">CALLSIGN</span>
-        <input id="callsignInput" type="text" maxlength="8" placeholder="ENTER CALLSIGN" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false">
-        <span id="lblEmblem" data-i18n="pilot.emblem" class="dlab">EMBLEM</span>
-        <div id="emblemGrid"></div>
-        <p id="callsignHint" data-i18n="pilot.hint" class="techhint"></p>
-      </div>
-      <div class="hbar-stats">
-        <div id="hangarBest" style="display:none"><span id="hangarBestLbl" data-i18n="hangar.best">BEST SCORE</span> <b id="hangarBestVal">0</b></div>
-        <div id="hangarSp"><span id="hangarSpLbl" data-i18n="meta.sp">STRATEGIC POINTS</span> <b id="hangarSpVal">0</b></div>
-      </div>
-    </div>
-
-    <div id="carousel">
-      <button id="jetPrev" class="navarrow" aria-label="Previous aircraft">&#10094;</button>
-      <div id="jetStage"><div id="jetCard" class="card cardbig"></div></div>
-      <button id="jetNext" class="navarrow" aria-label="Next aircraft">&#10095;</button>
-    </div>
-
-    <div class="hangar-ctabar">
-      <div id="jetNav">
-        <span id="jetCounter"></span>
-        <div id="jetDots"></div>
-      </div>
-      <button id="launch">SELECT<span id="launchSub" class="btn-sub"></span></button>
-    </div>
-
-    <div class="hbtns hbtns-secondary">
-      <button id="metaBtn" data-i18n="meta.btn" class="ghostbtn">&#9650; COMMAND &amp; PROGRESSION</button>
-      <button id="dailyBtn" class="ghostbtn">&#9670; DAILY CHALLENGE</button>
-      <button id="weeklyBtn" class="ghostbtn">&#9873; WEEKLY CHALLENGE</button>
-      <button id="bossRushBtn" class="ghostbtn disabled is-locked" disabled>&#9760; BOSS RUSH</button>
-    </div>
-    <div id="dailyNote" class="controls"><span id="dailyNoteTxt"></span></div>
-    <div id="weeklyNote" class="controls"><span id="weeklyNoteTxt"></span></div>
-    <div id="bossRushNote" class="controls"></div>
-
-    <div id="rivalBoard"><div id="rbTitle" data-i18n="hangar.rivalBoard" class="rb-title">RIVAL KILL BOARD</div><div id="rbList"></div></div>
-    <div class="controls">
-      <span id="hangarCtl1" data-i18n="hangar.controls1"></span><br>
-      <span id="hangarCtl2" data-i18n="hangar.controls2"></span><br>
-      <i id="hangarCtl3" data-i18n="hangar.controls3"></i>
-    </div>
+<section id="hangar" class="screen show">
+  <div id="jetCode" class="mark" aria-hidden="true"></div>
+  <div id="jetStage"></div>
+  <div id="jetWho">
+    <button id="jetName"></button>
+    <p id="jetRole" class="quiet"></p>
+    <div class="ability"><b id="jetAbility"></b><p id="jetAbilityDesc" class="quiet"></p></div>
+    <div id="jetMeta"></div>
   </div>
-</div>
+  <div id="jetRate"></div>
+  <div id="jetStrip"></div>
+  <div class="foot"><button id="launch" class="go"></button></div>
+  <div id="jetFile"><div class="in scroll" id="jetFileText"></div><button id="jetFileClose" class="plain" data-i18n="common.back"></button></div>
+</section>
 
-<div id="gameover">
-  <div class="gowrap">
-    <div class="go-core ui-dense">
-    <h1>MISSION FAILED</h1>
-    <div class="go-part">
-    <div id="go_pilot" class="gopilot"></div>
-    <div id="go_grade" class="gograde"><span class="grade-title" id="goLblGrade" data-i18n="grade.title">MISSION RATING</span><span class="grade-letter">C</span><span class="grade-bonus">SP BONUS x1.00</span></div>
-    <div id="go_stars" class="gostars"><span class="stars-title" id="goLblStars" data-i18n="stars.title">OBJECTIVES</span><span class="stars-pips">☆☆☆</span><span class="stars-note">0 / 3</span><span class="stars-conds hide"></span></div>
+<section id="squadron" class="screen">
+  <div id="squadStage"></div>
+  <div class="in scroll">
+    <input id="squadName" class="mark" type="text" maxlength="12" data-i18n-label="squad.name" autocomplete="off" autocorrect="off" spellcheck="false">
+    <div class="field"><h3 data-i18n="squad.colour"></h3><div id="squadColours"></div><span id="squadPainted" class="quiet"></span></div>
+    <div class="field"><h3 data-i18n="pilot.emblem"></h3><div id="emblemGrid"></div></div>
+    <div class="field two">
+      <div><h3 data-i18n="squad.code"></h3><input id="squadCode" class="mark" type="text" maxlength="2" data-i18n-label="squad.code" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"></div>
+      <div><h3 data-i18n="pilot.callsign"></h3><input id="callsignInput" type="text" maxlength="8" data-i18n-label="pilot.callsign" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false"></div>
     </div>
-    <div class="go-part">
-    <div class="debrief">
-      <div><span id="goLblScore" data-i18n="go.score">SCORE</span><b id="go_score">0</b></div>
-      <div><span id="goLblWave" data-i18n="go.wave">WAVE</span><b id="go_wave">0</b></div>
-      <div><span id="goLblKills" data-i18n="go.kills">Kills</span><b id="go_kills">0</b></div>
-      <div><span id="goLblAcc" data-i18n="go.accuracy">Accuracy</span><b id="go_acc">0%</b></div>
-      <div><span id="goLblMsl" data-i18n="go.missiles">Missiles</span><b id="go_msl">0</b></div>
-      <div><span id="goLblTime" data-i18n="go.time">Time</span><b id="go_time">0:00</b></div>
-    </div>
-    <div class="gobest"><span id="goLblBest" data-i18n="go.best">BEST</span> <b id="go_best">0</b></div>
-    <div class="gospbox"><span id="goLblSp" data-i18n="meta.spEarned">STRATEGIC POINTS EARNED</span> <b id="go_sp">+0</b> <span class="gospsep">&middot;</span> <span id="goLblSpTotal" data-i18n="meta.banked">BANKED</span> <b id="go_spTotal">0</b></div>
-    </div>
-    <div class="goactions">
-      <button id="redeploy" data-i18n="go.redeploy" class="btn-primary">&#9654; REDEPLOY</button>
-      <button id="goHangar" data-i18n="go.hangar" class="ghostbtn">HANGAR</button>
-    </div>
-    </div>
+    <div class="field"><h3 data-i18n="squad.sky"></h3><div id="homeSkies"></div></div>
+    <div class="field"><h3 data-i18n="hangar.rivalBoard"></h3><div id="rbList"></div></div>
   </div>
-</div>
+</section>
 
+<section id="campaign" class="screen">
+  <div id="campMap"></div>
+  <div class="act"><button id="campTitle" class="mark"></button><p id="campMeta"></p></div>
+  <aside id="campBrief" class="scroll"></aside>
+  <div id="campActs"></div>
+  <div class="foot"><button id="campTech" class="plain"></button><button id="campFly" class="go"></button></div>
+  <div id="campStory"><div class="in scroll"><p id="campStoryText"></p></div><button id="campStoryClose" class="plain" data-i18n="common.back"></button></div>
+</section>
+
+<section id="quick" class="screen">
+  <div id="quickModes"></div>
+  <div class="about scroll">
+    <p id="quickText"></p>
+    <div id="endlessOptions">
+      <div class="field"><h3 data-i18n="hangar.difficulty"></h3><div class="pick" data-setting="difficulty"><button data-value="0" data-i18n="diff.ROOKIE"></button><button data-value="1" data-i18n="diff.VETERAN"></button><button data-value="2" data-i18n="diff.ACE"></button></div><p id="diffdesc" class="quiet"></p></div>
+      <div class="field"><h3 data-i18n="hangar.environment"></h3><div class="pick" data-setting="timeOfDay"><button data-value="0" data-i18n="tod.DAY"></button><button data-value="1" data-i18n="tod.DUSK"></button><button data-value="2" data-i18n="tod.NIGHT"></button></div></div>
+    </div>
+    <p id="quickNote" class="quiet"></p>
+  </div>
+  <div class="foot"><button id="quickFly" class="go"></button></div>
+</section>
+
+<section id="meta" class="screen dense">
+  <div class="head"><h2 data-i18n="meta.title"></h2><p id="metaHint" class="quiet" data-i18n="meta.hint"></p><div class="pick" id="metaNav"><button data-tab="perks" data-i18n="meta.tabPerks"></button><button data-tab="ach" data-i18n="meta.tabAch"></button></div></div>
+  <div id="metaGrid" class="scroll"></div>
+</section>
+
+<section id="levelCleared" class="screen debrief">
+  <div id="lvlcJet"></div>
+  <div class="in scroll">
+    <h1 class="mark" id="lvlcTitle"></h1>
+    <p class="result" id="lvlcSub"></p>
+    <div class="kills" id="lvlcKills"></div>
+    <ul class="stars" id="lvlcConds"></ul>
+    <div class="stats" id="lvlcStats"></div>
+    <p id="lvlcRewards"></p>
+  </div>
+  <div class="foot"><button id="lvlcMap" class="plain"></button><button id="lvlcReplay" class="plain"></button><button id="lvlcContinue" class="go"></button></div>
+</section>
+<section id="levelFailed" class="screen debrief lost">
+  <div class="in scroll">
+    <h1 class="mark" id="lvlfTitle"></h1>
+    <p class="result" id="lvlfReason"></p>
+    <p class="tip" id="lvlfTip"></p>
+    <div class="stats" id="lvlfStats"></div>
+    <p class="quiet" id="lvlfNote"></p>
+  </div>
+  <div class="foot"><button id="lvlfMap" class="plain"></button><button id="lvlfRetry" class="go"></button></div>
+</section>
+<section id="gameover" class="screen debrief">
+  <div id="goJet"></div>
+  <div class="in scroll">
+    <h1 class="mark" id="go_title"></h1>
+    <p class="result" id="go_result"></p>
+    <div class="kills" id="go_marks"></div>
+    <ul class="stars" id="go_stars"></ul>
+    <div class="stats" id="go_stats"></div>
+    <p class="earned"><span id="go_best"></span> <span id="go_sp"></span></p>
+  </div>
+  <div class="foot"><button id="goHangar" class="plain" data-i18n="go.hangar"></button><button id="redeploy" class="go" data-i18n="go.redeploy"></button></div>
+</section>
+
+<!-- These lie over a flight or a menu. -->
 <div id="upgrade">
-  <div class="uwrap">
-    <div class="techhead ui-dense">
-      <div>
-        <h2 id="techHeadTitle" data-i18n="tech.title">R&amp;D TECH TREE</h2>
-        <p id="techHeadSub" data-i18n="tech.sub" class="usub">// 3 OFFERS AT A TIME &middot; UPGRADES LAST FOR THE RUN //</p>
-      </div>
-      <div class="rpbox"><span class="rplab" id="rplab" data-i18n="tech.researchPoints">RESEARCH POINTS</span><b id="rpval">0</b></div>
-    </div>
-    <div id="techTabs">
-      <button class="tech-tab" data-tab="tech">TECH TREE</button>
-      <button class="tech-tab" data-tab="armory">ARMORY</button>
-    </div>
-    <div id="draftBar">
-      <span id="draftPin" class="draft-pin"></span>
-      <button id="techReroll" class="draft-reroll">&#8635; REROLL</button>
-    </div>
-    <div id="techgrid"></div>
-    <div class="techfoot ui-dense">
-      <div id="techhint" class="techhint"></div>
-      <button id="techDeploy" data-i18n="tech.deploy">&#9654; DEPLOY TO NEXT WAVE</button>
-    </div>
+  <div class="head">
+    <h2 data-i18n="tech.title"></h2>
+    <div class="pick" id="techTabs"><button class="tech-tab" data-tab="tech"></button><button class="tech-tab" data-tab="armory"></button></div>
+    <span class="rp"><b id="rpval">0</b> <span data-i18n="tech.researchPoints"></span></span>
+  </div>
+  <div id="techgrid"></div>
+  <div class="tail">
+    <div class="hints"><p id="techhint" class="quiet"></p><div id="draftBar"><span id="draftPin"></span><button id="techReroll" class="plain"></button></div></div>
+    <button id="techDeploy" class="go"></button>
   </div>
 </div>
-
 <div id="wingpick">
-  <div class="wp-box">
-    <div class="wp-title" id="wpTitle" data-i18n="wing.title">SELECT WINGMAN AIRFRAME</div>
-    <div class="wp-sub" id="wpSub" data-i18n="wing.sub">// CHOOSE THE JET YOUR NEW ESCORT WILL FLY //</div>
-    <div class="wp-core ui-dense">
-    <div id="wpGrid" class="wp-grid"></div>
-    </div>
-    <button id="wpCancel" data-i18n="wing.cancel">CANCEL</button>
-  </div>
+  <h2 data-i18n="wing.title"></h2><p class="quiet" data-i18n="wing.sub"></p>
+  <div id="wpGrid"></div>
+  <button id="wpCancel" class="plain" data-i18n="wing.cancel"></button>
 </div>
-
-<div id="modeChoice">
-  <div class="cmp-box">
-    <div class="cmp-title" id="modeTitle" data-i18n="mode.title">SELECT MODE</div>
-    <div class="cmp-sub">// CHOOSE DEPLOYMENT //</div>
-    <div class="cmp-core ui-dense">
-    <div class="mode-grid">
-      <button id="modeEndless" class="mode-card">
-        <div class="mode-card-name" id="modeEndlessName" data-i18n="mode.endless">ENDLESS</div>
-        <div class="mode-card-sub" id="modeEndlessDesc" data-i18n="mode.endlessDesc">Survive escalating waves for the high score.</div>
-      </button>
-      <button id="modeOperation" class="mode-card">
-        <div class="mode-card-name" id="modeOperationName" data-i18n="mode.operation">OPERATION</div>
-        <div class="mode-card-sub" id="modeOperationDesc" data-i18n="mode.operationDesc">Run a linear campaign of bounded missions.</div>
-      </button>
-      <button id="modeRange" class="mode-card">
-        <div class="mode-card-name" id="rangeName" data-i18n="range.name"></div>
-        <div class="mode-card-sub" id="rangeDesc" data-i18n="range.desc"></div>
-      </button>
-    </div>
-    </div>
-    <button id="modeBack" class="cmp-btn cmp-back">&#9664; BACK</button>
-  </div>
-</div>
-<div id="endlessSetup">
-  <div class="cmp-box">
-    <div class="cmp-title" id="endlessTitle" data-i18n="mode.endless">ENDLESS</div>
-    <div class="cmp-sub">// CONFIGURE SORTIE //</div>
-    <div class="cmp-core ui-dense">
-    <div class="endless-cfg">
-      <div id="diffsel">
-        <span id="lblDiff" data-i18n="hangar.difficulty" class="dlab">DIFFICULTY</span>
-        <div class="dbtns" data-setting="difficulty">
-          <button class="dbtn" data-value="0" id="dbtn0" data-i18n="diff.ROOKIE">ROOKIE</button>
-          <button class="dbtn" data-value="1" id="dbtn1" data-i18n="diff.VETERAN">VETERAN</button>
-          <button class="dbtn" data-value="2" id="dbtn2" data-i18n="diff.ACE">ACE</button>
-        </div>
-        <div id="diffdesc" class="ddesc"></div>
-      </div>
-      <div id="todsel">
-        <span id="lblEnv" data-i18n="hangar.environment" class="dlab">ENVIRONMENT</span>
-        <div class="dbtns" data-setting="timeOfDay">
-          <button class="dbtn" data-value="0" id="tbtn0" data-i18n="tod.DAY">DAY</button>
-          <button class="dbtn" data-value="1" id="tbtn1" data-i18n="tod.DUSK">DUSK</button>
-          <button class="dbtn" data-value="2" id="tbtn2" data-i18n="tod.NIGHT">NIGHT</button>
-        </div>
-      </div>
-    </div>
-    </div>
-    <div class="cmp-actions">
-      <button id="endlessBack" class="cmp-btn cmp-back">&#9664; BACK</button>
-      <button id="endlessStart" class="cmp-btn cmp-play">&#9654; START</button>
-    </div>
-  </div>
-</div>
-
-<div id="opsSelect" class="cw-screen">
-  <div class="cw-frame">
-    <header class="cw-head"><button id="opsBack" class="cw-back">&#9664; BACK</button><h2 class="cw-title" id="opsTitle">OPERATIONS</h2><div class="cw-head-meta" id="opsMeta"></div></header>
-    <div id="opsList" class="cw-theaters"></div>
-  </div>
-</div>
-<div id="opLore" class="cw-screen">
-  <div class="cw-frame cw-dossier">
-    <header class="cw-head"><button id="opLoreBack" class="cw-back">&#9664; BACK</button><h2 class="cw-title" id="opLoreTitle">OPERATION</h2><div class="cw-head-meta" id="opLoreTheater"></div></header>
-    <div class="cw-dossier-body">
-      <div class="cw-dossier-chart" id="opLoreChart"></div>
-      <div class="cw-dossier-text ui-dense"><div class="cw-kicker" id="opLoreH">BACKGROUND</div><div class="cw-prose" id="opLoreBody"></div></div>
-    </div>
-    <footer class="cw-foot"><button id="opLoreGo" class="cw-go">&#9654; ENTER</button></footer>
-  </div>
-</div>
-<div id="levelMap" class="cw-screen">
-  <div class="cw-frame cw-map-frame">
-    <header class="cw-head"><button id="levelMapBack" class="cw-back">&#9664; BACK</button><h2 class="cw-title" id="levelMapTitle">OPERATION</h2><div class="cw-head-meta" id="levelMapMeta"></div><button id="levelMapTech" class="cw-ghost">&#9874; R&amp;D</button></header>
-    <div class="cw-map-body">
-      <div id="levelNodes" class="cw-chart"></div>
-      <aside id="sortieCard" class="cw-sortie"></aside>
-    </div>
-  </div>
-</div>
-<div id="briefing" class="cw-screen">
-  <div class="cw-frame cw-brief">
-    <header class="cw-head"><button id="briefBack" class="cw-back">&#9664; BACK</button><h2 class="cw-title" id="briefTitle">MISSION BRIEFING</h2><div class="cw-head-meta" id="briefCond"></div></header>
-    <div class="cw-brief-body">
-      <section class="cw-brief-main ui-dense">
-        <div class="cw-kicker" id="briefLoreH">SITUATION</div>
-        <div class="cw-prose" id="briefLore"></div>
-        <div class="cw-kicker" id="briefIntelH">ENEMY INTEL</div>
-        <div class="cw-prose cw-intel" id="briefIntel"></div>
-      </section>
-      <section class="cw-brief-side ui-dense">
-        <div class="cw-kicker" id="briefObjH">FLIGHT PLAN</div>
-        <div class="cw-summary" id="briefObjectives"></div>
-        <ol class="cw-plan" id="briefPlan"></ol>
-        <div class="cw-kicker" id="briefStarsH">STAR TARGETS</div>
-        <ul class="cw-stars" id="briefStars"></ul>
-        <div class="cw-loadout"><span class="cw-kicker" id="briefLoadoutH">LOADOUT</span><span id="briefLoadout"></span></div>
-      </section>
-    </div>
-    <footer class="cw-foot"><button id="briefPlay" class="cw-go">&#9654; LAUNCH</button></footer>
-  </div>
-</div>
-<div id="levelCleared" class="cw-screen cw-debrief-screen">
-  <div class="cw-frame cw-debrief win">
-    <div class="cw-debrief-sub" id="lvlcSub"></div>
-    <h2 class="cw-debrief-title" id="lvlcTitle">MISSION ACCOMPLISHED</h2>
-    <div class="cw-bigstars" id="lvlcPips" aria-label="stars"></div>
-    <ul class="cw-stars cw-stars-result" id="lvlcConds"></ul>
-    <div class="cw-statrow" id="lvlcStats"></div>
-    <div class="cw-rewards" id="lvlcRewards"></div>
-    <footer class="cw-foot cw-foot-debrief"><button id="lvlcMap" class="cw-ghost">MAP</button><button id="lvlcReplay" class="cw-ghost">REPLAY</button><button id="lvlcContinue" class="cw-go">NEXT MISSION &#9654;</button></footer>
-  </div>
-</div>
-<div id="levelFailed" class="cw-screen cw-debrief-screen">
-  <div class="cw-frame cw-debrief fail">
-    <div class="cw-debrief-sub" id="lvlfSub"></div>
-    <h2 class="cw-debrief-title" id="lvlfTitle">MISSION FAILED</h2>
-    <p class="cw-fail-reason" id="lvlfReason"></p>
-    <p class="cw-fail-tip" id="lvlfTip"></p>
-    <div class="cw-statrow" id="lvlfStats"></div>
-    <p class="cw-fail-note" id="lvlfNote"></p>
-    <footer class="cw-foot cw-foot-debrief"><button id="lvlfMap" class="cw-ghost">MAP</button><button id="lvlfRetry" class="cw-go">&#9654; RETRY</button></footer>
-  </div>
-</div>
-
 <div id="manual">
-  <div class="mwrap ui-dense">
-    <h2 id="manTitle" data-i18n="manual.title">FLIGHT MANUAL</h2>
-    <p id="manSub" data-i18n="manual.sub" class="msub">// TACTICAL REFERENCE //</p>
-    <div class="mnav" id="manNav">
-      <button class="mnavbtn on" data-tab="guide" id="manTab_guide" data-i18n="manual.tabGuide">Guide</button>
-      <button class="mnavbtn" data-tab="systems" id="manTab_systems" data-i18n="manual.tabSystems">Systems</button>
-      <button class="mnavbtn" data-tab="tactics" id="manTab_tactics" data-i18n="manual.tabTactics">Tactics</button>
-      <button class="mnavbtn" data-tab="settings" id="manTab_settings" data-i18n="manual.tabSettings">Settings</button>
-    </div>
-    <div class="mtab show" data-tab="guide">
-    <div class="mgrid">
-      <section>
-        <h3 id="manH_Flight" data-i18n="manual.hFlight">Flight</h3>
-        <ul id="manUL_Flight" data-manual="manBody.flight"></ul>
-      </section>
-      <section>
-        <h3 id="manH_Combat" data-i18n="manual.hCombat">Combat</h3>
-        <ul id="manUL_Combat" data-manual="manBody.combat"></ul>
-      </section>
-      <section>
-        <h3 id="manH_Lock" data-i18n="manual.hLock">Target Lock</h3>
-        <p id="manP_Lock" data-manual="manBody.lock"></p>
-      </section>
-      <section>
-        <h3 id="manH_Sorties" data-i18n="manual.hSorties">Sorties &amp; Scoring</h3>
-        <ul id="manUL_Sorties" data-manual="manBody.sorties"></ul>
-      </section>
-    </div>
-    </div>
-    <div class="mtab" data-tab="systems">
-    <div class="mgrid">
-      <section>
-        <h3 id="manH_Stats" data-i18n="manual.hStats">Aircraft Stats</h3>
-        <ul id="manUL_Stats" data-manual="manBody.stats"></ul>
-      </section>
-      <section>
-        <h3 id="manH_Hud" data-i18n="manual.hHud">HUD &amp; Radar</h3>
-        <ul id="manUL_Hud" data-manual="manBody.hud"></ul>
-      </section>
-      <section>
-        <h3 id="manH_Awacs" data-i18n="manual.awacs">AWACS Support</h3>
-        <div id="manP_Awacs" data-manual="manBody.awacs"></div>
-      </section>
-      <section>
-        <h3 id="manH_Special" data-i18n="manual.hSpecial">Special Abilities</h3>
-        <ul id="manUL_Special" data-manual="manBody.special"></ul>
-      </section>
-    </div>
-    </div>
-    <div class="mtab" data-tab="tactics">
-    <div class="mgrid">
-      <section>
-        <h3 id="manH_Wingman" data-i18n="manual.hWingman">Your Wingman</h3>
-        <ul id="manUL_Wingman" data-manual="manBody.wingman"></ul>
-      </section>
-      <section>
-        <h3 id="manH_Enemies" data-i18n="manual.hEnemies">Enemies &amp; Abilities</h3>
-        <ul id="manUL_Enemies" data-manual="manBody.enemies"></ul>
-      </section>
-      <section>
-        <h3 id="manH_Tech" data-i18n="manual.hTech">R&amp;D Tech Tree</h3>
-        <p id="manP_Tech" data-manual="manBody.tech"></p>
-      </section>
-      <section>
-        <h3 id="manH_Missions" data-i18n="manual.hMissions">Mission Objectives</h3>
-        <ul id="manUL_Missions" data-manual="manBody.missions"></ul>
-      </section>
-    </div>
-    </div>
-    <div class="mtab" data-tab="settings">
-    <div class="mgrid">
-      <section class="mset settings-redesign">
-        <h3 id="manH_Settings" data-i18n="manual.hSettings">Settings</h3>
-        <div class="sset-nav" id="ssetNav">
-          <button class="ssetbtn on" data-sset="display" id="ssetTab_display" data-i18n="set.tab.display">Display</button>
-          <button class="ssetbtn" data-sset="controls" id="ssetTab_controls" data-i18n="set.tab.controls">Controls</button>
-          <button class="ssetbtn" data-sset="audio" id="ssetTab_audio" data-i18n="set.tab.audio">Audio</button>
-          <button class="ssetbtn" data-sset="game" id="ssetTab_game" data-i18n="set.tab.game">Gameplay</button>
-        </div>
-
-        <div class="sset-group show" data-sset="display">
-          <div class="sset-section">
-            <h4 class="sset-head" id="ssecAppearance" data-i18n="set.sec.appearance">Appearance</h4>
-            <div class="srow"><label id="lblLang" data-i18n="set.language">Language</label><div class="langtog" data-setting="lang"><button id="setLangEN" data-i18n="set.langEN" class="langbtn" data-value="EN">English</button><button id="setLangZH" data-i18n="set.langZH" class="langbtn" data-value="ZH">简体中文</button><button id="setLangKO" data-i18n="set.langKO" class="langbtn" data-value="KO">한국어</button></div></div>
-            <div class="srow srow-skins"><label id="lblSkin" data-i18n="set.skin">Visual style</label><div id="skinGallery" class="skin-gallery" role="radiogroup" aria-labelledby="lblSkin"></div></div>
-            <div class="srow"><label id="lblPalette" data-i18n="set.palette" for="setPalette">Color scheme</label><select id="setPalette" class="seldrop"><option value="amber">Amber / Green</option><option value="cyan">Cyan / Teal</option><option value="phosphor">Green Phosphor</option><option value="ice">Ice Blue</option><option value="red">Night Red</option></select></div>
-          </div>
-          <div class="sset-section">
-            <h4 class="sset-head" id="ssecReadout" data-i18n="set.sec.readout">Readouts</h4>
-            <div class="srow"><label id="lblHudScale" data-i18n="set.hudScale" for="setHudScale">HUD size</label><select id="setHudScale" data-setting="hudScale" class="seldrop"><option value="0.65" data-i18n="set.hudXs">Extra Small</option><option value="0.8" data-i18n="set.hudSmall">Small</option><option value="1" data-i18n="set.hudNormal">Normal</option><option value="1.15" data-i18n="set.hudLarge">Large</option><option value="1.3" data-i18n="set.hudXl">Extra Large</option></select></div>
-            <div class="srow"><label id="lblUiScale" data-i18n="set.uiScale" for="setUiScale">UI size</label><select id="setUiScale" data-setting="uiScale" class="seldrop"><option value="0.65" data-i18n="set.hudXs">Extra Small</option><option value="0.8" data-i18n="set.hudSmall">Small</option><option value="1" data-i18n="set.hudNormal">Normal</option><option value="1.15" data-i18n="set.hudLarge">Large</option><option value="1.3" data-i18n="set.hudXl">Extra Large</option></select></div>
-            <div class="srow"><label id="lblGfx" data-i18n="set.gfx">Graphics quality</label><div class="segtog" id="gfxQualityTog" data-setting="gfxQuality"><button class="segbtn" data-value="auto" data-i18n="set.gfxAuto">Auto</button><button class="segbtn" data-value="low" data-i18n="set.gfxLow">Low</button><button class="segbtn" data-value="medium" data-i18n="set.gfxMedium">Medium</button><button class="segbtn" data-value="high" data-i18n="set.gfxHigh">High</button></div></div>
-            <div class="srow"><label id="lblUnits" data-i18n="set.units">Units</label><div class="segtog" id="unitsTog" data-setting="unitSystem"><button class="segbtn" data-value="imperial" data-i18n="set.unitsImperial">Imperial</button><button class="segbtn" data-value="metric" data-i18n="set.unitsMetric">Metric</button></div></div>
-          </div>
-        </div>
-
-        <div class="sset-group" data-sset="controls">
-          <div class="sset-section">
-            <h4 class="sset-head" id="ssecSteering" data-i18n="set.sec.steering">Steering &amp; Sensitivity</h4>
-            <div class="srow srow-slider"><label id="lblSens" data-i18n="set.sensitivity" for="setSens">Control sensitivity</label><input id="setSens" data-setting="controlSensitivity" type="range" min="0.5" max="2" step="0.01"></div>
-            <div class="srow"><label id="lblControlScheme" data-i18n="set.controlScheme">Steering</label><div class="segtog" id="controlSchemeTog" data-setting="controlScheme"><button class="segbtn" data-value="auto" data-i18n="set.csAuto">Auto</button><button class="segbtn" data-value="pointer" data-i18n="set.csPointer">Manual</button><button class="segbtn" data-value="rate" data-i18n="set.csClassic">Classic</button></div></div>
-            <div class="srow srow-toggle"><label id="lblInvert" data-i18n="set.invert" for="setInvert">Invert controls (full stick on touch, pitch on keyboard)</label><input id="setInvert" data-setting="invertY" type="checkbox" class="switch"></div>
-            <div class="srow srow-toggle"><label id="lblMouseFlight" data-i18n="set.mouseFlight" for="setMouseFlight">Mouse flight — point to fly (desktop)</label><input id="setMouseFlight" data-setting="mouseFlight" type="checkbox" class="switch"></div>
-          </div>
-          <div class="sset-section">
-            <h4 class="sset-head" id="ssecTouch" data-i18n="set.sec.touch">Mobile &amp; Touch</h4>
-            <div class="srow"><label id="lblMobileControl" data-i18n="set.mobileControl">Mobile control</label><div class="segtog" id="mobileControlTog" data-setting="mobileControl"><button class="segbtn" data-value="touch" data-i18n="set.mcTouch">Touch</button><button class="segbtn" data-value="motion" data-i18n="set.mcMotion">Motion</button></div></div>
-            <div class="srow"><label id="lblBtnLayout" data-i18n="set.btnLayout">Button layout</label><div class="segtog" id="btnLayoutTog" data-setting="buttonLayout"><button class="segbtn" data-value="right" data-i18n="set.blRight">Right</button><button class="segbtn" data-value="left" data-i18n="set.blLeft">Left</button><button class="segbtn" data-value="compact" data-i18n="set.blCompact">Compact</button></div></div>
-            <div class="srow srow-slider"><label id="lblBtnOpacity" data-i18n="set.btnOpacity" for="setBtnOpacity">Button opacity</label><input id="setBtnOpacity" data-setting="buttonOpacity" type="range" min="0.4" max="1" step="0.01"></div>
-            <div class="srow srow-toggle"><label id="lblHaptics" data-i18n="set.haptics" for="setHaptics">Haptic feedback (vibration)</label><input id="setHaptics" data-setting="haptics" type="checkbox" class="switch"></div>
-          </div>
-          <div class="sset-section">
-            <h4 class="sset-head" id="ssecMotion" data-i18n="set.sec.motion">Motion Sensor</h4>
-            <div class="srow"><label id="lblAggression" data-i18n="set.aggression">Tilt aggression</label><div class="segtog" id="aggressionTog" data-setting="motionAggression"><button class="segbtn" data-value="casual" data-i18n="set.agCasual">Casual</button><button class="segbtn" data-value="balanced" data-i18n="set.agBalanced">Balanced</button><button class="segbtn" data-value="direct" data-i18n="set.agDirect">Direct</button></div></div>
-            <div class="srow"><label id="lblMotion" data-i18n="set.motionSensor">Motion sensor</label><div class="segtog"><button id="setEnableMotion" data-i18n="set.enableMotion" class="segbtn">Enable Motion</button><button id="setRecenter" data-i18n="set.recenter" class="segbtn">Recenter</button></div></div>
-            <div class="srow motion-note" id="motionNote" style="display:none"><span id="motionNoteTxt"></span></div>
-          </div>
-        </div>
-
-        <div class="sset-group" data-sset="audio">
-          <div class="sset-section">
-            <h4 class="sset-head" id="ssecMix" data-i18n="set.sec.mix">Sound</h4>
-            <div class="srow srow-slider"><label id="lblVol" data-i18n="set.volume" for="setVol">Master volume</label><input id="setVol" data-setting="volume" type="range" min="0" max="1" step="0.01"></div>
-            <div class="srow srow-slider"><label data-i18n="set.musicVolume" for="setMusicVol">Music volume</label><input id="setMusicVol" data-setting="musicVolume" type="range" min="0" max="1" step="0.01"></div>
-            <div class="srow srow-toggle"><label id="lblMute" data-i18n="set.mute" for="setMute">Mute all audio</label><input id="setMute" data-setting="muted" type="checkbox" class="switch"></div>
-          </div>
-        </div>
-
-        <div class="sset-group" data-sset="game">
-          <div class="sset-section">
-            <h4 class="sset-head" id="ssecAim" data-i18n="set.sec.aim">Targeting &amp; Aim</h4>
-            <div class="srow srow-toggle"><label id="lblAutoLock" data-i18n="set.autoLock" for="setAutoLock">Auto-lock nearest target (off = press F to lock)</label><input id="setAutoLock" data-setting="autoLock" type="checkbox" class="switch"></div>
-            <div class="srow srow-toggle"><label id="lblGunLead" data-i18n="set.gunLead" for="setGunLead">Lead-computing gunsight (deflection pipper)</label><input id="setGunLead" data-setting="gunLead" type="checkbox" class="switch"></div>
-            <div class="srow srow-toggle"><label id="lblAimAssist" data-i18n="set.aimAssist" for="setAimAssist">Aim assist (steer toward the gun lead point)</label><input id="setAimAssist" data-setting="aimAssist" type="checkbox" class="switch"></div>
-            <div class="srow srow-slider" id="rowAimStrength"><label id="lblAimStrength" data-i18n="set.aimStrength" for="setAimStrength">Aim assist strength</label><input id="setAimStrength" data-setting="aimStrength" type="range" min="1" max="5"></div>
-          </div>
-          <div class="sset-section">
-            <h4 class="sset-head" id="ssecModes" data-i18n="set.sec.modes">Mission Modes</h4>
-            <div class="srow srow-toggle"><label id="lblWingman" data-i18n="set.wingman" for="setWingman">Launch with a starting wingman</label><input id="setWingman" data-setting="startWingman" type="checkbox" class="switch"></div>
-            <div class="srow srow-toggle"><label id="lblRival" data-i18n="set.rival" for="setRival">Nemesis rival ace (persistent named enemy)</label><input id="setRival" data-setting="rivalEnabled" type="checkbox" class="switch"></div>
-            <div class="srow srow-toggle"><label id="lblGroundWar" data-i18n="set.groundWar" for="setGroundWar">Ground war (SAM/AAA sites, strike waves)</label><input id="setGroundWar" data-setting="groundWar" type="checkbox" class="switch"></div>
-          </div>
-          <div class="sset-section">
-            <h4 class="sset-head" id="ssecDev" data-i18n="set.sec.dev">Developer</h4>
-            <div id="devLock" class="dev-lock">
-              <label id="lblDevPass" for="devPass">Enter dev password</label>
-              <div class="dev-lock-row">
-                <input id="devPass" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="••••••">
-                <button id="devUnlockBtn" class="ghostbtn" type="button">Unlock</button>
-              </div>
-              <p id="devDeny" class="dev-deny" hidden>Wrong password</p>
-            </div>
-            <div id="devPanel" class="dev-panel" hidden>
-              <div class="srow srow-toggle"><label id="lblDevUnlock" data-i18n="set.devUnlock" for="setDevUnlock">Unlock all aircraft (dev)</label><input id="setDevUnlock" data-setting="devUnlockAll" type="checkbox" class="switch"></div>
-              <div class="srow srow-toggle"><label id="lblDevLevels" for="setDevUnlockLevels">Unlock all levels (dev)</label><input id="setDevUnlockLevels" data-setting="devUnlockLevels" type="checkbox" class="switch"></div>
-            </div>
-          </div>
-        </div>
-      </section>
-    </div>
-    </div>
-    <div class="mbtns">
-      <button id="manualClose" data-i18n="manual.resume">&#9654; RESUME</button>
-      <button id="manualAbort" data-i18n="manual.abort" class="ghostbtn">&#10006; ABORT TO HANGAR</button>
-    </div>
+  <div id="manNav">
+    <button data-tab="display" data-i18n="set.tab.display"></button>
+    <button data-tab="controls" data-i18n="set.tab.controls"></button>
+    <button data-tab="audio" data-i18n="set.tab.audio"></button>
+    <button data-tab="game" data-i18n="set.tab.game"></button>
+    <button data-tab="guide" class="next" data-i18n="manual.tabGuide"></button>
+    <button data-tab="systems" data-i18n="manual.tabSystems"></button>
+    <button data-tab="tactics" data-i18n="manual.tabTactics"></button>
   </div>
-</div>
-
-<div id="meta">
-  <div class="mwrap">
-    <div class="metahead">
-      <div>
-        <h2 id="metaTitle" data-i18n="meta.title">COMMAND PROGRESSION</h2>
-        <p id="metaSub" data-i18n="meta.sub" class="msub">// STRATEGIC POINTS PERSIST BETWEEN SORTIES //</p>
+  <div class="mbody scroll">
+    <div class="mtab" data-tab="display">
+     <section>
+      <h3 data-i18n="set.sec.appearance"></h3>
+      <div class="srow"><span data-i18n="set.language"></span><div class="pick" data-setting="lang"><button data-value="EN" lang="en">English</button><button data-value="ZH" lang="zh">简体中文</button><button data-value="KO" lang="ko">한국어</button></div></div>
+      <div class="srow"><label data-i18n="set.uiScale" for="setUiScale"></label><select id="setUiScale" data-setting="uiScale"><option value="0.65" data-i18n="set.hudXs"></option><option value="0.8" data-i18n="set.hudSmall"></option><option value="1" data-i18n="set.hudNormal"></option><option value="1.15" data-i18n="set.hudLarge"></option><option value="1.3" data-i18n="set.hudXl"></option></select></div>
+      <div class="srow"><span data-i18n="set.gfx"></span><div class="pick" data-setting="gfxQuality"><button data-value="auto" data-i18n="set.gfxAuto"></button><button data-value="low" data-i18n="set.gfxLow"></button><button data-value="medium" data-i18n="set.gfxMedium"></button><button data-value="high" data-i18n="set.gfxHigh"></button></div></div>
+      <div class="srow"><span data-i18n="set.units"></span><div class="pick" data-setting="unitSystem"><button data-value="imperial" data-i18n="set.unitsImperial"></button><button data-value="metric" data-i18n="set.unitsMetric"></button></div></div>
+     </section>
+     <section>
+      <h3 data-i18n="set.sec.readout"></h3>
+      <div class="srow"><span data-i18n="set.hudDetail"></span><div class="pick" data-setting="hudDetail"><button data-value="clean" data-i18n="set.hdClean"></button><button data-value="standard" data-i18n="set.hdStandard"></button><button data-value="full" data-i18n="set.hdFull"></button></div></div>
+      <div class="srow"><label data-i18n="set.palette" for="setPalette"></label><select id="setPalette" data-setting="palette"><option value="white" data-i18n="set.pal.white"></option><option value="amber" data-i18n="set.pal.amber"></option><option value="cyan" data-i18n="set.pal.cyan"></option><option value="phosphor" data-i18n="set.pal.phosphor"></option><option value="ice" data-i18n="set.pal.ice"></option><option value="red" data-i18n="set.pal.red"></option></select></div>
+      <div class="srow"><label data-i18n="set.hudScale" for="setHudScale"></label><select id="setHudScale" data-setting="hudScale"><option value="0.65" data-i18n="set.hudXs"></option><option value="0.8" data-i18n="set.hudSmall"></option><option value="1" data-i18n="set.hudNormal"></option><option value="1.15" data-i18n="set.hudLarge"></option><option value="1.3" data-i18n="set.hudXl"></option></select></div>
+     </section>
+     <section>
+      <h3 data-i18n="set.sec.feel"></h3>
+      <div class="srow"><span data-i18n="set.camera"></span><div class="pick" data-setting="cameraStyle"><button data-value="steady" data-i18n="set.camSteady"></button><button data-value="cinematic" data-i18n="set.camCinematic"></button></div></div>
+      <div class="srow"><span data-i18n="set.impact"></span><div class="pick" data-setting="impact"><button data-value="light" data-i18n="set.impLight"></button><button data-value="standard" data-i18n="set.impStandard"></button><button data-value="heavy" data-i18n="set.impHeavy"></button></div></div>
+     </section>
+    </div>
+    <div class="mtab" data-tab="controls">
+     <section>
+      <h3 data-i18n="set.sec.steering"></h3>
+      <div class="srow"><span data-i18n="set.controlScheme"></span><div class="pick" data-setting="controlScheme"><button data-value="auto" data-i18n="set.csAuto"></button><button data-value="pointer" data-i18n="set.csPointer"></button><button data-value="rate" data-i18n="set.csClassic"></button></div></div>
+      <div class="srow"><label data-i18n="set.sensitivity" for="setSens"></label><input id="setSens" data-setting="controlSensitivity" type="range" min="0.5" max="2" step="0.01"></div>
+      <div class="srow"><label data-i18n="set.invert" for="setInvert"></label><input id="setInvert" data-setting="invertY" type="checkbox"></div>
+      <div class="srow"><label data-i18n="set.mouseFlight" for="setMouseFlight"></label><input id="setMouseFlight" data-setting="mouseFlight" type="checkbox"></div>
+     </section>
+     <section>
+      <h3 data-i18n="set.sec.touch"></h3>
+      <div class="srow"><span data-i18n="set.mobileControl"></span><div class="pick" data-setting="mobileControl"><button data-value="touch" data-i18n="set.mcTouch"></button><button data-value="motion" data-i18n="set.mcMotion"></button></div></div>
+      <div class="srow"><span data-i18n="set.btnLayout"></span><div class="pick" data-setting="buttonLayout"><button data-value="right" data-i18n="set.blRight"></button><button data-value="left" data-i18n="set.blLeft"></button><button data-value="compact" data-i18n="set.blCompact"></button></div></div>
+      <div class="srow"><label data-i18n="set.btnOpacity" for="setBtnOpacity"></label><input id="setBtnOpacity" data-setting="buttonOpacity" type="range" min="0.4" max="1" step="0.01"></div>
+      <div class="srow"><label data-i18n="set.haptics" for="setHaptics"></label><input id="setHaptics" data-setting="haptics" type="checkbox"></div>
+     </section>
+     <section>
+      <h3 data-i18n="set.sec.motion"></h3>
+      <div class="srow"><span data-i18n="set.aggression"></span><div class="pick" data-setting="motionAggression"><button data-value="casual" data-i18n="set.agCasual"></button><button data-value="balanced" data-i18n="set.agBalanced"></button><button data-value="direct" data-i18n="set.agDirect"></button></div></div>
+      <div class="srow"><span data-i18n="set.motionSensor"></span><div class="pick"><button id="setEnableMotion" data-i18n="set.enableMotion"></button><button id="setRecenter" data-i18n="set.recenter"></button></div></div>
+      <p id="motionNote" style="display:none"><span id="motionNoteTxt"></span></p>
+     </section>
+    </div>
+    <div class="mtab" data-tab="audio">
+     <section>
+      <h3 data-i18n="set.sec.mix"></h3>
+      <div class="srow"><label data-i18n="set.volume" for="setVol"></label><input id="setVol" data-setting="volume" type="range" min="0" max="1" step="0.01"></div>
+      <div class="srow"><label data-i18n="set.musicVolume" for="setMusicVol"></label><input id="setMusicVol" data-setting="musicVolume" type="range" min="0" max="1" step="0.01"></div>
+      <div class="srow"><label data-i18n="set.mute" for="setMute"></label><input id="setMute" data-setting="muted" type="checkbox"></div>
+     </section>
+    </div>
+    <div class="mtab" data-tab="game">
+     <section>
+      <h3 data-i18n="set.sec.aim"></h3>
+      <div class="srow"><label data-i18n="set.autoLock" for="setAutoLock"></label><input id="setAutoLock" data-setting="autoLock" type="checkbox"></div>
+      <div class="srow"><label data-i18n="set.gunLead" for="setGunLead"></label><input id="setGunLead" data-setting="gunLead" type="checkbox"></div>
+      <div class="srow"><label data-i18n="set.aimAssist" for="setAimAssist"></label><input id="setAimAssist" data-setting="aimAssist" type="checkbox"></div>
+      <div class="srow" id="rowAimStrength"><label data-i18n="set.aimStrength" for="setAimStrength"></label><input id="setAimStrength" data-setting="aimStrength" type="range" min="1" max="5" step="1"></div>
+     </section>
+     <section>
+      <h3 data-i18n="set.sec.modes"></h3>
+      <div class="srow"><label data-i18n="set.wingman" for="setWingman"></label><input id="setWingman" data-setting="startWingman" type="checkbox"></div>
+      <div class="srow"><label data-i18n="set.rival" for="setRival"></label><input id="setRival" data-setting="rivalEnabled" type="checkbox"></div>
+      <div class="srow"><label data-i18n="set.groundWar" for="setGroundWar"></label><input id="setGroundWar" data-setting="groundWar" type="checkbox"></div>
+     </section>
+     <section>
+      <h3 data-i18n="set.sec.dev"></h3>
+      <div id="devLock" class="srow"><label for="devPass">Developer password</label><span><input id="devPass" type="password" autocomplete="off" autocapitalize="off" spellcheck="false"> <button id="devUnlockBtn" class="plain" type="button">Unlock</button></span></div>
+      <p id="devDeny" hidden>Wrong password</p>
+      <div id="devPanel" hidden>
+      <div class="srow"><label data-i18n="set.devUnlock" for="setDevUnlock"></label><input id="setDevUnlock" data-setting="devUnlockAll" type="checkbox"></div>
+      <div class="srow"><label for="setDevUnlockLevels">Unlock all levels (dev)</label><input id="setDevUnlockLevels" data-setting="devUnlockLevels" type="checkbox"></div>
       </div>
-      <div class="rpbox"><span class="rplab" id="metaSpLbl" data-i18n="meta.sp">STRATEGIC POINTS</span><b id="metaSpVal">0</b></div>
+     </section>
     </div>
-    <div class="mnav" id="metaNav">
-      <button class="mnavbtn on" data-tab="perks" id="metaTab_perks" data-i18n="meta.tabPerks">Upgrades</button>
-      <button class="mnavbtn" data-tab="ach" id="metaTab_ach" data-i18n="meta.tabAch">Achievements</button>
+    <div class="mtab book" data-tab="guide">
+     <section>
+      <h3 data-i18n="manual.hFlight"></h3>
+      <ul data-manual="manBody.flight"></ul>
+     </section>
+     <section>
+      <h3 data-i18n="manual.hCombat"></h3>
+      <ul data-manual="manBody.combat"></ul>
+     </section>
+     <section>
+      <h3 data-i18n="manual.hLock"></h3>
+      <p data-manual="manBody.lock"></p>
+     </section>
+     <section>
+      <h3 data-i18n="manual.hSorties"></h3>
+      <ul data-manual="manBody.sorties"></ul>
+     </section>
     </div>
-    <div class="meta-core ui-dense">
-    <div id="metaGrid"></div>
+    <div class="mtab book" data-tab="systems">
+     <section>
+      <h3 data-i18n="manual.hStats"></h3>
+      <ul data-manual="manBody.stats"></ul>
+     </section>
+     <section>
+      <h3 data-i18n="manual.hHud"></h3>
+      <ul data-manual="manBody.hud"></ul>
+     </section>
+     <section>
+      <h3 data-i18n="manual.awacs"></h3>
+      <div data-manual="manBody.awacs"></div>
+     </section>
+     <section>
+      <h3 data-i18n="manual.hSpecial"></h3>
+      <ul data-manual="manBody.special"></ul>
+     </section>
     </div>
-    <div class="techfoot">
-      <div id="metaHint" data-i18n="meta.hint" class="techhint">Spend Strategic Points on persistent upgrades that apply at the start of every sortie. Locked aircraft and paint schemes are bought on each aircraft's card in the hangar.</div>
-      <button id="metaClose" data-i18n="meta.back">&#9664; BACK TO HANGAR</button>
+    <div class="mtab book" data-tab="tactics">
+     <section>
+      <h3 data-i18n="manual.hWingman"></h3>
+      <ul data-manual="manBody.wingman"></ul>
+     </section>
+     <section>
+      <h3 data-i18n="manual.hEnemies"></h3>
+      <ul data-manual="manBody.enemies"></ul>
+     </section>
+     <section>
+      <h3 data-i18n="manual.hTech"></h3>
+      <p data-manual="manBody.tech"></p>
+     </section>
+     <section>
+      <h3 data-i18n="manual.hMissions"></h3>
+      <ul data-manual="manBody.missions"></ul>
+     </section>
     </div>
   </div>
+  <div class="foot"><span id="versionTag" class="quiet">Version 2.1</span><button id="manualAbort" class="plain" data-i18n="manual.abort"></button><button id="manualClose" class="go" data-i18n="manual.resume"></button></div>
 </div>
 
+<div id="loadingScreen" aria-hidden="true"><div id="loadingLabel" class="mark"></div></div>
 <div id="toast" role="status"></div>
 
 <div id="title">
-  <h1 class="ls-title">SKYSTRIKE<span class="ls-sub2">ACE PROTOCOL</span></h1>
+  <h1 class="mark">Skystrike</h1>
   <div class="title-go">
-    <button id="titleStart" data-i18n="title.start" class="btn-primary">&#9654; START TRAINING FLIGHT</button>
-    <div class="langtog" data-setting="lang"><button class="langbtn" data-value="EN" lang="en">English</button><button class="langbtn" data-value="ZH" lang="zh">简体中文</button><button class="langbtn" data-value="KO" lang="ko">한국어</button></div>
-    <p class="title-turn" data-i18n="title.turn">Turn your phone sideways for a wider view.</p>
+    <button id="titleStart" class="go" data-i18n="title.start"></button>
+    <div class="pick" data-setting="lang"><button data-value="EN" lang="en">English</button><button data-value="ZH" lang="zh">简体中文</button><button data-value="KO" lang="ko">한국어</button></div>
+    <p class="title-turn quiet" data-i18n="title.turn"></p>
   </div>
 </div>
-
-<div id="tutorial">
-  <div id="tutCard"><span id="tutStep">1/6</span><p id="tutText" aria-live="polite"></p><button id="tutSkip" data-i18n="tut.skip" class="tut-skip">SKIP</button></div>
-</div>
+<div id="tutorial"><div id="tutCard"><span id="tutStep"></span><p id="tutText" aria-live="polite"></p><button id="tutSkip" class="plain" data-i18n="tut.skip"></button></div></div>
 
 <script>
 if (location.protocol === 'file:') document.body.innerHTML = '<p style="padding:2em;color:#fff">Skystrike has to run from a web server. In its folder, run: npm start</p>';

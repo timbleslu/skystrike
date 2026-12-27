@@ -22,12 +22,12 @@ const routes = OPERATIONS.flatMap(op => op.levels.flatMap(l => l.objectives || [
 assert.ok(routes.length >= 4);
 for (const { ceiling } of routes) {
   const at = (agl, spot, spotted = false) => show('penetrate', { waypoints, ceiling, agl, spot, spotted });
-  assert.match(at(ceiling, 0).line, /AT LIMIT/);
+  assert.match(at(ceiling, 0).line, /At the limit/);
   const above = at(ceiling + 0.01, 0.9999);
-  assert.match(above.line, /1 M OVER \| WAYPOINT 1\/3 \| DETECTION 99% ↑/);
+  assert.match(above.line, /1 m over \| Waypoint 1\/3 \| Detection 99%/);
   assert.deepEqual([above.colours[1], above.colours[3], above.bar[1]], ['danger', 'danger', 'danger']);
-  assert.match(at(ceiling - 55, 0.23).line, /55 M BELOW \| .* \| DETECTION 23% ↓/);
-  assert.match(at(ceiling - 70, 1, true).line, /70 M BELOW \| .* \| SPOTTED/, 'once spotted it stays so');
+  assert.match(at(ceiling - 55, 0.23).line, /55 m below \| .* \| Detection 23%/);
+  assert.match(at(ceiling - 70, 1, true).line, /70 m below \| .* \| Spotted/, 'once spotted it stays so');
   assert.equal(at(ceiling - 70, 1, true).bar[0], 1);
 }
 assert.equal(missionWaypoint({ type: 'penetrate', params: { waypoints } }), waypoints[1]);
@@ -44,7 +44,7 @@ assert.deepEqual(show('escort', { convoy: 4 }).pips, [[0.3, 'reward'], [0, 'lost
 allies.length = 0;
 
 // time to intercept: the last ten seconds change colour
-assert.deepEqual([56, 10].map(timer => show('intercept', {}, { timer }).colours[0]), ['primary', 'warn']);
+assert.deepEqual([56, 10].map(timer => show('intercept', {}, { timer }).colours.at(-1)), ['primary', 'warn']);
 assert.match(show('intercept', {}).line, /0:56$/);
 
 // nothing to do, nothing to read
@@ -59,7 +59,7 @@ assert.deepEqual([taskReadout().texts[0][0], starReadout()], ['1:23', []]);
 meta.bossRushTime = 185;
 run.timeSecs = 83;
 run.time = 85;
-assert.equal(taskReadout().texts[0][0], '1:23  ·  BEST TIME 3:05');
+assert.deepEqual(taskReadout().texts.map(([text]) => text), ['1:23', 'Best time 3:05']);
 startRun('endless', 1);
 assert.equal(starReadout().length, 3);
 

@@ -7,16 +7,17 @@ try {
   await boot();
   await page.evaluate(() => {
     window.beforeRange = JSON.stringify([meta, game.bestScore]);
-    g('launch').click();
+    goTo('quick');
   });
-  await shoot('range-modes.png');
-  await page.locator('#modeRange').click();
+  await page.locator('[data-mode=range]').click();
+  await shoot('range-quick.png');
+  await page.locator('#quickFly').click();
   const start = await page.evaluate(() => {
     const banner = g('banner').classList.contains('show') && g('banner').textContent;
     openManual(); stepFrames(60); closeManual();
     return [game.state, banner, rangeRun.elapsed, enemies.length, wingmen.length];
   });
-  assert.deepEqual(start, ['playing', 'PURSUIT', 0, 3, 0]);
+  assert.deepEqual(start, ['playing', 'Pursuit', 0, 3, 0]);
   const scores = await page.evaluate(() => {
     touchBtns.gun = true; stepFrames(12); touchBtns.gun = false; stepFrames(65);
     const gun = run.kills;
@@ -39,11 +40,11 @@ try {
   await shoot('range-flight.png');
   const result = await page.evaluate(() => {
     stepFrames(3600 - 1350);
-    return [game.state, rangeRun.pass, g('go_score').textContent, g('go_best').textContent,
+    return [game.state, rangeRun.pass, g('go_title').textContent, g('go_best').textContent,
       g('go_wave').textContent, beforeRange === JSON.stringify([meta, game.bestScore])];
   });
   console.log('Range debrief', result);
-  assert.deepEqual(result, ['dead', 12, '400', '400', '1/12', true]);
+  assert.deepEqual(result, ['dead', 12, '400', 'Best score 400', '1/12', true]);
   await shoot('range-debrief.png');
   await page.setViewportSize({ width: 844, height: 390 });
   await page.locator('#redeploy').click();
@@ -52,22 +53,17 @@ try {
     stepFrames(3600);
     const best = g('go_best').textContent;
     g('goHangar').click();
-    g('launch').click(); g('modeEndless').click(); g('endlessStart').click();
+    goTo('quick'); document.querySelector('[data-mode=endless]').click(); g('quickFly').click();
     stepFrames(240);
     return [best, rangeRun, game.state, game.wave, enemies.some(e => e.kind.id === 'rangeTarget'), g('lblRd').textContent === t('hud.rd')];
-  }), ['400', null, 'playing', 1, false, true]);
-  await page.evaluate(() => { abortMission(); g('launch').click(); });
-  await page.locator('#modeBack').click({ trial: true });   // waits until the screen stops moving
-  await shoot('range-phone.png');
-  assert.ok(await page.evaluate(() => ['modeRange', 'modeBack'].every(id => {
-    const rect = g(id).getBoundingClientRect();
-    return rect.top >= 0 && rect.bottom <= innerHeight;
-  })), 'range and back controls fit phone landscape');
-  await page.locator('#modeRange').click();
+  }), ['Best score 400', null, 'playing', 1, false, true]);
+  await page.evaluate(() => { abortMission(); goTo('quick'); });
+  await page.locator('[data-mode=range]').click();
+  await page.locator('#quickFly').click();
   assert.deepEqual(await page.evaluate(() => {
     stepFrames(30); abortMission();
-    return [rangeRun, game.state, enemies.length, g('goLblAcc').textContent === t('go.accuracy')];
-  }), [null, 'hangar', 0, true]);
+    return [rangeRun, game.state, enemies.length];
+  }), [null, 'hangar', 0]);
   assert.deepEqual(errors, []);
   console.log('Training range passed');
 } finally { await close(); }

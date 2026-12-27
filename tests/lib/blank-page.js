@@ -8,5 +8,5 @@ const blank = new Proxy(function () {}, {
   apply: () => blank,
 });
 globalThis.document = blank;
-globalThis.Request = blank;
+globalThis.Request = globalThis.Path2D = blank;
 globalThis.fetch = () => new Promise(() => {});

@@ -6,7 +6,7 @@ const pool = aceShapePool();
 assert.ok(!pool.includes('STD'), 'ace pool must exclude the plain STD airframe');
 assert.strictEqual(pool.length, JETS.length - 1, 'ace pool is every roster shape except the lone STD trainer');
 assert.ok(pool.includes('F22') && pool.includes('SU57') && pool.includes('J20'), 'ace pool contains the named real jets');
-assert.strictEqual(jetNameForShape('F22'), 'F-22 RAPTOR', 'shape resolves to roster name');
+assert.strictEqual(jetNameForShape('F22'), 'F-22 Raptor', 'shape resolves to roster name');
 assert.strictEqual(jetNameForShape('CCAJET'), 'CCAJET', 'unknown shape falls back to its key');
 
 console.log('ok - aceShapePool excludes STD and jetNameForShape maps shapes to names');

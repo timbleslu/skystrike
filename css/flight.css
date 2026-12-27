@@ -1,0 +1,302 @@
+/* The flight display and the touch controls, in pixels. --hud-scale is the size setting; the colours come from theme.js.
+   Paint on the canopy glass: letters with a dark halo, a little shade in the corners, no boxes. */
+.overlay{position:fixed;inset:0;pointer-events:none;opacity:0}
+#vignette{z-index:34;background:radial-gradient(ellipse 72% 72% at 50% 50%,rgba(5,12,20,0) 42%,rgba(5,12,20,.9) 100%)}
+#dmg{z-index:35;background:radial-gradient(ellipse 80% 80% at 50% 50%,rgba(255,50,40,0) 45%,rgba(255,50,40,.7) 100%)}
+#flash{z-index:36;background:rgba(255,238,214,.5)}
+
+#hud{position:fixed;inset:0;z-index:40;pointer-events:none;color:rgb(var(--ink-rgb));font-size:15px;line-height:1.35;font-variant-numeric:tabular-nums;
+  text-shadow:0 0 2px rgba(var(--alt-rgb),.95),0 0 5px rgba(var(--alt-rgb),.75),0 1px 8px rgba(var(--alt-rgb),.55);visibility:hidden}
+:root.flying #hud,:root.flying #h2d{visibility:visible}
+#h2d{visibility:hidden}
+#hud::before{content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(440px 300px at 0 100%,rgba(var(--alt-rgb),.62),rgba(var(--alt-rgb),0)),radial-gradient(480px 330px at 100% 100%,rgba(var(--alt-rgb),.7),rgba(var(--alt-rgb),0)),linear-gradient(180deg,rgba(var(--alt-rgb),.46),rgba(var(--alt-rgb),0) 19%)}
+#hud b{font-weight:700}
+#hud i{font-style:normal}
+:is(#tally,#speed,#height,#radar,#arms,#wingSidebar,#stars){position:absolute;zoom:var(--hud-scale,1)}
+#hud{--in-r:calc(40px + var(--safe-r)); --in-l:calc(40px + var(--safe-l)); --in-b:calc(34px + var(--safe-b)); --in-t:calc(24px + var(--safe-t))}
+
+#btnPause{position:absolute;left:calc(28px + var(--safe-l));top:calc(14px + var(--safe-t));width:44px;height:44px;padding:11px;pointer-events:auto}
+#btnPause svg{display:block;fill:rgb(var(--ink-rgb));filter:drop-shadow(0 0 2px rgba(var(--alt-rgb),.9))}
+#tally{right:var(--in-r);top:var(--in-t);text-align:right;display:flex;flex-direction:column;align-items:flex-end}
+#score{font-size:24px;line-height:1.1}
+#combo{color:rgb(var(--reward-rgb));font-size:20px}
+#combo.pop{animation:pop .25s}
+@keyframes pop{0%{scale:1.4}}
+#awacsHud{display:flex;flex-direction:column;align-items:flex-end;margin-top:8px;font-size:14px}
+#speed,#height{top:50%;width:120px;margin-top:-20px;font-size:14px;line-height:1.3}
+#speed{right:calc(50% + 200px);text-align:right}
+#height{left:calc(50% + 200px)}
+:is(#speed,#height) b{display:block;font-size:30px;line-height:1.1}
+#speed .thr{display:block}
+#abIndicator{display:block;color:rgb(var(--reward-rgb));font-weight:700}
+#radar{left:var(--in-l);bottom:calc(var(--in-b) + 4px);width:164px;height:164px}
+#arms{right:var(--in-r);bottom:var(--in-b);display:flex;align-items:flex-end;gap:24px}
+#weapons{display:flex;flex-direction:column;gap:3px}
+#weapons .row{display:flex;justify-content:space-between;align-items:baseline;gap:18px}
+#weapons b{font-size:19px;line-height:1.2}
+#weapons .msl b{font-size:42px;line-height:1}
+#weapons .special b{font-size:15px}
+#weapons .ready b{color:rgb(var(--reward-rgb))}
+#weapons .low b{color:rgb(var(--warn-rgb))}
+#weapons .none b{color:rgb(var(--danger-rgb))}
+.heat .track{position:relative;flex:0 0 74px;height:5px;background:rgba(var(--alt-rgb),.6);align-self:center}
+.heat .track i{position:absolute;inset:0;transform-origin:left;transform:scaleX(var(--heat,0));background:rgb(var(--ink-rgb))}
+.heat .track .rearm{transform:none;left:calc(var(--rearm,.35)*100%);right:auto;width:1px;background:rgb(var(--reward-rgb))}
+.heat.hot .track i:first-child,.heat.locked .track i:first-child{background:rgb(var(--danger-rgb))}
+.heat.locked>span{color:rgb(var(--danger-rgb));font-weight:700}
+#hull{position:relative;width:112px;padding-bottom:26px}
+#hull svg{display:block;width:100%;aspect-ratio:1;overflow:visible;filter:drop-shadow(0 0 3px rgba(var(--alt-rgb),.8))}
+#hull .lost{fill:rgba(var(--ink-rgb),.24)}
+#hull .left{fill:rgb(var(--ink-rgb));clip-path:inset(calc(100% - var(--hp,100%)) 0 0 0)}
+#hull .shield{fill:none;stroke:rgb(var(--shield-rgb));stroke-width:3;stroke-linejoin:round;stroke-dasharray:var(--shield,100) 200}
+#hull b{position:absolute;left:0;right:0;bottom:0;text-align:center;font-size:20px;line-height:22px}
+#hull.low .left{fill:rgb(var(--danger-rgb));animation:low .5s ease-in-out infinite}
+#hull.low b{color:rgb(var(--danger-rgb))}
+@keyframes low{50%{opacity:.45}}
+#wingSidebar{left:calc(var(--in-l) + 182px);bottom:calc(var(--in-b) + 4px);display:none;font-size:14px;line-height:1.3}   /* beside the radar */
+#wingSidebar.visible{display:block}
+#wingSidebar .order{color:rgb(var(--ok-rgb));font-weight:700}
+.wing-row{margin-top:8px;color:rgb(var(--ink-rgb))}
+.wing-row .whb{height:3px;width:74px;margin-top:3px;background:rgba(var(--alt-rgb),.65)}
+.wing-row .whf{height:100%;background:rgb(var(--ok-rgb))}
+.wing-row.down{color:rgb(var(--warn-rgb))}
+.wing-row.cca .whf{background:rgb(var(--shield-rgb))}
+#stars{left:var(--in-l);top:calc(72px + var(--safe-t));font-size:14px;max-width:290px}
+#stars div{display:grid;grid-template-columns:20px 1fr;margin-bottom:3px}
+#stars .star{width:14px;height:14px;margin-top:2px}
+#stars .met{color:rgb(var(--reward-rgb))}
+#stars .fail{opacity:.55;text-decoration:line-through}
+#stars .pending .star,#stars .track .star{fill:none;stroke:currentColor;stroke-width:2}
+
+/* How the fight stands, from the top of the screen down. The page stacks it, so nothing covers anything else, whatever is shown and in any language. */
+#column{position:absolute;top:var(--in-t);left:var(--safe-l);right:var(--safe-r);text-align:center}
+#column .upper{min-height:max(0px,34vh - 84px);margin-bottom:8px}   /* so that warnings and banners keep their place */
+#readouts{zoom:var(--hud-scale,1);display:flex;flex-direction:column;align-items:center;gap:7px}
+#bossbar{display:none;width:min(420px,50vw)}
+#bossbar.show{display:block}
+.bosslabel{font-weight:700;font-size:17px;color:rgb(var(--boss-rgb))}
+.bosstrack{height:5px;margin-top:4px;background:rgba(var(--alt-rgb),.65)}
+#bossfill{display:block;height:100%;background:rgb(var(--boss-rgb))}
+#task{display:flex;flex-direction:column;align-items:center;gap:5px;font-weight:700;font-size:20px;line-height:1.25}
+#task .texts{display:contents}
+#task .texts span+span{font-size:17px;font-weight:400}
+#task .bar,#task .pips>div{height:5px;background:rgba(var(--alt-rgb),.65)}
+#task .bar{width:190px}
+#task .bar i,#task .pips i{display:block;height:100%}
+#task .pips{display:flex;gap:6px}
+#task .pips:empty{display:none}
+#task .pips>div{width:26px}
+#task .pips>.lost{background:linear-gradient(to top right,transparent 40%,rgb(var(--danger-rgb)) 40% 60%,transparent 60%)}
+/* A route under the radar has four texts in two columns, because they must be readable over the ground. */
+#task.two{width:min(440px,90vw);padding:7px 34px 9px;align-items:stretch;background:linear-gradient(90deg,rgba(var(--alt-rgb),0),rgba(var(--alt-rgb),.72) 14% 86%,rgba(var(--alt-rgb),0));font-size:16px;text-align:left}
+#task.two .texts{display:grid;grid-template-columns:auto auto;justify-content:space-between;gap:2px 14px}
+#task.two .texts span{font-size:15px;font-weight:700}
+#task.two span:nth-child(even){text-align:right}
+#task.two .bar{width:auto}
+#chips{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 18px;font-size:14px}
+#chips span:empty,#warns-status:not(:has(.show)){display:none}
+:is(#streakChip,#frenzyChip){color:rgb(var(--reward-rgb))}
+#warns-status{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 18px}
+.warn{display:none;font-weight:700}
+.warn.show{display:block}
+.warn.ok{color:rgb(var(--ok-rgb))}
+.warn.danger{color:rgb(var(--danger-rgb))}
+#alerts{position:relative}
+#warns-survival{zoom:var(--hud-scale,1);min-height:44px;margin-bottom:8px;display:flex;justify-content:center;gap:28px}
+#warns-survival .warn{font-size:32px;line-height:1.2;color:rgb(var(--danger-rgb));animation:blink .45s steps(2) infinite}
+@keyframes blink{50%{opacity:.3}}
+#banner{--len:20;min-height:1.2em;line-height:1.2;text-wrap:balance;font-weight:700;font-size:min(34px,6vw,7vh);padding:0 20px;opacity:0;transition:opacity .25s}
+#banner.show{opacity:1;animation:arrive .3s cubic-bezier(.2,.8,.2,1)}
+@keyframes arrive{0%{opacity:0;translate:0 -10px}}
+/* A new objective in large letters, under the banner. */
+/* There is room for one message at a time above the sights: first the banner, then a new objective in its place. */
+#callout{display:none;width:fit-content;max-width:calc(100% - 20px);margin:0 auto}
+#banner:not(.show)~#callout.show{display:block}
+#banner:not(.show):has(~#callout.show){display:none}
+#calloutHead{font-size:min(17px,4vw,5vh)}
+#calloutText{font-weight:700;font-size:min(32px,6vw,8vh);line-height:1.2;color:rgb(var(--waypoint-rgb))}
+
+/* The radio, at the foot of the screen. */
+#comms{--tone:var(--shield-rgb);position:fixed;left:50%;bottom:calc(36px + var(--safe-b));translate:-50% 0;width:max-content;max-width:min(620px,44vw);font-size:17px;line-height:1.4;opacity:0;transition:opacity .2s}
+#comms.show{opacity:1}
+#comms b{color:rgb(var(--tone));margin-right:.7em}
+#comms[data-tone=ok]{--tone:var(--ok-rgb)}
+#comms[data-tone=primary]{--tone:var(--reward-rgb)}
+#comms[data-tone=danger]{--tone:var(--danger-rgb)}
+#comms[data-tone=boss]{--tone:var(--boss-rgb)}
+
+#missionCard{position:absolute;inset:0;z-index:2;display:none;align-items:center;justify-content:center;background:rgba(var(--alt-rgb),.72);pointer-events:auto;cursor:pointer;color:var(--paint)}
+#missionCard.show{display:flex}
+#hud:has(#missionCard.show)>:not(#missionCard),#hud:has(#missionCard.show)~#touchControls,#h2d:has(~#hud #missionCard.show){visibility:hidden}   /* nothing shines through what has to be read */
+#missionCard .in{max-width:min(620px,82vw);max-height:86vh;overflow-y:auto}
+#missionCard h2{font-size:34px;line-height:1.15}
+#missionCard p{margin-top:12px;font-size:18px;line-height:1.5}
+/* The mission's name while the jet flies in, and how it ended. */
+#missionIntro{position:absolute;left:var(--in-l);right:var(--in-r);bottom:14vh;z-index:1;opacity:0;font-size:18px}
+#missionIntro.show{animation:intro 3.8s both}
+@keyframes intro{0%{opacity:0;translate:-24px 0}14%,82%{opacity:1;translate:0 0}100%{opacity:0}}
+#miName{font-size:min(150px,17vw,30vh);margin-bottom:12px}
+/* While a name stands there in large letters, nothing else does. */
+#hud:has(:is(#missionIntro,#outroStamp).show) :is(#tally,#arms,#radar,#wingSidebar,#comms,#speed,#height,#warns-status,#readouts,#stars),#h2d:has(~#hud :is(#missionIntro,#outroStamp).show){opacity:0}
+:is(#arms,#radar,#speed,#height,#h2d){transition:opacity .4s}
+#hud:has(#missionCard.show) #missionIntro{animation-play-state:paused;visibility:hidden}
+#outroStamp{position:absolute;left:0;right:0;top:36%;text-align:center;opacity:0;z-index:1}
+#outroStamp.show{opacity:1;animation:arrive .4s cubic-bezier(.2,.8,.2,1)}
+#outroTitle{font-size:min(112px,12vw,24vh)}
+#outroStamp.fail #outroTitle{color:rgb(var(--danger-rgb))}
+#outroReason{font-size:20px;margin-top:10px}
+@media (prefers-reduced-motion:reduce){#banner.show,#outroStamp.show,#combo.pop{animation:none}#missionIntro.show{animation:none;opacity:1}}
+
+/* How much is shown. Warnings, the task and the radio always are. */
+:root[data-detail=clean] :is(#radar,#tally,#stars,#chips,#wingSidebar,#weapons .row:not(.msl)){display:none!important}
+:root:not([data-detail=full]) :is(#speed .thr,#tally .rd){display:none}
+:root:not([data-detail=full]) :is(#stars,#heatBar,#awacsHud,#weatherChip,#wingSidebar .order){display:none}
+:root[data-detail=standard] :is(#stars,#heatBar,#awacsHud,#weatherChip,#wingSidebar .order).now{display:block}
+:root[data-detail=standard] :is(#heatBar,#awacsHud).now{display:flex}
+:root:not([data-detail=full]) #awacsHud>span:not(.now){display:none}
+@media (max-height:620px),(max-width:820px){:root:not(.is-touch) #speed{right:calc(50% + 130px)}:root:not(.is-touch) #height{left:calc(50% + 130px)}}
+
+/* ---- touch ---- */
+/* --lift: in portrait the thumbs stay above the two rows of small buttons. */
+#touchControls{--lift:0px;--btn-opacity:.8;--ctrl-scale:1;display:none;position:fixed;inset:var(--safe-t) var(--safe-r) var(--safe-b) var(--safe-l);z-index:45;pointer-events:none;color:var(--paint)}
+#touchControls.show{display:block}
+@media (orientation:portrait){#touchControls{--lift:76px}}
+.joy-base,.t-btn,#tb-thr{position:absolute;border:2px solid rgba(var(--paint-rgb),.55);background:rgba(var(--alt-rgb),.42);pointer-events:auto;touch-action:none;opacity:var(--btn-opacity)}
+.joy-base,.t-btn{border-radius:50%;transform:scale(var(--ctrl-scale))}
+.joy-base{bottom:calc(30px + var(--lift));left:30px;width:110px;height:110px}
+.joy-stick{position:absolute;top:50%;left:50%;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;background:rgba(var(--paint-rgb),.85);pointer-events:none}
+.t-btn{display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;text-shadow:0 0 3px rgba(var(--alt-rgb),.9)}
+.t-btn:active{background:rgba(var(--paint-rgb),.8);color:var(--altitude);text-shadow:none}
+#tb-gun{bottom:calc(40px + var(--lift));right:140px;width:60px;height:60px;font-size:13px}
+#tb-msl{bottom:calc(108px + var(--lift));right:82px;width:52px;height:52px;font-size:13px;border-color:var(--squad)}
+#tb-flr{bottom:calc(46px + var(--lift));right:36px;width:44px;height:44px}
+#tb-spc{bottom:calc(118px + var(--lift));right:18px;width:44px;height:44px}
+#tb-spc2{bottom:calc(166px + var(--lift));right:18px;width:44px;height:44px}
+#tb-lck{bottom:calc(178px + var(--lift));right:62px;width:44px;height:44px}
+#tb-cam{top:56px;right:8px;width:40px;height:40px;font-size:10px}
+:is(#tb-spc,#tb-spc2).ready{background:var(--squad);border-color:var(--squad);color:var(--altitude);text-shadow:none}
+/* Between the radar and the stick, at most 188px. */
+#tb-thr{top:max(68px,100% - 320px - var(--lift));bottom:calc(132px + var(--lift));left:30px;width:58px;border-radius:14px;overflow:hidden}
+.t-slider-fill{position:absolute;left:0;right:0;bottom:0;height:0;background:rgba(var(--paint-rgb),.3);pointer-events:none}
+.t-slider-thumb{position:absolute;left:4px;right:4px;height:24px;bottom:0;border-radius:9px;background:rgba(var(--paint-rgb),.9);pointer-events:none}
+.t-slider-cap{position:absolute;top:7px;left:0;right:0;text-align:center;font-size:11px;font-weight:700;pointer-events:none;text-shadow:0 0 3px rgba(var(--alt-rgb),.9)}
+:is(#tb-aws,#tb-ars,#tb-ajm,#tb-weng,#tb-wcov,#tb-wrgp){width:50px;border-radius:12px;font-size:10px;border-width:1px}
+:is(#tb-aws,#tb-ars,#tb-ajm){bottom:14px;height:38px}
+:is(#tb-weng,#tb-wcov,#tb-wrgp){bottom:58px;height:30px}
+:is(#tb-aws,#tb-weng){left:calc(50% - 78px)}
+:is(#tb-ars,#tb-wcov){left:calc(50% - 25px)}
+:is(#tb-ajm,#tb-wrgp){left:calc(50% + 28px)}
+#touchControls.no-wing :is(#tb-weng,#tb-wcov,#tb-wrgp){display:none}
+:root[data-buttons=left] #tb-gun{right:auto;left:140px}
+:root[data-buttons=left] #tb-msl{right:auto;left:82px}
+:root[data-buttons=left] #tb-flr{right:auto;left:36px}
+:root[data-buttons=left] :is(#tb-spc,#tb-spc2){right:auto;left:18px}
+:root[data-buttons=left] #tb-lck{right:auto;left:62px}
+:root[data-buttons=left] :is(#tb-thr,.joy-base){left:auto;right:30px}
+:root[data-buttons=compact] :is(.t-btn,.joy-base){transform:scale(calc(var(--ctrl-scale)*.85))}
+
+/* On a phone: score, weapons and hull at the top right, the radar at the top left, the middle free for the readouts. */
+/* What has a size of its own (zoom) measures in it: a distance on the screen is divided by --hud-scale. */
+:root.is-touch #hud{--in-r:calc((60px + var(--safe-r))/var(--hud-scale,1)); --in-l:calc((14px + var(--safe-l))/var(--hud-scale,1)); --in-t:calc((10px + var(--safe-t))/var(--hud-scale,1))}
+:root.is-touch #column{top:calc(10px + var(--safe-t))}
+:root.is-touch #hud::before{background:linear-gradient(180deg,rgba(var(--alt-rgb),.55),rgba(var(--alt-rgb),0) 34%)}
+:root.is-touch #btnPause{left:auto;right:calc(8px + var(--safe-r));top:calc(8px + var(--safe-t));width:40px;height:40px;padding:10px}
+:root.is-touch #score{font-size:20px}
+:root.is-touch :is(#awacsHud,#weapons .special,#speed .thr,#tally .rd,#stars){display:none!important}
+:root.is-touch[data-detail=full] #stars{display:flex!important}
+:root.is-touch #stars{max-width:none;gap:4px}
+:root.is-touch #stars div{display:block;margin:0}
+:root.is-touch #stars span{display:none}
+:root.is-touch #radar{width:96px;height:96px;bottom:auto;top:var(--in-t);left:calc((100px + var(--safe-l))/var(--hud-scale,1))}
+:root.is-touch #tally{display:grid;justify-items:end;column-gap:10px}   /* the multiplier beside the score */
+:root.is-touch #score{grid-area:1/2}
+:root.is-touch #combo{grid-area:1/1;font-size:17px}
+:root.is-touch #tally .wave{grid-area:2/1/auto/span 2}
+:root.is-touch #arms{bottom:auto;top:calc((54px + var(--safe-t))/var(--hud-scale,1));gap:12px;font-size:13px}
+:root.is-touch #weapons{gap:0}
+:root.is-touch #weapons .row{gap:10px}
+:root.is-touch #weapons b{font-size:16px}
+:root.is-touch #weapons .msl b{font-size:26px}
+:root.is-touch .heat .track{flex-basis:44px}
+:root.is-touch #hull{width:66px;padding-bottom:20px}
+:root.is-touch #hull b{font-size:16px;line-height:18px}
+:root.is-touch :is(#speed,#height){font-size:12px;width:max-content}
+:root.is-touch :is(#speed,#height) b{font-size:24px}
+:root.is-touch #abIndicator{display:none!important}   /* no room beside the throttle: the number changes colour */
+:root.is-touch #speed:not(:has(#abIndicator[style*=none])) b{color:rgb(var(--reward-rgb))}
+:root.is-touch #speed{right:calc(50% + 160px/var(--hud-scale,1))}
+:root.is-touch #height{left:calc(50% + 160px/var(--hud-scale,1))}
+:root.is-touch #task{font-size:17px}
+:root.is-touch #task.two :is(.texts span,.texts span+span){font-size:14px}
+:root.is-touch #warns-survival{min-height:36px}
+:root.is-touch #warns-survival .warn{font-size:24px}
+:root.is-touch #comms{bottom:calc(92px + var(--safe-b));max-width:min(440px,46vw);font-size:14px;line-height:1.35}   /* between the jet and the buttons */
+:root.is-touch #calloutHead{font-size:12px}
+:root.is-touch #calloutText{font-size:17px}
+@media (max-height:540px){:root.is-touch #wingSidebar{display:none!important}}
+:root.is-touch #wingSidebar{left:auto;right:var(--in-r);bottom:auto;top:240px;text-align:right}
+:root.is-touch .wing-row .whb{margin-left:auto}
+/* The name of the mission and how it ended stand above the thumbs. */
+:root.is-touch #missionIntro{bottom:auto;top:calc(48px + var(--safe-t));left:calc(112px + var(--safe-l));right:calc(100px + var(--safe-r))}
+:root.is-touch #miName{font-size:min(24vh,(100vw - 212px - 2*var(--safe-l))/var(--len)/.5)}
+:root.is-touch #outroStamp{top:calc(56px + var(--safe-t))}
+:root.is-touch #outroReason{max-width:min(420px,100vw - 290px);margin:0 auto}
+@media (orientation:landscape){
+  :root.is-touch #stars{left:calc((100px + var(--safe-l))/var(--hud-scale,1));top:calc(112px + var(--safe-t)/var(--hud-scale,1))}
+  :root.is-touch[data-buttons=left] :is(#radar,#stars){left:var(--in-l)}   /* the throttle is at the right then */
+  :root.is-touch[data-buttons=left] :is(#tally,#arms){right:calc((100px + var(--safe-r))/var(--hud-scale,1))}
+  :root[data-buttons=left] #tb-cam{right:auto;left:8px;top:auto;bottom:18px}
+  :root.is-touch #column .upper{min-height:max(0px,34vh - 66px)}
+  :root.is-touch #readouts{margin:0 auto;max-width:calc(clamp(140px,100vw - 2*var(--safe-r) - 500px,560px)/var(--hud-scale,1))}   /* between radar and weapons */
+  :root.is-touch #bossbar{width:100%}
+  :root.is-touch #banner{width:300px;margin:0 auto;padding:0;font-size:clamp(14px,300px/var(--len)/.66,24px)}   /* between speed and height */
+  :root.is-touch #callout{max-width:300px}
+}
+@media (orientation:landscape) and (max-height:360px){   /* a very low screen: the warnings stand below the weapons */
+  :root.is-touch #column .upper{min-height:86px}
+  :root.is-touch #missionIntro{top:36px;font-size:14px}
+  :root.is-touch #warns-survival{min-height:28px}
+  :root.is-touch #hull{width:52px}
+  :root.is-touch #speed{right:calc(50% + 146px/var(--hud-scale,1))}
+  :root.is-touch #height{left:calc(50% + 146px/var(--hud-scale,1))}
+  :root.is-touch :is(#banner,#callout){max-width:280px}
+  #tb-lck{bottom:166px}
+}
+/* Held upright: the readouts at the left, score, weapons and wingmen at the right, the radar between them. */
+@media (orientation:portrait){
+  :root.is-touch #column{left:calc(14px + var(--safe-l));right:14px;top:calc(12px + var(--safe-t))}
+  :root.is-touch #column .upper{min-height:176px;text-align:left}
+  :root.is-touch #readouts{max-width:calc(min(200px,50vw)/var(--hud-scale,1));align-items:flex-start}
+  :root.is-touch :is(#chips,#warns-status){justify-content:flex-start}
+  :root.is-touch #task{align-items:flex-start}
+  :root.is-touch #task.two{align-items:stretch;width:100%;padding:6px 9px}
+  :root.is-touch #task.two .texts{grid-template-columns:1fr}
+  :root.is-touch #task.two span:nth-child(even){text-align:left}
+  :root.is-touch #bossbar{width:100%}
+  :root.lessons.is-touch #readouts{max-width:none}
+  :root.is-touch #comms{position:static;translate:none;width:min(200px,50vw);max-width:none;margin-top:6px;display:none;font-size:13px}
+  :root.is-touch #comms.show{display:block}
+  :root.is-touch #arms{right:calc((14px + var(--safe-r))/var(--hud-scale,1));top:calc((58px + var(--safe-t))/var(--hud-scale,1))}
+  :root.is-touch #radar{left:auto;right:calc((14px + var(--safe-r))/var(--hud-scale,1));top:calc(100px + (58px + var(--safe-t))/var(--hud-scale,1));width:84px;height:84px}
+  :root.is-touch #stars{left:auto;right:calc(94px + (14px + var(--safe-r))/var(--hud-scale,1));top:calc(94px + (58px + var(--safe-t))/var(--hud-scale,1));flex-direction:column}
+  :root.is-touch :is(#speed,#height){margin-top:12px}
+  :root.is-touch #speed{right:calc(50% + 52px/var(--hud-scale,1))}
+  :root.is-touch #height{left:calc(50% + 52px/var(--hud-scale,1))}
+  :root.is-touch :is(#speed,#height) b{font-size:19px}
+  :root.is-touch #banner{padding:0 92px;font-size:clamp(13px,520px/var(--len),22px)}   /* between throttle and buttons */
+  :root.is-touch #warns-survival .warn{font-size:19px}
+  :root.is-touch #callout{max-width:calc(100% - 184px)}
+  :root.is-touch #wingSidebar{top:calc(194px + (58px + var(--safe-t))/var(--hud-scale,1));right:calc((14px + var(--safe-r))/var(--hud-scale,1));font-size:12px}
+  :root.is-touch[data-buttons=left] #wingSidebar{right:auto;left:14px;text-align:left}
+  :root.is-touch[data-buttons=left] .wing-row .whb{margin-left:0}
+  :root.is-touch #tb-cam{top:auto;bottom:18px;right:18px}
+  :root.is-touch #tb-lck{right:18px;bottom:calc(166px + var(--lift))}
+  :root.is-touch #tb-spc2{bottom:calc(214px + var(--lift))}
+  :root.is-touch[data-buttons=left] #tb-lck{right:auto;left:18px}
+  :root.is-touch #tb-thr{top:max(200px,100% - 320px - var(--lift))}
+  :root.is-touch[data-buttons=left] #tb-thr{top:max(250px,100% - 320px - var(--lift))}   /* under the radar */
+  :root.is-touch #missionIntro{left:var(--in-l);right:14px}
+  :root.is-touch #miName{font-size:min(15vw,(100vw - 28px)/var(--len)/.5)}
+  :root.is-touch #outroReason{max-width:92vw}
+}
+@media (orientation:portrait) and (max-height:600px){:root.is-touch #calloutHead{display:none}:root.is-touch #calloutText{font-size:15px}}

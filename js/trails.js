@@ -8,9 +8,9 @@ const _rbSide = new THREE.Vector3(), _rbTan = new THREE.Vector3(), _rbCam = new 
 const RIBBONS = [];
 let _ribbonMat = null;
 
-function ribbonMaterial() {
-  if (_ribbonMat) return _ribbonMat;
-  _ribbonMat = new THREE.ShaderMaterial({
+function ribbonMaterial() { return _ribbonMat ||= newMaterial(); }
+function newMaterial() {
+  const m = new THREE.ShaderMaterial({
     uniforms: { color: { value: new THREE.Color(0xf4f7fa) } },
     vertexShader: [
       'attribute float aAlpha; attribute float aV;',
@@ -27,12 +27,12 @@ function ribbonMaterial() {
       '}'].join('\n'),
     transparent: true, depthWrite: false, side: THREE.DoubleSide,
   });
-  _ribbonMat.userData.shared = true;
-  return _ribbonMat;
+  m.userData.shared = true;
+  return m;
 }
 
 /* life s, w0 → w1 half-width (m) from birth to death, op = peak opacity */
-function makeRibbon(n, life, w0, w1, op) {
+function makeRibbon(n, life, w0, w1, op, material = ribbonMaterial()) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage));
   geo.setAttribute('aAlpha', new THREE.BufferAttribute(new Float32Array(n * 2), 1).setUsage(THREE.DynamicDrawUsage));
@@ -40,7 +40,7 @@ function makeRibbon(n, life, w0, w1, op) {
   geo.setAttribute('aV', new THREE.BufferAttribute(v, 1));
   const idx = []; for (let i = 0; i < n - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
   geo.setIndex(idx); geo.setDrawRange(0, 0);
-  const mesh = new THREE.Mesh(geo, ribbonMaterial());
+  const mesh = new THREE.Mesh(geo, material);
   mesh.frustumCulled = false; mesh.renderOrder = 2; mesh.visible = false;
   const r = { mesh, n, life, w0, w1, op, px: new Float32Array(n * 3), age: new Float32Array(n), str: new Float32Array(n), count: 0, on: false };
   RIBBONS.push(r);
@@ -74,6 +74,16 @@ export function playerRibbons() {
   return _playerRb || (_playerRb = {
     tipL: makeRibbon(90, 0.9, 0.25, 1.6, 0.5), tipR: makeRibbon(90, 0.9, 0.25, 1.6, 0.5),
     conL: makeRibbon(160, 3.2, 0.9, 6.5, 0.42), conR: makeRibbon(160, 3.2, 0.9, 6.5, 0.42), tipK: 0, conK: 0 });
+}
+
+/* The smoke in the squadron's colour that a flight trails after a won mission, one ribbon per jet. */
+const _smoke = [];
+let _smokeMat = null;
+export function trailSmoke(i, p, colour) {
+  if (!colour && !_smoke[i]) return;
+  _smokeMat ||= newMaterial();
+  if (colour) _smokeMat.uniforms.color.value.set(colour);
+  ribbonEmit(_smoke[i] ||= makeRibbon(240, 4.5, 1, 5, 0.95, _smokeMat), p, colour ? 1 : 0);
 }
 
 export function updateRibbons(dt) {
