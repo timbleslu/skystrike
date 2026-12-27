@@ -8,21 +8,21 @@ await boot();
 const checks = [];
 
 const problems = await page.evaluate(() => {
-  settings.devUnlockLevels = settings.opMode = true;
-  const found = [], fields = ['briefTitle', 'briefLore', 'briefObjectives', 'briefIntel'];
-  const rawKey = /\b(op|act|mission|brief|callsign|banner|star|radio)\.[a-z]\w*|\{\w+\}|undefined|NaN/;
+  settings.devUnlockLevels = true;
+  const found = [], rawKey = /\b(op|act|mission|brief|beat|boss|ally|weather|tod|callsign|banner|stars?|radio|campaign)\.[a-z]\w*|\{\w+\}|undefined|NaN/;
   const check = (where, id) => { const hit = rawKey.exec(g(id).innerText); if (hit) found.push(where + ' shows ' + hit[0]); };
   for (const lang of ['ZH', 'KO', 'EN']) {
     settings.lang = lang;
     applyLang();
-    openOperationsSelect(); check(lang + ' operations', 'opsSelect');
     for (const op of OPERATIONS) {
-      openOperationLore(op.id); check(lang + ' ' + op.id, 'opLore');
-      openLevelMap(op.id); check(lang + ' ' + op.id + ' map', 'levelMap');
+      openCampaign(op.id);
+      if (document.querySelectorAll('#campMap .pin').length !== op.levels.length) found.push(op.id + ' does not show every mission');
+      g('campStory').classList.add('show'); check(lang + ' story of ' + op.id, 'campStory'); g('campStory').classList.remove('show');
       op.levels.forEach((level, i) => {
         const where = lang + ' ' + op.id + ':' + i;
-        openBriefing(op.id, i); check(where, 'briefing');
-        for (const id of fields) if (g(id).textContent.trim().length < 5) found.push(where + ' has an empty ' + id);
+        document.querySelector(`#campMap [data-idx="${i}"]`).click(); check(where, 'campaign');
+        const parts = [...document.querySelectorAll('#campBrief :is(h2, p, li)')];
+        if (parts.length < 6 || parts.some(part => !part.innerText.trim())) found.push(where + ' has an empty line');
       });
     }
   }
@@ -43,15 +43,15 @@ const flights = await page.evaluate(async () => {
   };
   const played = (op, index, mode) => {
     returnToHangar();
-    openBriefing(op.id, index);
+    openCampaign(op.id, index);
     const { random } = Math;
     Math.random = () => 0;                  // so this run, too, gets seed 0
-    g('briefPlay').click();
+    g('campFly').click();
     Math.random = random;
     const { places } = flyMission(mode, () => game.ending);
     tickEnding(3);
     const debrief = ['levelCleared', 'levelFailed', 'gameover'].filter(id => g(id).classList.contains('show')).join();
-    const damage = [g('goLblWave').textContent, g('go_wave').textContent].join() === [t('campaign.stat.dmg'), Math.round(run.damageTaken)].join();
+    const damage = [...document.querySelectorAll('#go_stats div')].some(row => row.innerText.includes(t('campaign.stat.dmg')) && parseInt(row.innerText) === Math.round(run.damageTaken));
     return { places, debrief: debrief === 'gameover' && !damage ? 'gameover without the damage taken' : debrief };
   };
   const list = [];

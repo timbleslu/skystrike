@@ -1,5 +1,5 @@
-/* Veterancy in the hangar: a jet at rank 3 shows the rank chip on its card and turns 3% faster.
-   Picture: vet-chip.png. */
+/* Veterancy in the hangar: a jet at rank 3 has the rank beside its role and turns 3% faster.
+   Picture: vet.png. */
 import { launchGame, report } from './lib/boot.mjs';
 
 const { page, boot, shoot, close } = await launchGame({ viewport: { width: 1280, height: 900 } });
@@ -11,11 +11,11 @@ const r = await page.evaluate(() => {
   const rookie = turn();
   meta.veterancy[jet.id] = VET_THRESHOLDS[2];
   renderJetCard(settings.selectedJet);
-  return { chip: document.querySelector('#jetCard .cvet')?.textContent || '', name: t('vet.rank3'), gain: turn() / rookie };
+  return { chip: g('jetVet')?.textContent || '', name: t('vet.rank3'), gain: turn() / rookie };
 });
-await shoot('vet-chip.png', await page.$('#jetCard'));
+await shoot('vet.png', await page.$('#jetWho'));
 await close();
 report('vet', [
-  [`the jet card shows the rank-3 chip (${r.chip.trim()})`, r.chip.includes(r.name) && r.chip.includes('❯❯❯')],
+  [`the hangar shows rank 3 (${r.chip})`, r.chip.includes(r.name)],
   ['rank 3 turns 3% faster', Math.abs(r.gain - 1.03) < 1e-9],
 ]);

@@ -117,11 +117,12 @@ try {
     const cues = [], play = audio.ui;
     audio.ui = action => cues.push(action);
     selectJet(settings.selectedJet); // asynchronous preview refresh must stay silent
-    for (const id of ['jetNext', 'jetPrev', 'manualBtn', 'setInvert', 'setInvert', 'manualClose', 'launch', 'modeEndless', 'endlessBack', 'modeBack']) g(id).click();
+    const bar = place => `#bar nav [data-go=${place}]`, jet = i => `#jetStrip [data-jet="${i}"]`;
+    for (const button of [jet(1), jet(0), jet(0), bar('settings'), '#setInvert', '#setInvert', '#manualClose', bar('campaign'), bar('quick'), '[data-mode=daily]', bar('hangar')]) document.querySelector(button).click();
     audio.ui = play;
     return cues;
   });
-  assert.deepEqual(menu, ['jet', 'jet', 'open', 'on', 'off', 'back', 'open', 'open', 'back', 'back']);
+  assert.deepEqual(menu, ['jet', 'jet', 'open', 'on', 'off', 'back', 'open', 'tab', 'select', 'tab']);
   const flight = await page.evaluate(() => {
     startGame(settings.selectedJet);
     const cues = [];

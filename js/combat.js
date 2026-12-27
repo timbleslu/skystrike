@@ -213,7 +213,7 @@ export function updateMissiles(dt, ts) {
         for (let wi = 0; wi < wingmen.length; wi++) {
           const w = wingmen[wi]; if (!w.alive) continue;
           if (m.mesh.position.distanceToSquared(w.group.position) < 422500 && dice() < 0.55 * sdt * 3.2) {
-            cue.pdBeam(w.group.position, m.mesh.position, w.cca ? 0x49b6ff : 0x2dffb0);
+            cue.pdBeam(w.group.position, m.mesh.position, w.cca ? 0x49b6ff : 0x8fd8ff);
             cue.explode(m.mesh.position, false); sound.pointDefense(true); hit = true; break;
           }
         }
@@ -463,7 +463,7 @@ export function killEnemy(e, byPlayer = true, byCCA = false) {
   missionKill(mission, e);   // credit objectives before the entity is torn down
   if (byPlayer && mission && mission.type === 'stealth') onStealthKill();
   e.alive = false; cue.explode(e.group.position, big);
-  if (byPlayer) { cue.kill(big); sound.killSfx(); }
+  if (byPlayer) { cue.kill(big, e); sound.killSfx(); }
   if (kind.scoreKill) return kind.scoreKill(e);
   player.streak = streakStep(player.streak, 'kill', run.time);
   const kr = awardKill(

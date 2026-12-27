@@ -1,0 +1,108 @@
+/* What every screen shares: colours, letters, the bar, the main button, choices and form controls.
+   Sizes are in rem: the root grows with the window and with the menu size setting, so a layout keeps its proportions. */
+:root{
+  --altitude:#0b1b2b; --alt-rgb:11,27,43;      /* the shade behind text */
+  --paint:#f4f6f5; --paint-rgb:244,246,245;    /* lettering */
+  --ghost:#b9c6cd;                             /* what matters less */
+  --squad:#ffc91f;                             /* the squadron's colour: the one main action, kill marks (squadron.js) */
+  --hostile:#ff4a3d; --friend:#8fd8ff; --good:#6fe0b0;
+  --line:rgba(var(--paint-rgb),.24);
+  --text:'B612','Noto Sans SC','PingFang SC','Microsoft YaHei','Noto Sans KR','Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  --mark:'Marking','B612','Noto Sans SC','PingFang SC','Noto Sans KR','Apple SD Gothic Neo',sans-serif;
+  --safe-t:env(safe-area-inset-top,0px); --safe-r:env(safe-area-inset-right,0px); --safe-b:env(safe-area-inset-bottom,0px); --safe-l:env(safe-area-inset-left,0px);
+  --left:calc(3rem + var(--safe-l)); --right:calc(3rem + var(--safe-r)); --foot:calc(2.25rem + var(--safe-b));
+  --bar:calc(5.25rem + var(--safe-t));         /* where a screen begins, under the bar */
+  font-size:calc(clamp(14px,min(1.25vw,2.222vh),22px)*var(--menu-size,1));
+}
+@media (max-width:900px),(max-height:500px){:root{--left:calc(1.25rem + var(--safe-l)); --right:calc(1.25rem + var(--safe-r)); --foot:calc(1.1rem + var(--safe-b)); --bar:calc(3.6rem + var(--safe-t))}}
+@media (max-width:640px){:root{--bar:calc(5.6rem + var(--safe-t))}}
+
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:var(--altitude)}
+body{font:.9375rem/1.45 var(--text);color:var(--paint);touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:0;cursor:pointer;text-align:left}
+button:disabled{cursor:default}
+:focus{outline:none}
+:focus-visible{outline:2px solid var(--paint);outline-offset:4px}
+canvas{display:block}
+[hidden]{display:none!important}
+h1,h2,h3,h4{font-weight:700}
+#gl{position:fixed;inset:0;z-index:0}
+#h2d{position:fixed;inset:0;z-index:30;pointer-events:none}
+
+/* Paint on an airframe: names of aircraft, missions and places. Nothing else. */
+.mark{font-family:var(--mark);font-weight:900;line-height:.86;letter-spacing:-.005em}
+:is(:lang(zh),:lang(ko)) .mark{line-height:1.05}
+.quiet{color:var(--ghost)}
+.sil{display:block;fill:currentColor;overflow:visible}
+
+/* ---- screens ---- */
+.screen{position:fixed;inset:0;z-index:50;display:none;padding:var(--bar) var(--right) var(--foot) var(--left)}
+.screen.show{display:block}
+.screen::before{content:'';position:absolute;inset:0;z-index:-1;pointer-events:none}
+.scroll{overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:var(--line) transparent;padding-bottom:1.6rem;mask-image:linear-gradient(#000 calc(100% - 1.8rem),transparent)}
+/* Full of text: the world stays behind it, darker. */
+.screen.dense::before{background:linear-gradient(180deg,rgba(var(--alt-rgb),.7),rgba(var(--alt-rgb),.86) 30%,rgba(var(--alt-rgb),.9))}
+.foot{position:absolute;right:var(--right);bottom:var(--foot);display:flex;align-items:center;gap:1.9rem}
+
+/* ---- the bar ---- */
+#bar{position:fixed;z-index:62;left:0;right:0;top:0;padding:calc(1.55rem + var(--safe-t)) var(--right) .5rem var(--left);display:none;align-items:center;gap:2.1rem;white-space:nowrap}
+#bar.show{display:flex}
+#bar .logo{font-size:1.9rem;line-height:1;margin-right:.9rem}
+#bar nav{display:flex;gap:2.1rem}
+#bar :is(nav button,#barPilot){color:var(--ghost);padding:.4rem 0;border-bottom:3px solid transparent}
+#bar button:hover{color:var(--paint)}
+#bar :is(nav .on,#barPilot.on){color:var(--paint);font-weight:700;border-color:var(--paint)}
+#barPilot{margin-left:auto;display:flex;align-items:center;gap:.5rem}
+#barPilot svg{width:1.35rem;height:1.35rem;fill:var(--squad)}
+#barPoints{color:var(--ghost)}
+#barPoints b{color:var(--paint)}
+@media (max-width:900px),(max-height:500px){
+  #bar{padding-top:calc(.6rem + var(--safe-t));gap:1.35rem}
+  #bar .logo{font-size:1.5rem;margin-right:.2rem}
+  #bar nav{gap:1.35rem}
+}
+@media (max-width:640px){
+  #bar{flex-wrap:wrap;gap:.1rem 1.1rem}
+  #bar nav{order:9;flex:0 0 100%;justify-content:space-between;gap:.2rem;font-size:min(.9rem,3.5vw)}
+  #bar nav button{padding:.55rem 0 .3rem}
+}
+
+/* ---- actions ---- */
+.go{display:inline-flex;align-items:center;justify-content:center;min-height:3.75rem;padding:.5rem 2.75rem .5rem 2.1rem;background:var(--squad);color:var(--altitude);font-weight:700;font-size:1.25rem;line-height:1.15;
+  clip-path:polygon(0 0,100% 0,calc(100% - 1.4rem) 100%,0 100%);transition:filter .12s,padding .16s cubic-bezier(.2,.8,.2,1)}
+.go:hover:not(:disabled){filter:brightness(1.1);padding-right:3.4rem}
+.go:active:not(:disabled){filter:brightness(.9)}
+.go:focus-visible{outline:none;box-shadow:inset 0 0 0 3px var(--altitude)}
+.go:disabled{background:rgba(var(--paint-rgb),.22);color:var(--ghost)}
+.plain{padding:.6rem 0;border-bottom:2px solid transparent}
+.plain:hover{border-color:currentColor}
+@media (max-width:900px),(max-height:500px){.go{min-height:3.15rem;font-size:1.1rem;padding:.4rem 2.3rem .4rem 1.6rem}.foot{gap:1.3rem}}
+@media (max-width:720px) and (orientation:landscape){#barPoints span{display:none}}
+
+/* ---- choices ---- */
+.pick{display:flex;flex-wrap:wrap;gap:.3rem 1.6rem}
+.pick button{padding:.45rem 0;color:var(--ghost);border-bottom:3px solid transparent}
+.pick button:hover{color:var(--paint)}
+.pick .on{color:var(--paint);font-weight:700;border-color:var(--paint)}
+input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:none;width:3.1rem;height:1.6rem;background:rgba(var(--paint-rgb),.2);position:relative;cursor:pointer;transition:background .15s}
+input[type=checkbox]::after{content:'';position:absolute;left:.2rem;top:.2rem;width:1.2rem;height:1.2rem;background:var(--ghost);transition:left .15s,background .15s}
+input[type=checkbox]:checked{background:rgba(var(--paint-rgb),.45)}
+input[type=checkbox]:checked::after{left:1.7rem;background:var(--paint)}
+input[type=range]{appearance:none;-webkit-appearance:none;height:1.8rem;width:13rem;max-width:100%;background:linear-gradient(var(--line),var(--line)) center/100% 4px no-repeat;cursor:pointer;touch-action:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:.7rem;height:1.6rem;background:var(--paint)}
+input[type=range]::-moz-range-thumb{width:.7rem;height:1.6rem;border:0;border-radius:0;background:var(--paint)}
+select{appearance:none;-webkit-appearance:none;min-width:11rem;padding:.45rem 1.9rem .45rem 0;background:linear-gradient(45deg,transparent 50%,var(--paint) 50%) right .75rem center/.4rem .4rem no-repeat,linear-gradient(-45deg,transparent 50%,var(--paint) 50%) right .35rem center/.4rem .4rem no-repeat;border:0;border-bottom:2px solid var(--line);cursor:pointer}
+select option{background:var(--altitude);color:var(--paint)}
+input:is([type=text],[type=password]){background:none;border:0;border-bottom:2px solid var(--line);padding:.4rem 0;user-select:text;-webkit-user-select:text}
+input::placeholder{color:var(--ghost);opacity:.7}
+
+/* ---- short messages, version, loading ---- */
+#toast{position:fixed;z-index:90;left:50%;bottom:calc(7.5rem + var(--safe-b));translate:-50% 0;max-width:min(34rem,92vw);padding:.8rem 1.4rem;background:rgba(var(--alt-rgb),.94);font-weight:700;text-align:center;opacity:0;visibility:hidden;transition:opacity .2s,visibility .2s;pointer-events:none}
+#toast.show{opacity:1;visibility:visible}
+#loadingScreen{position:fixed;inset:0;z-index:80;display:none;align-items:flex-end;padding:var(--foot) var(--left);background:var(--altitude);transition:opacity .4s}
+#loadingScreen.show{display:flex}
+#loadingScreen.fading{opacity:0}
+#loadingLabel{font-size:4rem}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{transition-duration:.01ms!important}}

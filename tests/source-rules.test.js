@@ -16,6 +16,9 @@ for (const [file, chain] of rules) {
 // The real clock keeps running while the game is paused.
 assert.deepEqual(uses(/performance\.now|Date\.now|new Date/, [...rules.keys()]), [], 'the fight reads run.time, not the real clock');
 
+// How the player likes the game to look must not change a fight.
+assert.deepEqual(uses(/settings\.(squad|tail|home|camera|impact|hud|ui|palette|gfx)|squadron\.js/, [...rules.keys()].filter(file => file !== 'prefs.js')), [], 'the fight must not read a setting that is for looks only');
+
 assert.deepEqual(uses(/Math\.random/), ['random.js'], 'roll dice() for what decides the fight, vary() for what only looks or sounds');
 // Who the next nemesis is belongs to the player's save and not to the fight.
 assert.deepEqual(uses(/\bvary(Int)?\(/, [...rules.keys()].filter(file => !['random.js', 'enemies/rival.js'].includes(file))), [], 'the fight rolls dice(), rand() or randInt()');

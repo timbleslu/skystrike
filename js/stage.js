@@ -8,6 +8,7 @@ import { showLightning, showWeather } from './engine.js';
 import { explode, firePdBeam, flakPuff, spawnPulseRing, spawnShockwave, spawnSmoke, spawnTrail } from './effects.js';
 import { feedback, hitFrom, react } from './feedback.js';
 import { objectiveText } from './missions.js';
+import { killMarks, killShape } from './silhouettes.js';
 import { spawnDamageNumber, spawnHitMarker } from './hud.js';
 import { afterMissionIntro, radioKey, showBanner, showMissionCard, showObjective, weatherLabel } from './ui-hud.js';
 import { openTechScreen } from './ui-tech.js';
@@ -38,9 +39,9 @@ export const stage = {
   locked() { feedback.lock = 0.42; haptic([18, 40, 18]); },
   hitMarker: spawnHitMarker, damageNumber: spawnDamageNumber,
   /** The hit finished an enemy that still had a little life left. */
-  executed(pos) { spawnDamageNumber(pos, '\u2620 ' + t('hud.execute'), true); },
-  /** The player shot something down. */
-  kill(big) { haptic(big ? [30, 30, 30] : 20); react('shake', big ? 0.42 : 0.25); feedback.kill = big ? 0.5 : 0.28; },
+  executed(pos) { spawnDamageNumber(pos, t('hud.execute'), true); },
+  /** The player shot something down. @param {boolean} big @param {Enemy} e */
+  kill(big, e) { killMarks.push(killShape(e)); haptic(big ? [30, 30, 30] : 20); react('shake', big ? 0.42 : 0.25); feedback.kill = big ? 0.5 : 0.28; },
   /** The player was hit. @param {import('three').Vector3} [from] */
   hurt(from) {
     feedback.damage = 0.5; react('recoil', 0.4); react('shake', 0.5); haptic(60);
@@ -54,7 +55,7 @@ export const stage = {
   banner(key, vars) { if (game.state === 'playing') showBanner(tf(key, vars)); },
   ability(jetId) { showBanner(jetText(JETS.find(j => j.id === jetId), 'ability')); },
   killStreak(n) { const own = t('ks.' + n); showBanner(tf('banner.killStreak', { label: own === 'ks.' + n ? t('ks.5') : own, n })); },
-  wave(n) { showBanner([tf('banner.wave', { n }), weatherLabel()].filter(Boolean).join('  ·  ')); },
+  wave(n) { showBanner([tf('banner.wave', { n }), weatherLabel()].filter(Boolean).join(', ')); },
   radio: radioKey,
   missionCard: showMissionCard,
   /** The next lesson of the first flight has begun, or the last one is over. */

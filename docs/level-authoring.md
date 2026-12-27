@@ -15,7 +15,7 @@ engine code: edit the row, add its strings, let the bot fly it.
    and banner with its time. It must WIN. In ESCORT/DEFEND levels, `… <opId>:<idx> passive` must lose (raiders have to
    be a real threat).
 4. `npm test` flies all levels, also from their last checkpoint, and checks the level table and the three languages.
-5. Visual check if you changed screens/HUD: `node scripts/shot-campaign.mjs <label>`.
+5. Visual check if you changed screens/HUD: `node scripts/shot-screens.mjs <label> campaign`.
 
 ## Level row
 ```js

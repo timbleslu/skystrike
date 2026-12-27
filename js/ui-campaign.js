@@ -1,25 +1,28 @@
-/* SKYSTRIKE — ui-campaign.js: campaign screens: theater, dossier, sortie map, briefing and debriefs; starts and ends a level. */
-import { CAMPAIGN_REPLAY_REWARDS, grantLevelRewards, levelSlots, nextSlotIdx, pad2, rollbackSnapshot, slotCount, slotLetter, slotMembers } from './core.js';
+/* SKYSTRIKE — ui-campaign.js: the campaign screen, the debriefs of a mission; starts and ends a level. */
+import { CAMPAIGN_REPLAY_REWARDS, grantLevelRewards, levelSlots, nextSlotIdx, rollbackSnapshot, slotCount, slotMembers } from './core.js';
 import { anySeed } from './random.js';
 import { JETS } from './roster.js';
 import { settings } from './prefs.js';
 import { game, player, run, sortie } from './state.js';
 import { t, tf } from './i18n.js';
 import { audio } from './audio.js';
-import { applyTimeOfDay, buildGroundObjects, clock } from './engine.js';
+import { buildGroundObjects, clock } from './engine.js';
 import { campaignClearLevel, campaignLevelState, campaignOpUnlocked, levelConds, levelRunDelta, meta, runKills, saveMeta, starCondMet } from './meta.js';
 import { levelBlurbKey, opById, OPERATIONS } from './opmap.js';
 import { fmtClock, sweepKills } from './missions.js';
 import { currentCampaignLevel } from './waves.js';
 import { loadJetModel } from './models.js';
 import { loadProps } from './props.js';
-import { showScreen } from './nav.js';
+import { currentScreen, showScreen } from './nav.js';
+import { showAfterFight, showMap } from './backdrop.js';
+import { killMarks, silhouette } from './silhouettes.js';
+import { squadName } from './squadron.js';
 import {
   clearComms, dismissMissionCard, g, hideLoading, hideOutroStamp, radioKey, showBanner, showLoading, showMissionIntro, showOutroStamp
 } from './ui-hud.js';
 import { openTechScreen, resetDraftState } from './ui-tech.js';
-import { hangarPreview, launchBlocked } from './ui-hangar.js';
-import { bossRushComplete, clearArenaEntities, endRun, refreshBossRushEntry, returnToHangar, wireBtn } from './ui-flow.js';
+import { hangarPreview, launchBlocked, presentJet } from './ui-hangar.js';
+import { bossRushComplete, clearArenaEntities, endRun, wireBtn } from './ui-flow.js';
 import { setTxt } from './ui-settings.js';
 import { startFight, startLevel } from './fight.js';
 
@@ -30,7 +33,6 @@ function operationComplete(result) {
   if (meta && !meta.bossRushUnlocked) { meta.bossRushUnlocked = true; saveMeta(); }
   showBanner(t('banner.operationComplete'));
   endRun(t('banner.operationComplete'), true, result);
-  refreshBossRushEntry();
 }
 
 const FAIL_REASONS = ['shotDown', 'assetLost', 'convoyLost', 'timeUp', 'bomberEscaped', 'courierEscaped', 'objective'];
@@ -64,22 +66,6 @@ function levelDebriefStats(lr) {
   return { kills: kills, acc: acc, time: fmtClock(secs), dmg: Math.round(lr.damageTaken || 0) };
 }
 
-const CW_ICON = {
-  RECON: '<circle cx="12" cy="12" r="4"/><path d="M2 12c3-5 7-7 10-7s7 2 10 7c-3 5-7 7-10 7s-7-2-10-7z"/>',
-  STEALTH: '<path d="M15 3a9 9 0 1 0 6 15A8 8 0 0 1 15 3z"/>',
-  PENETRATE: '<path d="M2 18c4 0 5-6 9-6s5 6 11 6"/><path d="M2 8h20" stroke-dasharray="2 2"/>',
-  STRIKE: '<circle cx="12" cy="12" r="8"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6"/>',
-  SWEEP: '<path d="M3 15l5-5 4 4 9-9"/><path d="M15 5h6v6"/>',
-  FURBALL: '<path d="M3 15l5-5 4 4 9-9"/><path d="M15 5h6v6"/>',
-  INTERCEPT: '<path d="M2 12h14"/><path d="M11 6l6 6-6 6"/><path d="M21 4v16"/>',
-  ESCORT: '<path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/>',
-  DEFEND: '<path d="M4 21V9l8-6 8 6v12z"/><path d="M9 21v-6h6v6"/>',
-  BOSS: '<path d="M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z"/>',
-  FINAL: '<path d="M12 2l3 7h7l-5.5 4.5L18 21l-6-4-6 4 1.5-7.5L2 9h7z"/>',
-  LOCK: '<rect x="5" y="11" width="14" height="10" rx="1"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-  CHECK: '<path d="M4 12l5 5L20 6"/>',
-};
-function cwIcon(k) { return '<svg class="cw-ico" viewBox="0 0 24 24" aria-hidden="true">' + (CW_ICON[k] || CW_ICON.STRIKE) + '</svg>'; }
 export function cwEsc(str) { return String(str == null ? '' : str).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]); }
 // Per SLOT (a branch slot counts once: cleared if either alternative is, stars = the better of the two).
 /** @param {Operation} op */
@@ -94,14 +80,10 @@ function opStars(op) {
   }
   return { got: got, max: n * 3, cleared: cleared, total: n };
 }
-// "06A" — slot number (1-based) + branch letter
-/** @param {Operation} op */
-function slotLabel(op, idx) { return pad2(levelSlots(op.levels)[idx] + 1) + slotLetter(op.levels, idx); }
 function levelBest(opId, lvl) {
   const r = meta && meta.campaign && meta.campaign[opId] && meta.campaign[opId].levels && meta.campaign[opId].levels[lvl.id];
   return (r && r.bestStars) || 0;
 }
-function starRow(n) { return '<span class="cw-pips">' + '★'.repeat(n) + '<i>' + '★'.repeat(3 - n) + '</i></span>'; }
 /** @param {Level} lvl */
 export function condLabel(lvl) { return [t('tod.' + ['DAY', 'DUSK', 'NIGHT'][lvl.tod]), t('weather.' + lvl.weather)]; }
 /** @param {Level} lvl */
@@ -125,184 +107,108 @@ function levelBeats(lvl) {
   });
 }
 
-export function openOperationsSelect(action = 'open') {
-  game.campaignMode = false; game.campaignOpId = null; game.paused = true;
-  const ov = g('opsSelect'); if (!ov) return;
-  renderOperationsSelect();
-  showScreen('opsSelect');
-  setTxt('opsTitle', t('campaign.operations'));
-  wireBtn('opsBack', '◀ ' + t('campaign.back'), () => { ov.classList.remove('show'); game.campaignPlayerOpId = null; audio.ui('back'); returnToHangar(); });
-  audio.ui(action);
+/* ---- the campaign screen: the land of one act from above, its missions on it, and the one that is chosen ---- */
+let act = '', chosen = -1;
+const nextUp = op => { const i = op.levels.findIndex((_, k) => campaignLevelState(op.id, k) === 'unlocked'); return i < 0 ? op.levels.length - 1 : i; };
+/** Opens an act, by itself the one the war has come to, on a mission, by itself the next one. */
+export function openCampaign(opId, idx) {
+  const op = opById(opId || currentAct());
+  game.campaignMode = false; game.campaignOpId = op.id;
+  if (player) player.group.visible = false;       // whoever flew the last mission waits for the next
+  if (currentScreen !== 'campaign' || act !== op.id) showMap(op.id);
+  act = op.id;
+  showScreen('campaign');
+  chooseMission(idx ?? nextUp(op));
 }
-function renderOperationsSelect() {
-  const wrap = g('opsList'); if (!wrap) return;
-  let allGot = 0, allMax = 0;
-  wrap.innerHTML = OPERATIONS.map((op, oi) => {
-    const unlocked = campaignOpUnlocked(op.id);
-    const st = opStars(op); allGot += st.got; allMax += st.max;
-    const beaten = campaignLevelState(op.id, op.levels.length - 1) === 'cleared';
-    const status = !unlocked ? tf('campaign.lockedAfter', { op: t(OPERATIONS[Math.max(0, oi - 1)].nameKey) })
-      : beaten ? t('campaign.complete') : st.cleared ? tf('campaign.inProgress', { n: st.cleared, of: st.total }) : t('campaign.notStarted');
-    const segs = Array.from({ length: slotCount(op.levels) }, (_, sl) => { const m = slotMembers(op.levels, sl); const l = op.levels[m[0]];
-      return '<i class="' + (m.some(i => campaignLevelState(op.id, i) === 'cleared') ? 'on' : '') + (l.isBoss ? ' boss' : '') + '"></i>'; }).join('');
-    return '<button class="cw-theater' + (unlocked ? '' : ' locked') + (beaten ? ' done' : '') + '" data-op="' + op.id + '"' + (unlocked ? '' : ' aria-disabled="true"') + '>' +
-      '<span class="cw-theater-chart" style="background-image:url(\'assets/maps/' + op.id + '.svg\')"></span>' +
-      '<span class="cw-theater-top"><b>' + tf('campaign.opN', { n: oi + 1 }) + '</b><span>' + cwEsc(t(op.theaterKey)) + '</span></span>' +
-      '<span class="cw-theater-name">' + cwEsc(t(op.nameKey)) + '</span>' +
-      '<span class="cw-theater-track">' + segs + '</span>' +
-      '<span class="cw-theater-foot"><span>' + (unlocked ? '' : cwIcon('LOCK')) + cwEsc(status) + '</span><span class="cw-theater-stars">★ ' + st.got + '/' + st.max + '</span></span>' +
-      '</button>';
-  }).join('');
-  setTxt('opsMeta', '★ ' + allGot + ' / ' + allMax);
-  wrap.querySelectorAll('.cw-theater:not(.locked)').forEach(c => c.addEventListener('click', () => openOperationLore(c.getAttribute('data-op'))));
+/* The act of the pilot who is in the air between two missions, else the first with something left to do. */
+function currentAct() {
+  if (game.campaignPlayerOpId) return game.campaignPlayerOpId;
+  const open = OPERATIONS.filter(op => campaignOpUnlocked(op.id));
+  return (open.find(op => campaignLevelState(op.id, op.levels.length - 1) !== 'cleared') || open.at(-1)).id;
 }
-
-export function openOperationLore(opId, force) {
-  const op = opById(opId); if (!op) return;
-  game.campaignMode = false; game.campaignOpId = opId; game.paused = true;
-  const ov = g('opLore'); if (!ov) { openLevelMap(opId); return; }
-  setTxt('opLoreTitle', t(op.nameKey));
-  setTxt('opLoreTheater', t(op.theaterKey));
-  setTxt('opLoreH', t('campaign.background'));
-  setTxt('opLoreBody', t(op.loreKey));
-  const ch = g('opLoreChart'); if (ch) ch.style.backgroundImage = "url('assets/maps/" + op.id + ".svg')";
-  showScreen('opLore');
-  const st = opStars(op);
-  wireBtn('opLoreGo', '▶ ' + t(st.cleared ? 'campaign.resume' : 'campaign.enter'), () => openLevelMap(opId));
-  wireBtn('opLoreBack', '◀ ' + t('campaign.back'), () => openOperationsSelect('back'));
-  audio.ui('open');
-}
-
-let sortieSel = -1;
-export function openLevelMap(opId, selIdx, action = 'map') {
-  game.campaignMode = false; game.campaignOpId = opId; game.paused = true;
-  const ov = g('levelMap'); if (!ov) return;
-  const op = opById(opId); if (!op) return;
-  if (selIdx == null) { selIdx = op.levels.findIndex((l, i) => campaignLevelState(opId, i) === 'unlocked'); if (selIdx < 0) selIdx = op.levels.length - 1; }
-  sortieSel = selIdx;
-  renderLevelMap(opId);
-  showScreen('levelMap');
-  wireBtn('levelMapTech', '⚒ ' + t('campaign.rd'), () => { if (game.campaignPlayerOpId === opId && player) { ov.classList.remove('show'); openTechScreen(); } });
-  wireBtn('levelMapBack', '◀ ' + t('campaign.back'), () => openOperationsSelect('back'));
-  audio.ui(action);
-}
-function renderLevelMap(opId) {
-  const op = opById(opId); if (!op) return;
-  setTxt('levelMapTitle', t(op.nameKey));
-  const st = opStars(op);
-  setTxt('levelMapMeta', tf('campaign.clearedOf', { n: st.cleared, of: st.total }) + '   ★ ' + st.got + '/' + st.max);
-  const rd = g('levelMapTech'); if (rd) rd.style.display = (game.campaignPlayerOpId === opId && player) ? '' : 'none';
-  const wrap = g('levelNodes'); if (!wrap) return;
-  const states = op.levels.map((l, i) => campaignLevelState(opId, i));
-  const nextIdx = states.indexOf('unlocked');
-  let legs = '';
-  const slots = levelSlots(op.levels);
-  for (let i = 1; i < op.levels.length; i++) {
-    const b = op.levels[i].coords;
-    slotMembers(op.levels, slots[i] - 1).forEach(j => {   // a branch slot fans out from / back into its neighbours
-      const a = op.levels[j].coords;
-      const cls = states[i] === 'cleared' && states[j] === 'cleared' ? 'flown' : states[i] === 'unlocked' ? 'next' : 'future';
-      legs += '<line class="' + cls + '" x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" vector-effect="non-scaling-stroke"/>';
-    });
-  }
-  const dots = op.levels.map((lvl, i) => {
-    const stt = states[i];
-    const cls = 'cw-node ' + stt + (i === nextIdx ? ' next' : '') + (lvl.isBoss ? ' boss' : '') + (i === sortieSel ? ' sel' : '');
-    const ico = stt === 'locked' ? cwIcon('LOCK') : stt === 'cleared' ? cwIcon('CHECK') : cwIcon(lvl.type);
-    return '<button class="' + cls + '" data-idx="' + i + '" style="left:' + lvl.coords.x + '%;top:' + lvl.coords.y + '%" aria-label="' + cwEsc(slotLabel(op, i) + ' ' + t(lvl.nameKey)) + '">' +
-      '<span class="cw-pin">' + ico + '</span>' +
-      '<span class="cw-tag"><b>' + slotLabel(op, i) + '</b> ' + cwEsc(t(lvl.nameKey)) + (stt === 'cleared' ? ' ' + starRow(levelBest(opId, lvl)) : '') + '</span></button>';
-  }).join('');
-  wrap.innerHTML = '<div class="cw-chart-art" style="background-image:url(\'assets/maps/' + opId + '.svg\')"></div>' +
-    '<svg class="cw-route" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + legs + '</svg>' + dots;
-  wrap.querySelectorAll('.cw-node').forEach(n => {
-    n.addEventListener('click', () => {
-      const i = +n.getAttribute('data-idx');
-      if (i === sortieSel && states[i] !== 'locked') { openBriefing(opId, i); return; }
-      sortieSel = i; renderLevelMap(opId); audio.ui('select');
-    });
-  });
-  renderSortieCard(op, sortieSel, states);
+function chooseMission(idx) {
+  const op = opById(act), lvl = op.levels[idx];
+  chosen = idx;
+  loadProps(op.biome); loadJetModel(lvl.boss?.shape);   // on their way while the player reads
+  renderAct(op);
+  renderBrief(op, idx);
 }
 /** @param {Operation} op */
-function renderSortieCard(op, idx, states) {
-  const card = g('sortieCard'); if (!card) return;
-  const lvl = op.levels[idx]; if (!lvl) { card.innerHTML = ''; return; }
-  const stt = states[idx];
-  const beats = levelBeats(lvl);
-  const conds = levelConds(lvl);
-  const best = levelBest(op.id, lvl);
-  const sl = levelSlots(op.levels)[idx];
-  const prev = sl > 0 ? slotMembers(op.levels, sl - 1).map(j => t(op.levels[j].nameKey)).join(' / ') : '';
-  card.innerHTML =
-    '<div class="cw-sortie-head">' + cwIcon(lvl.type) + '<span>' + tf('campaign.sectorN', { n: slotLabel(op, idx) }) + (slotLetter(op.levels, idx) ? ' · ' + t('campaign.branch') : '') + ' · ' + cwEsc(t('campaign.type.' + lvl.type)) + '</span></div>' +
-    '<h3 class="cw-sortie-name">' + cwEsc(t(lvl.nameKey)) + '</h3>' +
-    '<div class="cw-chips">' + condLabel(lvl).map(c => '<span>' + cwEsc(c) + '</span>').join('') + '</div>' +
-    '<ol class="cw-plan cw-plan-mini">' + beats.map(b => '<li>' + cwIcon(b.type) + '<span>' + cwEsc(b.text) + '</span>' + (b.clock ? '<em>' + b.clock + '</em>' : '') + '</li>').join('') + '</ol>' +
-    '<div class="cw-sortie-stars">' + starRow(best) + '<span>' + cwEsc(conds.map(c => condText(c)).join(' / ')) + '</span></div>' +
-    (stt === 'locked'
-      ? '<div class="cw-sortie-lock">' + cwIcon('LOCK') + cwEsc(tf('campaign.clearFirst', { name: prev })) + '</div>'
-      : '<button class="cw-go cw-sortie-go" id="sortieBrief">' + t(stt === 'cleared' ? 'campaign.replayBrief' : 'campaign.brief') + ' ▶</button>');
-  const b = g('sortieBrief'); if (b) b.onclick = () => openBriefing(op.id, idx);
-}
-
-export function openBriefing(opId, idx) {
-  const op = opById(opId); if (!op) return;
-  const lvl = op.levels[idx]; if (!lvl) return;
-  loadProps(op.biome); loadJetModel(lvl.boss?.shape);   // on their way while the player reads
-  const ov = g('briefing'); if (!ov) return;
-  setTxt('briefTitle', slotLabel(op, idx) + '  ' + t(lvl.nameKey));
-  const bc = g('briefCond'); if (bc) bc.innerHTML = '<span>' + cwEsc(t(op.nameKey)) + '</span>' + condLabel(lvl).map(c => '<span>' + cwEsc(c) + '</span>').join('');
-  const fallback = t(lvl.isBoss && lvl.boss && lvl.boss.introKey ? lvl.boss.introKey : lvl.loreKey);
-  const bk = levelBlurbKey(lvl);
-  const blurb = bk ? t(bk) : '';
-  setTxt('briefLore', (blurb && blurb !== bk) ? blurb : fallback);
-  setTxt('briefObjectives', t(lvl.objectivesKey));
-  let intel = t(lvl.enemyIntelKey);
-  if (lvl.isBoss && lvl.boss && lvl.boss.phases) intel += '\n' + lvl.boss.phases.map(ph => '• ' + t(ph.descKey)).join('\n');
-  setTxt('briefIntel', intel);
-  const plan = g('briefPlan');
-  if (plan) plan.innerHTML = levelBeats(lvl).map(b => '<li>' + cwIcon(b.type) + '<span><b>' + cwEsc(t('campaign.type.' + b.type)) + '</b>' + cwEsc(b.text) + '</span>' + (b.clock ? '<em>' + b.clock + '</em>' : '') + '</li>').join('');
-  const sl = g('briefStars');
-  if (sl) {
-    // Older saves know the total only. A perfect run is the only unambiguous one.
-    const record = meta?.campaign?.[opId]?.levels?.[lvl.id];
-    const mask = record?.bestStars === 3 ? 7 : record?.bestMask || 0;
-    sl.innerHTML = levelConds(lvl).map((c, i) => '<li class="' + (mask & (1 << i) ? 'got' : '') + '">★ ' + cwEsc(condText(c)) + '</li>').join('');
+function renderAct(op) {
+  const { got, max, cleared, total } = opStars(op), states = op.levels.map((_, i) => campaignLevelState(op.id, i)), slots = levelSlots(op.levels);
+  setTxt('campTitle', t(op.nameKey));
+  setTxt('campMeta', tf('campaign.opN', { n: OPERATIONS.indexOf(op) + 1 }) + ', ' + tf('campaign.clearedOf', { n: cleared, of: total }) + ', ' + tf('campaign.starsOf', { n: got, of: max }));
+  setTxt('campStoryText', t(op.loreKey));
+  let legs = '';
+  for (let i = 1; i < op.levels.length; i++) for (const j of slotMembers(op.levels, slots[i] - 1)) {   // two routes part and meet again
+    const a = op.levels[j].coords, b = op.levels[i].coords, flown = states[i] === 'cleared' && states[j] === 'cleared';
+    legs += '<path class="' + (flown ? 'flown' : '') + '" vector-effect="non-scaling-stroke" d="M' + a.x + ' ' + a.y + 'Q' + ((a.x + b.x) / 2 + (b.y - a.y) * 0.16) + ' ' + ((a.y + b.y) / 2 - (b.x - a.x) * 0.16) + ' ' + b.x + ' ' + b.y + '"/>';
   }
-  setTxt('briefLoadout', campaignLoadoutSummary(opId));
-  setTxt('briefLoreH', t('campaign.situation')); setTxt('briefObjH', t('campaign.flightPlan'));
-  setTxt('briefIntelH', t('campaign.enemyIntel')); setTxt('briefLoadoutH', t('campaign.loadout')); setTxt('briefStarsH', t('campaign.starTargets'));
-  showScreen('briefing');
-  const play = wireBtn('briefPlay', '▶ ' + t('campaign.play'), () => launchLevel(opId, idx)); if (play) play.focus({ preventScroll: true });
-  wireBtn('briefBack', '◀ ' + t('campaign.back'), () => openLevelMap(opId, idx, 'back'));
-  audio.ui('open');
+  g('campMap').innerHTML = '<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">' + legs + '</svg>' + op.levels.map((lvl, i) => {
+    const state = states[i], best = levelBest(op.id, lvl);
+    const note = state === 'locked' ? t('meta.locked') : state === 'cleared' ? tf('campaign.stars', { n: best }) : slotMembers(op.levels, slots[i]).length > 1 ? t('campaign.branch') : '';
+    return '<button class="pin ' + state + (i === chosen ? ' on' : '') + (lvl.coords.x > 70 ? ' flip' : '') + (op.levels[i + 1]?.coords.y > lvl.coords.y ? ' up' : '') + '" data-idx="' + i + '" style="left:' + lvl.coords.x + '%;top:' + lvl.coords.y + '%"><i></i><span><b>' + cwEsc(t(lvl.nameKey)) + '</b><em>' + note + '</em></span></button>';
+  }).join('');
+  g('campActs').innerHTML = OPERATIONS.map(o => {
+    const open = campaignOpUnlocked(o.id);
+    return '<button data-op="' + o.id + '" class="' + (o === op ? 'on' : '') + (open ? '' : ' locked') + '"' + (open ? '' : ' aria-disabled="true"') + '>' + cwEsc(t(o.nameKey)) + (open && o !== op && opStars(o).got ? ' <b>' + opStars(o).got + '</b>' : '') + '</button>';
+  }).join('');
 }
-function campaignLoadoutSummary(opId) {
-  const jet = JETS[settings.selectedJet];
-  const parts = [];
-  if (jet) parts.push(jet.name || jet.id);
-  const rp = (game.campaignPlayerOpId === opId && player) ? (player.tp || 0) : 0;
-  parts.push('RP ' + rp);
-  if (settings.special2Id) parts.push('SPC2');
-  return parts.join('  ·  ');
+/** @param {Operation} op */
+function renderBrief(op, idx) {
+  const lvl = op.levels[idx], slots = levelSlots(op.levels), locked = campaignLevelState(op.id, idx) === 'locked';
+  const blurbKey = levelBlurbKey(lvl), text = key => key && t(key) !== key ? t(key) : '';
+  const record = meta?.campaign?.[op.id]?.levels?.[lvl.id];
+  const mask = record?.bestStars === 3 ? 7 : record?.bestMask || 0;   // older saves know the total only, and just a perfect run says which
+  const phases = lvl.isBoss ? (lvl.boss?.phases || []).map(ph => '<li>' + cwEsc(t(ph.descKey)) + '</li>').join('') : '';
+  g('campBrief').innerHTML =
+    '<h2 class="mark">' + cwEsc(t(lvl.nameKey)) + '</h2>' +
+    '<p>' + cwEsc(text(blurbKey) || t(lvl.isBoss && lvl.boss?.introKey ? lvl.boss.introKey : lvl.loreKey)) + '</p>' +
+    '<ol>' + levelBeats(lvl).map(b => '<li><span>' + cwEsc(b.text) + '</span>' + (b.clock ? '<em>' + b.clock + '</em>' : '') + '</li>').join('') + '</ol>' +
+    '<ul class="stars">' + levelConds(lvl).map((c, i) => '<li class="' + (mask & (1 << i) ? 'got' : '') + '">' + star() + cwEsc(condText(c)) + '</li>').join('') + '</ul>' +
+    '<p class="quiet">' + condLabel(lvl).map(cwEsc).join(', ') + '. ' + cwEsc(t(lvl.enemyIntelKey)) + '</p>' + (phases && '<ul class="phases quiet">' + phases + '</ul>');
+  const go = g('campFly'), first = locked && slotMembers(op.levels, slots[idx] - 1).map(j => t(op.levels[j].nameKey)).join(' / ');
+  go.textContent = locked ? tf('campaign.clearFirst', { name: first }) : tf('campaign.fly', { name: t(lvl.nameKey) });
+  go.disabled = locked;
+  const shop = game.campaignPlayerOpId === op.id && player;
+  g('campTech').hidden = !shop;
+  if (shop) setTxt('campTech', t('campaign.rd') + ' ' + player.tp.toLocaleString());
+}
+export const star = () => '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l3 7h7l-5.6 4.6L18.5 21 12 16.8 5.5 21l2.1-7.4L2 9h7z"/></svg>';
+/** Everything in the language that is chosen now. */
+export function refreshCampaign() { if (act) chooseMission(chosen); }
+export function bindCampaign() {
+  g('campMap').addEventListener('click', e => {
+    const pin = e.target.closest('.pin'); if (!pin) return;
+    if (+pin.dataset.idx === chosen && !pin.classList.contains('locked')) return launchLevel(act, chosen);
+    chooseMission(+pin.dataset.idx); audio.ui('select');
+  });
+  g('campActs').addEventListener('click', e => {
+    const b = e.target.closest('[data-op]'); if (!b) return;
+    if (b.classList.contains('locked')) { audio.ui('deny'); showBanner(tf('campaign.lockedAfter', { op: t(OPERATIONS[OPERATIONS.findIndex(o => o.id === b.dataset.op) - 1].nameKey) })); return; }
+    openCampaign(b.dataset.op); audio.ui('map');
+  });
+  g('campFly').addEventListener('click', () => launchLevel(act, chosen));
+  g('campTech').addEventListener('click', openTechScreen);
+  g('campTitle').addEventListener('click', () => { g('campStory').classList.add('show'); audio.ui('open'); });
+  g('campStoryClose').addEventListener('click', () => { g('campStory').classList.remove('show'); audio.ui('back'); });
 }
 
 export function launchLevel(opId, idx, checkpoint = null) {
   const op = opById(opId), lvl = op?.levels[idx]; if (!lvl) return;
-  if (launchBlocked()) { showBanner(t('meta.buyNeeded')); audio.ui('deny'); return; }
+  if (launchBlocked()) { showBanner(launchBlocked()); audio.ui('deny'); return; }
   hangarPreview.clear();
   showLoading();
   clearArenaEntities();
-  if (game.campaignPlayerOpId !== opId || !player) {
+  killMarks.length = 0;
+  if (game.campaignPlayerOpId !== opId || player?.jet !== JETS[settings.selectedJet]) {
     startFight(settings.selectedJet, 'campaign', anySeed());
     resetDraftState();
     game.campaignPlayerOpId = opId;
   }
-  applyTimeOfDay(lvl.tod);
   startLevel(opId, idx, checkpoint);
   player.group.visible = true;
-  buildGroundObjects();
+  buildGroundObjects(lvl.tod);
   showScreen('playing'); game.paused = false;
   audio.ui('launch');
   clock.getDelta();
@@ -336,53 +242,48 @@ export function campaignLevelComplete() {
   showLevelCleared(opId, idx, lvl, rw, firstClear, result);
 }
 
-function renderStarList(el, conds, lr) {
-  if (!el) return;
-  el.innerHTML = (conds || []).slice(0, 3).map(c => {
-    const met = starCondMet(c, lr);
-    return '<li class="' + (met ? 'got' : 'miss') + '">' + (met ? '★ ' : '☆ ') + cwEsc(condText(c)) + '</li>';
-  }).join('');
+export function starList(conds, lr) {
+  return conds.slice(0, 3).map(c => '<li class="' + (starCondMet(c, lr) ? 'got' : '') + '">' + star() + cwEsc(condText(c)) + '</li>').join('');
 }
-function statCells(st) {
-  return [['campaign.stat.time', st.time], ['campaign.stat.kills', st.kills], ['campaign.stat.acc', st.acc + '%'], ['campaign.stat.dmg', st.dmg]]
-    .map(r => '<div><span>' + cwEsc(t(r[0])) + '</span><b>' + cwEsc(r[1]) + '</b></div>').join('');
+function statCells({ kills, acc, time, dmg }) {
+  return [['time', time], ['acc', acc + '%'], ['dmg', dmg], ['kills', kills]].map(([key, v]) => '<div><b>' + v + '</b>' + t('campaign.stat.' + key) + '</div>').join('');
 }
-/** @param {Operation} op @param {Level} lvl */
-function levelSub(op, idx, lvl) { return ((op && t(op.nameKey)) || '') + '  ·  ' + (op ? slotLabel(op, idx) : pad2(idx + 1)) + ' ' + (lvl ? t(lvl.nameKey) : ''); }
-function showLevelCleared(opId, idx, lvl, rw, firstClear, res) {
-  const ov = g('levelCleared'); if (!ov) { openLevelMap(opId); return; }
-  const op = opById(opId);
-  setTxt('lvlcSub', levelSub(op, idx, lvl));
-  setTxt('lvlcTitle', t('campaign.accomplished'));
-  const pips = g('lvlcPips');
-  if (pips) { pips.innerHTML = [0, 1, 2].map(i => '<span class="' + (i < res.stars ? 'on' : '') + '" style="--i:' + i + '">★</span>').join(''); pips.setAttribute('aria-label', res.stars + ' / 3'); }
-  renderStarList(g('lvlcConds'), res.conds, res.lr);
-  const sc = g('lvlcStats'); if (sc) sc.innerHTML = statCells(levelDebriefStats(res.lr || {}));
-  const rr = g('lvlcRewards'); if (rr) rr.textContent = '+' + (rw ? rw.rp : 0) + ' RP   +' + (rw ? rw.score : 0).toLocaleString() + ' ' + t('campaign.stat.score') + (firstClear ? '' : '   (' + t('campaign.replayRate') + ')');
-  const nextIdx = op ? nextSlotIdx(op.levels, idx) : -1, hasNext = nextIdx >= 0;
-  // the next slot is a branch → the choice is made on the map, not by "next mission"
-  const branch = hasNext && slotMembers(op.levels, levelSlots(op.levels)[nextIdx]).length > 1;
-  const go = wireBtn('lvlcContinue', hasNext ? t(branch ? 'campaign.chooseNext' : 'campaign.nextMission') + ' ▶' : t('campaign.continueMap'), () => { if (hasNext && !branch) openBriefing(opId, nextIdx); else openLevelMap(opId, hasNext ? nextIdx : idx); });
-  wireBtn('lvlcMap', t('campaign.map'), () => openLevelMap(opId, hasNext ? nextIdx : idx));
+/** One small outline for each enemy shot down. */
+export function killRow() {
+  return killMarks.slice(0, 40).map(silhouette).join('') + (killMarks.length ? '<p class="quiet">' + tf('debrief.kills', { n: killMarks.length, s: squadName() }) + '</p>' : '');
+}
+function showLevelCleared(opId, idx, lvl, rw, firstClear, { conds, lr }) {
+  const op = opById(opId), nextIdx = nextSlotIdx(op.levels, idx), more = nextIdx >= 0;
+  const branch = more && slotMembers(op.levels, levelSlots(op.levels)[nextIdx]).length > 1;   // two routes: the choice is made on the map
+  setTxt('lvlcTitle', t(lvl.nameKey));
+  setTxt('lvlcSub', t('campaign.accomplished'));
+  g('lvlcKills').innerHTML = killRow();
+  g('lvlcConds').innerHTML = starList(conds, lr);
+  g('lvlcStats').innerHTML = statCells(levelDebriefStats(lr));
+  setTxt('lvlcRewards', tf('debrief.rewards', { rp: rw.rp, score: rw.score.toLocaleString() }) + (firstClear ? '' : ' (' + t('campaign.replayRate') + ')'));
+  const map = () => openCampaign(opId, more ? nextIdx : idx);
+  const go = wireBtn('lvlcContinue', !more ? t('campaign.continueMap') : branch ? t('campaign.chooseNext') : tf('campaign.fly', { name: t(op.levels[nextIdx].nameKey) }), () => more && !branch ? launchLevel(opId, nextIdx) : map());
+  wireBtn('lvlcMap', t('campaign.map'), map);
   wireBtn('lvlcReplay', t('campaign.replay'), () => launchLevel(opId, idx));
+  player.group.visible = false;
   showScreen('levelCleared');
-  if (go) go.focus({ preventScroll: true });
+  showAfterFight();
+  presentJet('lvlcJet');
+  go.focus({ preventScroll: true });
   audio.stamp(true);
 }
 function showLevelFailed(opId, idx, lvl, reason, lr) {
-  const ov = g('levelFailed'); if (!ov) { openLevelMap(opId); return; }
-  const op = opById(opId);
-  setTxt('lvlfSub', levelSub(op, idx, lvl));
-  setTxt('lvlfTitle', t('campaign.failed'));
-  setTxt('lvlfReason', t(failReasonKey(reason)));
-  setTxt('lvlfTip', t('fail.tip.' + (FAIL_REASONS.indexOf(reason) >= 0 ? reason : 'objective')));
-  const sc = g('lvlfStats'); if (sc) sc.innerHTML = statCells(levelDebriefStats(lr || {}));
   const cp = sortie.checkpoint;
+  setTxt('lvlfTitle', t(lvl.nameKey));
+  setTxt('lvlfReason', t(failReasonKey(reason)));
+  setTxt('lvlfTip', t('fail.tip.' + (FAIL_REASONS.includes(reason) ? reason : 'objective')));
+  g('lvlfStats').innerHTML = statCells(levelDebriefStats(lr));
   setTxt('lvlfNote', t(cp ? 'campaign.checkpointNote' : 'campaign.retryNote'));
-  const rt = wireBtn('lvlfRetry', '▶ ' + t(cp ? 'campaign.retryCheckpoint' : 'campaign.retry'), () => launchLevel(opId, idx, cp));
-  wireBtn('lvlfMap', t('campaign.map'), () => openLevelMap(opId, idx));
+  const again = wireBtn('lvlfRetry', t(cp ? 'campaign.retryCheckpoint' : 'campaign.retry'), () => launchLevel(opId, idx, cp));
+  wireBtn('lvlfMap', t('campaign.map'), () => openCampaign(opId, idx));
   showScreen('levelFailed');
-  if (rt) rt.focus({ preventScroll: true });
+  showAfterFight();
+  again.focus({ preventScroll: true });
   audio.stamp(false);
 }
 
@@ -399,7 +300,7 @@ function campaignLevelFailed(reason) {
     player.tp = r.rp; player.score = r.score;
   }
   sortie.snapshot = null;
-  if (player) player.group.visible = true;
+  if (player) player.group.visible = false;
   clearArenaEntities();
   showLevelFailed(opId, idx, lvl, reason || 'objective', lr);
 }

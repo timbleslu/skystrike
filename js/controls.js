@@ -6,11 +6,11 @@ import { settings } from './prefs.js';
 import { game, pilot, player } from './state.js';
 import { awacsAction, cycleLock, deployFlares, fireMissile } from './combat.js';
 import { useSpecial } from './specials.js';
-import { cycleCamera, g } from './ui-hud.js';
+import { cycleCamera } from './camera.js';
+import { g } from './ui-hud.js';
 import { deployFromTech } from './ui-tech.js';
-import { cycleJet, toggleManual } from './ui-hangar.js';
+import { toggleManual } from './ui-hangar.js';
 import { atTitle } from './tutorial.js';
-import { startGame } from './ui-flow.js';
 import { showMotionStatus } from './ui-settings.js';
 import { issueWingOrder, wingCommand } from './wingmen.js';
 
@@ -294,11 +294,6 @@ export function initControls() {
       return;
     }
     if ((e.code === 'KeyH' || e.code === 'Escape') && !e.repeat) { toggleManual(); return; }
-    if (game.state === 'hangar' && !game.paused && !e.repeat) {
-      if (e.code === 'ArrowLeft')  { e.preventDefault(); cycleJet(-1); return; }
-      if (e.code === 'ArrowRight') { e.preventDefault(); cycleJet(1);  return; }
-      if (e.code === 'Enter')      { e.preventDefault(); startGame(settings.selectedJet); return; }
-    }
     if (game.state !== 'playing' || e.repeat || game.paused) return;
     if (e.code === 'KeyQ' || e.code === 'KeyE') lastRollKey = rollTap(lastRollKey);
     switch (e.code) {
@@ -334,7 +329,7 @@ export function initControls() {
   // Left-click on the play field fires the gun (independent of mouse flight); UI clicks are ignored.
   addEventListener('mousedown', (e) => {
     if (e.button !== 0 || game.state !== 'playing' || game.paused) return;
-    if (e.target && e.target.closest && e.target.closest('button, input, select, a, .segbtn, #manual, #touchControls')) return;
+    if (e.target && e.target.closest && e.target.closest('button, input, select, a, #manual, #touchControls')) return;
     mouseFiring = true;
   });
   addEventListener('mouseup', (e) => { if (e.button === 0) mouseFiring = false; });

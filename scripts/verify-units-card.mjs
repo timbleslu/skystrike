@@ -15,8 +15,8 @@ const R = await page.evaluate(() => {
   ok('speedDisplay 100kt metric = 185 kph', speedDisplay(100, 'metric').value === 185 && speedDisplay(100, 'metric').unit === 'kph');
   ok('altDisplay 10000ft metric = 3048 m', altDisplay(10000, 'metric').value === 3048 && altDisplay(10000, 'metric').unit === 'm');
 
-  ok('#unitsTog control exists', !!g('unitsTog'));
-  ok('#unitsTog has imperial + metric buttons', !!document.querySelector('#unitsTog [data-value="imperial"]') && !!document.querySelector('#unitsTog [data-value="metric"]'));
+  ok('the units can be chosen', !!document.querySelector('.pick[data-setting=unitSystem]'));
+  ok('the choice has imperial + metric buttons', !!document.querySelector('[data-setting=unitSystem] [data-value="imperial"]') && !!document.querySelector('[data-setting=unitSystem] [data-value="metric"]'));
 
   settings.unitSystem = 'imperial'; applyUnitLabels();
   ok('imperial -> #lblSpd = mph', g('lblSpd') && g('lblSpd').textContent === 'mph');
@@ -27,10 +27,10 @@ const R = await page.evaluate(() => {
   settings.unitSystem = 'imperial'; applyUnitLabels();
 
   settings.unitSystem = 'imperial';
-  const mBtn = document.querySelector('#unitsTog [data-value="metric"]'); if (mBtn) mBtn.click();
+  const mBtn = document.querySelector('[data-setting=unitSystem] [data-value="metric"]'); if (mBtn) mBtn.click();
   ok('click Metric -> unitSystem = metric', settings.unitSystem === 'metric');
   ok('click Metric -> metric button gets .on', !!(mBtn && mBtn.classList.contains('on')));
-  const iBtn = document.querySelector('#unitsTog [data-value="imperial"]'); if (iBtn) iBtn.click();
+  const iBtn = document.querySelector('[data-setting=unitSystem] [data-value="imperial"]'); if (iBtn) iBtn.click();
   ok('click Imperial -> unitSystem = imperial', settings.unitSystem === 'imperial');
   settings.unitSystem = 'imperial'; applyUnitLabels();
 
@@ -50,16 +50,6 @@ const R = await page.evaluate(() => {
 
   showMissionCard('strike');
   ok('the second mission of that kind shows no card', !card.classList.contains('show'));
-
-  ok('#opLore panel exists', !!g('opLore'));
-  openOperationLore('sarai');
-  const lore = g('opLore');
-  ok('op-lore panel shows on operation tap', lore && lore.classList.contains('show'));
-  ok('op-lore title = operation name', g('opLoreTitle') && g('opLoreTitle').textContent === t('op.sarai.name'));
-  ok('op-lore body = operation lore text', g('opLoreBody') && g('opLoreBody').textContent === t('op.sarai.lore') && g('opLoreBody').textContent.length > 20);
-  ok('op-lore has Enter + Back actions', !!(g('opLoreGo') && g('opLoreBack') && g('opLoreGo').textContent && g('opLoreBack').textContent));
-  g('opLoreGo').click();
-  ok('Enter proceeds to the level map', g('levelMap') && g('levelMap').classList.contains('show') && !lore.classList.contains('show'));
 
   return out;
 });

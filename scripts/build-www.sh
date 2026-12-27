@@ -6,7 +6,8 @@ set -e
 cd "$(dirname "$0")/.."
 rm -rf www
 mkdir -p www/assets
-cp index.html styles.css www/
+cp index.html www/
+cp -r css www/
 cp -R js vendor www/
 rm www/js/types.d.ts www/vendor/*.d.ts   # for the type checker only
 cp -R assets/audio assets/music assets/jets assets/maps assets/tex assets/CREDITS.md www/assets/

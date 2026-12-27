@@ -26,7 +26,6 @@ try {
   await page.waitForLoadState('networkidle');
   await page.evaluate(() => {
     seedScene(123);
-    settings.opMode = false;
     startGame(settings.selectedJet);
     renderer.info.autoReset = false;
   });

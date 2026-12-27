@@ -1,19 +1,20 @@
-/* Weekly challenge in the live game: the card names this week's two modifiers, and a launched run applies
+/* Weekly challenge in the live game: quick flight names this week's two modifiers, and a launched run applies
    them. Every modifier is also checked on its own, so the result does not depend on the current week.
-   Picture: weekly-card.png. */
+   Picture: weekly.png. */
 import { launchGame, report } from './lib/boot.mjs';
 
 const { page, boot, shoot, close } = await launchGame({ viewport: { width: 1280, height: 800 } });
 await boot();
 const card = await page.evaluate(() => {
-  refreshWeeklyEntry();
+  goTo('quick');
+  document.querySelector('[data-mode=weekly]').click();
   const names = weeklyThisWeek().mods.map(id => t('weekly.mod.' + id));
-  return { names, note: g('weeklyNoteTxt').textContent, button: g('weeklyBtn').textContent === t('weekly.play') };
+  return { names, note: g('quickText').textContent, jet: g('quickFly').textContent };
 });
-await shoot('weekly-card.png');
+await shoot('weekly.png');
 const run1 = await page.evaluate(() => {
-  startWeekly();
-  return { state: game.state, mode: run.mode, mods: player._weeklyMods.join(), wanted: weeklyThisWeek().mods.join() };
+  g('quickFly').click();
+  return { jet: player.jet.code, state: game.state, mode: run.mode, mods: player._weeklyMods.join(), wanted: weeklyThisWeek().mods.join() };
 });
 const effects = await page.evaluate(() => {
   const applied = {
@@ -36,9 +37,9 @@ const effects = await page.evaluate(() => {
 });
 await close();
 report('weekly', [
-  ['the card has its button', card.button],
-  [`the card names both modifiers (${card.names.join(', ')})`, card.names.every(name => card.note.includes(name))],
-  ['no raw text keys or placeholders on the card', !/weekly\.mod\.|\{/.test(card.note)],
+  [`its button names the jet of the week (${card.jet})`, card.jet.includes(run1.jet)],
+  [`the page names both modifiers (${card.names.join(', ')})`, card.names.every(name => card.note.includes(name))],
+  ['no raw text keys or placeholders on it', !/weekly\.mod\.|\{/.test(card.note)],
   ['launching starts a weekly run with this week\'s modifiers', run1.state === 'playing' && run1.mode === 'weekly' && run1.mods === run1.wanted],
   ...effects.map(([id, works]) => [`modifier ${id} takes effect`, works]),
 ]);

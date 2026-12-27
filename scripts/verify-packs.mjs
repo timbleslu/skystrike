@@ -25,7 +25,6 @@ checks.push(
 // the jets are kept alive: this measures steering, not survival.
 for (const [type, count] of [['vee', 5], ['diamond', 4]]) {
   const r = await page.evaluate(({ count, type }) => {
-    settings.opMode = false;
     startGame(0, 'endless', { seed: 7 });
     const parked = player.group.position.clone();
     pendingSpawns.length = 0; enemies.length = 0;

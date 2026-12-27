@@ -52,8 +52,8 @@ const uneven = await page.evaluate(() => {
 const fly = (...how) => page.evaluate(how => flyDaily(...how), how);
 const first = await fly(4242, 30, SECONDS);
 const other = await fly(99, 20, 10);
-const fast = await fly(4242, 90, SECONDS / 2, { difficulty: 2, groundWar: false, startWingman: false });
-const slow = await fly(4242, 20, SECONDS, { difficulty: 0, rivalEnabled: false, gfxQuality: 'low' });
+const fast = await fly(4242, 90, SECONDS / 2, { difficulty: 2, groundWar: false, startWingman: false, cameraStyle: 'cinematic', impact: 'heavy', hudDetail: 'full', squadColour: '#b48aff' });
+const slow = await fly(4242, 20, SECONDS, { difficulty: 0, rivalEnabled: false, gfxQuality: 'low', cameraStyle: 'steady', impact: 'light', hudDetail: 'clean', squadColour: 'painted' });
 const peaceful = await fly(4242, 20, 15, {}, false);
 // On a 144 Hz screen most pictures fall between two steps. The camera's speed must not change from one to the next.
 const jerk = await page.evaluate(() => {

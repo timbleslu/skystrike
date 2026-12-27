@@ -1,5 +1,5 @@
-/* Models are fetched when they are needed: the hangar's jet and the next ones to look at, one biome's scenery. What
-   is not here yet flies in its drawn form and changes into the model. Downloads that fail are tried again. */
+/* Models are fetched when they are needed: the hangar's jet and the next ones to look at, and one biome's scenery once
+   the player looks for a flight. What is not here yet flies in its drawn form and changes into the model. Downloads that fail are tried again. */
 import { launchGame, report } from './lib/boot.mjs';
 
 async function open(settings) {
@@ -13,10 +13,13 @@ const checks = [];
 async function high() {
   const { page, boot, asked, errors, close } = await open();
   await boot();
+  await page.waitForFunction(() => UNIT_NAMES.every(name => UNIT_MODELS[name]) && jetGLTF.STD && jetGLTF.F22 && jetGLTF.J50);
+  checks.push(['the hangar fetches no town', !asked.some(f => f.startsWith('town/'))]);
+  await page.evaluate(() => goTo('quick'));
   await page.waitForFunction(() => PROPS.temperate && UNIT_NAMES.every(name => UNIT_MODELS[name]) && jetGLTF.STD && jetGLTF.F22 && jetGLTF.J50);
   const jets = asked.filter(f => !f.includes('/')), scenery = asked.filter(f => /^(town|rocks)\//.test(f)).sort();
   checks.push([`the hangar fetches its jet and the two beside it (${jets.join(' ')})`, jets.filter(f => f !== 'ordnance.glb').sort().join() === 'f22.glb,j50.glb,std.glb']);
-  checks.push([`one town (${scenery.join(' ')})`, scenery.join() === 'rocks/rocks.glb,town/temperate.glb']);
+  checks.push([`quick flight fetches one town (${scenery.join(' ')})`, scenery.join() === 'rocks/rocks.glb,town/temperate.glb']);
 
   const maps = await page.evaluate(() => {
     const units = new Set(), trees = new Set(Object.values(PROPS.temperate.trees).map(tree => tree.mat.map));
@@ -57,11 +60,11 @@ async function high() {
     await page.route('**/' + file, r => first ? (first = false, r.abort()) : r.continue());
   }
   errors.length = 0;
-  await page.evaluate(() => { returnToHangar(); openBriefing('sarai', 0); loadJetModel('SU57'); });
+  await page.evaluate(() => { returnToHangar(); openCampaign('sarai', 0); loadJetModel('SU57'); });
   await page.waitForFunction(() => performance.getEntriesByName(location.origin + '/assets/models/veg/palm_a.glb').length);
   await page.waitForLoadState('networkidle');
   const missing = await page.evaluate(() => !PROPS.tropical && !jetGLTF.SU57);
-  checks.push(['the briefing fetches the town of its operation', asked.includes('town/tropical.glb') && missing]);
+  checks.push(['the campaign fetches the town of its act', asked.includes('town/tropical.glb') && missing]);
   await page.evaluate(() => { launchLevel('sarai', 0); loadJetModel('SU57'); });
   const again = await page.waitForFunction(() => PROPS.tropical && jetGLTF.SU57, null, { timeout: 8000 }).then(() => true, () => false);
   checks.push(['a failed download is tried again when it is needed next', again]);
@@ -75,7 +78,7 @@ async function low() {
   await boot();
   await page.waitForLoadState('networkidle');
   checks.push(['low quality fetches no jets, trees or towns', asked.every(f => /^(units\/|ordnance)/.test(f))]);
-  await page.evaluate(() => changeSetting('gfxQuality', 'high'));
+  await page.evaluate(() => { changeSetting('gfxQuality', 'high'); goTo('quick'); });
   await page.waitForFunction(() => PROPS.temperate && jetGLTF.STD);
   checks.push(['switching up fetches them, and the hangar shows the model', await page.evaluate(() => !previewJet.userData.body)]);
   await close();

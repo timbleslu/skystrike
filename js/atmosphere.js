@@ -63,15 +63,14 @@ const SKY_ATMO_GLSL = [
   '}',
 ].join('\n');
 
-let skyTex = null, _skyKey = null;
-function bakeSkyTex(sunDirV, intensity, tint) {
-  const tex = bakeTexture(512, SKY_ATMO_GLSL, {
-    sunDir: { value: sunDirV.clone() }, sunI: { value: intensity }, tint: { value: tint },
+/** The sky of each time of day, painted when it is first needed: the menus and the fight often have different ones. @type {Record<string, THREE.Texture>} */
+const skyTextures = {};
+function skyTexture(T, sunDir) {
+  const night = T.key === 'NIGHT';
+  return skyTextures[T.key] ||= bakeTexture(512, SKY_ATMO_GLSL, {
+    sunDir: { value: sunDir.clone() }, sunI: { value: night ? ATMO.sunI * 0.004 : ATMO.sunI },
+    tint: { value: night ? new THREE.Vector3(0.55, 0.7, 1.25) : new THREE.Vector3(1, 1, 1) },
   }, { h: 256, clampT: true, mip: false });
-  if (skyTex) skyTex.dispose();
-  skyTex = tex;
-  if (skyMat) skyMat.uniforms.skyTex.value = tex;
-  return tex;
 }
 
 export function buildSky() {
@@ -153,10 +152,7 @@ export function applyAtmosphere(T) {
   if (!skyMat) return;
   const night = T.key === 'NIGHT';
   const sd = todSunDir(T);
-  if (_skyKey !== T.key) {
-    bakeSkyTex(sd, night ? ATMO.sunI * 0.004 : ATMO.sunI, night ? new THREE.Vector3(0.55, 0.7, 1.25) : new THREE.Vector3(1, 1, 1));
-    _skyKey = T.key;
-  }
+  skyMat.uniforms.skyTex.value = skyTexture(T, sd);
   skyMat.uniforms.sunDir.value.copy(sd);
   skyMat.uniforms.nightFloor.value = night ? 1 : 0;
   skyMat.uniforms.sunDisc.value = night ? 0.08 : 1;

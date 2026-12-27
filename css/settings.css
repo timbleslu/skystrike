@@ -1,0 +1,42 @@
+/* Settings and the manual: its parts at the left, the open one at the right. In a flight it lies over the still picture of it. */
+#manual{position:fixed;inset:0;z-index:61;display:none;padding:var(--bar) var(--right) 0 var(--left);background:linear-gradient(90deg,rgba(var(--alt-rgb),.94) 62%,rgba(var(--alt-rgb),.78))}
+#manual.show{display:block}
+:root:has(#manual.show) .screen,:root.in-flight:has(#manual.show) :is(#hud,#h2d){visibility:hidden}
+#manNav{position:absolute;left:var(--left);top:calc(var(--bar) + 1.2rem);display:flex;flex-direction:column;align-items:flex-start;gap:.15rem;width:11rem}
+#manNav button{padding:.45rem 0;color:var(--ghost);font-size:1.05rem;border-bottom:3px solid transparent}
+#manNav button:hover{color:var(--paint)}
+#manNav .on{color:var(--paint);font-weight:700;border-color:var(--paint)}
+#manNav .next{margin-top:1.5rem}
+#manual .mbody{position:absolute;left:calc(var(--left) + 14rem);right:var(--right);top:calc(var(--bar) + 1.2rem);bottom:calc(var(--foot) + 4.6rem)}
+.mtab{display:none;max-width:44rem}
+.mtab.show{display:block}
+.mtab section{margin-bottom:2rem}
+.mtab h3{font-size:1.25rem;margin-bottom:.5rem}
+.srow{display:flex;align-items:center;justify-content:space-between;gap:1rem 2rem;min-height:3rem;padding:.35rem 0;border-top:1px solid var(--line)}
+.srow>:first-child{flex:1 1 40%}
+.srow .pick{justify-content:flex-end}
+#motionNote{color:var(--squad)}
+#motionNote.ms-ok{color:var(--good)}
+#motionNote.ms-err,#devDeny{color:#ff8a80}
+.book{max-width:76rem}
+.book.show{display:grid;grid-template-columns:repeat(auto-fit,minmax(24rem,1fr));gap:0 3.4rem}
+.book :is(ul,p,div){color:#d3dce1;font-size:.95rem;line-height:1.5}
+.book ul{list-style:none}
+.book li+li,.book p+p{margin-top:.55rem}
+.book b{color:var(--paint)}
+#manual .foot{left:calc(var(--left) + 14rem)}
+#versionTag{margin-right:auto;font-size:.85rem}
+#manual :is(#manualAbort,#manualClose){display:none}
+:root.in-flight #manual :is(#manualAbort,#manualClose){display:inline-flex}
+:root:not(.in-flight) #manual .mbody{bottom:calc(var(--foot) + 1.6rem)}
+@media (max-height:500px) and (orientation:landscape){#manNav{top:calc(var(--bar) + .2rem);gap:0}#manNav button{padding:.16rem 0;font-size:.95rem}#manNav .next{margin-top:.5rem}#manual .mbody{top:calc(var(--bar) + .4rem);left:calc(var(--left) + 10rem);bottom:calc(var(--foot) + 3.8rem)}#manual .foot{left:calc(var(--left) + 10rem)}.book.show{grid-template-columns:1fr}}
+@media (max-width:720px){
+  #manNav{flex-direction:row;flex-wrap:wrap;width:auto;right:var(--right);top:calc(var(--bar) + .3rem);gap:0 1.3rem}
+  #manNav .next{margin:0}
+  #manual .mbody{left:var(--left);top:calc(var(--bar) + 6.6rem)}
+  #manual .foot{left:var(--left)}
+  .book.show{grid-template-columns:1fr}
+  .srow{flex-wrap:wrap;gap:.2rem 1rem}
+  .srow>:first-child{flex:1 1 auto}
+  .srow .pick{justify-content:flex-start}
+}

@@ -36,19 +36,21 @@ export async function touch(page, target, ...path) {
     The middle of the screen, where the pilot aims, must stay free too, except for warnings and banners and before the first flight. */
 export const crowded = page => page.evaluate(() => {
   const parts = [{ name: 'the sights', round: true, x0: innerWidth / 2 - 22, y0: innerHeight / 2 - 22, x1: innerWidth / 2 + 22, y1: innerHeight / 2 + 22 }];
+  const seen = node => node.checkVisibility({ opacityProperty: true, visibilityProperty: true });
   const text = document.createRange();
   for (const a of document.getAnimations()) if (a.effect.getComputedTiming().endTime !== Infinity) a.finish();
-  for (const node of document.querySelectorAll(`#touchControls > *, #tutCard, #btnPause, #hud .barrow, #hud .stat, #hud .big, #radar, #hud .ammo, #heatBar, .panel.br .special,
-    #awacsHud, #wingSidebar > *, #pilotTag, .bosslabel, .bosstrack, #task, #stars, .hud-chip, #hud .warn, #comms.show, #banner.show, #callout.show, .ls-title, #titleStart, #title .langtog, .title-turn`)) {
+  if (!seen(document.querySelector('#h2d'))) parts.pop();
+  for (const node of document.querySelectorAll(`#touchControls > *, #tutCard, #btnPause, #tally > *, #speed, #height, #radar, #weapons > .row, #hull, #wingSidebar > *, .bosslabel, .bosstrack,
+    #task, #stars, #chips > span, #hud .warn, #comms.show, #banner.show, #callout.show, #missionIntro.show > *, #outroStamp.show > *, #title h1, #titleStart, #title .pick, .title-turn`)) {
     text.selectNodeContents(node);
-    const box = (node.matches('#banner, .bosslabel') ? text : node).getBoundingClientRect(), style = getComputedStyle(node);
-    if (!box.width || !box.height || style.visibility === 'hidden') continue;
-    parts.push({ name: node.id ? '#' + node.id : `${node.className} "${node.textContent.trim().replace(/\s+/g, ' ')}"`, round: style.borderRadius === '50%', x0: box.left, y0: box.top, x1: box.right, y1: box.bottom });
+    const box = (node.matches('#banner, .bosslabel, #missionIntro *, #outroStamp *') ? text : node).getBoundingClientRect(), style = getComputedStyle(node), line = node.getBoundingClientRect();
+    if (!box.width || !box.height || !seen(node)) continue;
+    parts.push({ name: node.id ? '#' + node.id : `${node.className} "${node.textContent.trim().replace(/\s+/g, ' ')}"`, round: style.borderRadius === '50%', x0: box.left, y0: Math.max(box.top, line.top), x1: box.right, y1: Math.min(box.bottom, line.bottom) });
   }
   const within = (part, x, y) => !part.round || Math.hypot((x - part.x0) / (part.x1 - part.x0) - 0.5, (y - part.y0) / (part.y1 - part.y0) - 0.5) < 0.5;
   const found = [];
   for (const [i, a] of parts.entries()) for (const b of parts.slice(i + 1)) {
-    if (a.name === 'the sights' && /banner|callout|w_pull|w_missile|title|lang/.test(b.name)) continue;
+    if (a.name === 'the sights' && /banner|callout|w_pull|w_missile|outro/.test(b.name)) continue;
     const x = Math.max(a.x0, b.x0), y = Math.max(a.y0, b.y0), w = Math.min(a.x1, b.x1) - x, h = Math.min(a.y1, b.y1) - y;
     if (w < 1 || h < 1) continue;
     const both = Array.from({ length: 100 }, (_, n) => [x + w * (n % 10 + 0.5) / 10, y + h * (Math.floor(n / 10) + 0.5) / 10]).some(([px, py]) => within(a, px, py) && within(b, px, py));
@@ -87,7 +89,7 @@ export const menuFlaws = (page, menu) => page.evaluate(menu => {
     return seen;
   };
   const taps = node => { const style = getComputedStyle(node); return style.cursor === 'pointer' && style.pointerEvents !== 'none'; };
-  for (const node of [root, ...root.querySelectorAll('*:not(svg, svg *)')]) {
+  for (const node of [root, ...root.querySelectorAll('*:not(svg, svg *, [aria-hidden=true])')]) {
     const style = getComputedStyle(node), box = node.getBoundingClientRect();
     if (!box.width || !box.height || style.visibility === 'hidden' || Number(style.opacity) < 0.05) continue;
     const pans = node.closest('#techgrid');   // the tree is larger than the screen and is dragged

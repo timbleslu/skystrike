@@ -1,0 +1,42 @@
+/* The squadron: the jet from close at the left, what can be chosen at the right. */
+#squadron::before{z-index:1;background:linear-gradient(270deg,rgba(var(--alt-rgb),.95),rgba(var(--alt-rgb),.86) 30%,rgba(var(--alt-rgb),0) 54%),linear-gradient(180deg,rgba(var(--alt-rgb),.6),rgba(var(--alt-rgb),0) 18%)}
+#squadStage{position:absolute;inset:0;right:20%}
+#squadStage canvas{width:100%;height:100%;touch-action:none;cursor:grab}
+#squadron .in{position:absolute;z-index:2;right:var(--right);top:var(--bar);bottom:0;width:25.5rem;padding:.4rem .4rem 2rem}
+.field{margin-bottom:1.35rem}
+.field h3{font-size:.95rem;margin-bottom:.55rem}
+.field.two{display:flex;gap:2.4rem}
+#squadron input{border-color:transparent;border-bottom-color:var(--line);width:100%}
+#squadron input:focus{border-color:var(--paint);outline:none}
+#squadron #squadName{font-size:min(5.4rem,54rem/var(--len));line-height:1;padding:0;margin-bottom:1.1rem}
+#squadron #squadCode{font-size:2.9rem;line-height:1.1;width:6rem;padding:0;letter-spacing:.12em}
+#squadron #callsignInput{font-size:1.3rem;width:11rem;height:3.2rem}
+#squadColours{display:flex;gap:.7rem;flex-wrap:wrap}
+#squadColours button{width:2.6rem;height:2.6rem;background:var(--c)}
+#squadColours .painted{background:linear-gradient(135deg,#aab4bc 50%,#5d6b76 50%)}
+#squadColours .on{outline:3px solid var(--paint);outline-offset:3px}
+#squadPainted{display:block;margin-top:.5rem}
+#emblemGrid{display:grid;grid-template-columns:repeat(5,1fr);gap:.5rem}
+#emblemGrid button{font-size:.75rem;line-height:1.3;color:var(--ghost);text-align:center;align-self:start}
+#emblemGrid svg{display:block;width:2.9rem;height:2.9rem;margin:0 auto .45rem;fill:var(--ghost)}
+#emblemGrid .locked svg{opacity:.4}
+#emblemGrid .on{color:var(--paint);font-weight:700}
+#emblemGrid .on svg{fill:var(--squad)}
+#homeSkies{display:grid;grid-template-columns:repeat(4,1fr);gap:.7rem}
+#homeSkies button{font-size:.75rem;line-height:1.3;color:var(--ghost);align-self:start}
+#homeSkies i{display:block;height:3.2rem;margin-bottom:.4rem}
+.sky-sarai{background:linear-gradient(#3b5f8f,#d99a78 52%,#6f8fa6 54%,#28486a)}
+.sky-kessel{background:linear-gradient(#5b7396,#e0a878 50%,#b98a62 54%,#7a543a)}
+.sky-harrow{background:linear-gradient(#5f97cf,#cfe2ee 50%,#eef3f5 54%,#aebfca)}
+.sky-northreach{background:linear-gradient(#060d1c,#1c3157 50%,#16243a 54%,#0a1220)}
+#homeSkies .locked i{filter:grayscale(1) brightness(.5)}
+#homeSkies .on{color:var(--paint);font-weight:700}
+#homeSkies .on i{outline:3px solid var(--paint);outline-offset:2px}
+#rbList{font-size:.85rem;line-height:1.6}
+@media (orientation:portrait) and (max-width:900px){
+  #squadron::before{background:linear-gradient(0deg,rgba(var(--alt-rgb),.96) 60%,rgba(var(--alt-rgb),0) 78%),linear-gradient(180deg,rgba(var(--alt-rgb),.6),rgba(var(--alt-rgb),0) 20%)}
+  #squadStage{right:0;top:var(--bar);bottom:62vh}
+  #squadron .in{left:var(--left);width:auto;top:36vh}
+  #squadron #squadName{font-size:min(3.6rem,43rem/var(--len))}
+}
+@media (max-height:500px) and (orientation:landscape){#squadron::before{background:linear-gradient(270deg,rgba(var(--alt-rgb),.95),rgba(var(--alt-rgb),.88) 40%,rgba(var(--alt-rgb),0) 58%),linear-gradient(180deg,rgba(var(--alt-rgb),.6),rgba(var(--alt-rgb),0) 18%)}#squadron .in{width:22rem}#squadron #squadName{font-size:min(3.4rem,46rem/var(--len))}#squadColours{gap:.55rem}#squadColours button{width:2.3rem;height:2.3rem}}

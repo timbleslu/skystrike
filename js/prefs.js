@@ -9,7 +9,9 @@ const toggle = def => ({ def, accept: v => typeof v === 'boolean', clean: Boolea
 const number = (def, min, max) => ({ def, accept: v => typeof v === 'number', clean: v => clamp(v, min, max) });
 const whole = (def, min, max) => ({ def, accept: v => typeof v === 'number', clean: v => clamp(v | 0, min, max) });
 const choice = (...options) => ({ def: options[0], accept: v => options.includes(v), clean: v => v });
-const touch = 'ontouchstart' in globalThis;   // phones start with a smaller HUD and denser menus
+const text = clean => ({ def: '', accept: v => typeof v === 'string', clean });
+const touch = 'ontouchstart' in globalThis;   // phones start with a smaller flight display
+const calm = !!globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches;   // who asked the device for less motion starts with small shakes
 
 export const SETTINGS = {
   lang: choice('EN', 'ZH', 'KO'),
@@ -19,7 +21,11 @@ export const SETTINGS = {
   muted: toggle(false),
   // screen
   hudScale: number(touch ? 0.8 : 1, 0.6, 1.6),    // in-flight HUD
-  uiScale: number(touch ? 0.65 : 1, 0.5, 1.6),    // menus
+  uiScale: number(1, 0.5, 1.6),                   // menus
+  hudDetail: choice('standard', 'clean', 'full'), // how much the flight display shows
+  palette: choice('white', 'amber', 'cyan', 'phosphor', 'ice', 'red'),   // its colour (theme.js)
+  cameraStyle: choice('steady', 'cinematic'),     // camera.js
+  impact: { ...choice('standard', 'light', 'heavy'), def: calm ? 'light' : 'standard' },   // shakes and flashes (feedback.js)
   gfxQuality: choice('auto', 'low', 'medium', 'high'),
   unitSystem: choice('imperial', 'metric'),
   // steering
@@ -41,11 +47,15 @@ export const SETTINGS = {
   startWingman: toggle(true),
   rivalEnabled: toggle(true),
   groundWar: toggle(true),
+  // squadron (squadron.js)
+  squadName: text(v => v.replace(/[^\p{L}\p{N} ]/gu, '').slice(0, 12)),
+  squadColour: choice('painted', '#ffc91f', '#ff9a3d', '#6fe0b0', '#b48aff', '#ffa6c4', '#f4f6f5'),
+  tailCode: text(v => v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 2)),
+  homeSky: choice('sarai', 'kessel', 'harrow', 'northreach'),   // backdrop.js
   // hangar
   selectedJet: whole(0, 0, JETS.length - 1),      // index into JETS
   special2Id: { def: /** @type {string | null} */ (null), accept: v => v === null || typeof v === 'string', clean: v => v },
   timeOfDay: whole(0, 0, 2),                      // index into TODS; campaign levels choose their own
-  opMode: toggle(false),                          // the last mode chosen was Operations, not Endless
   devUnlocked: toggle(false),
   devUnlockAll: toggle(false),
   devUnlockLevels: toggle(false),
@@ -60,6 +70,11 @@ export const isReturningPlayer = onboarded ? onboarded === '1' : !!store.get(KEY
 export function loadSettings() {
   let saved;
   try { saved = JSON.parse(store.get(KEY)); } catch (e) {}
+  if (typeof saved === 'object' && saved && !saved.hudDetail) {   // saved before 2.1: the menu size meant something else, the colour stood elsewhere, amber was the default
+    delete saved.uiScale;
+    const colour = store.get('skystrike_palette');
+    if (colour !== 'amber') saved.palette = colour;
+  }
   for (const id in SETTINGS) if (SETTINGS[id].accept(saved?.[id])) settings[id] = SETTINGS[id].clean(saved[id]);
 }
 export function saveSettings() { store.set(KEY, JSON.stringify(settings)); }

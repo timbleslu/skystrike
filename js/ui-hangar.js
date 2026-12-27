@@ -1,207 +1,143 @@
-/* SKYSTRIKE — ui-hangar.js: the hangar: aircraft, paint, perks and the flight manual. */
+/* SKYSTRIKE — ui-hangar.js: the hangar: aircraft, their paint and the jet on the stage; settings and manual; lasting upgrades. */
 import * as THREE from '../vendor/three.module.min.js';
-import { clamp, equippableSpecials, isEquippableSpecial, pad2, vetRank } from './core.js';
+import { clamp, equippableSpecials, isEquippableSpecial, vetRank } from './core.js';
 import { JETS } from './roster.js';
 import { saveSettings, settings } from './prefs.js';
 import { game } from './state.js';
 import { genText, jetText, metaText, t, tf } from './i18n.js';
 import { audio } from './audio.js';
-import { clock, disposeGroup } from './engine.js';
+import { clock, disposeGroup, gfxTier } from './engine.js';
+import { skyLight } from './backdrop.js';
 import { SHAPES } from './airframes.js';
 import { buildHeroJet, loadJetModel } from './models.js';
-import { rival } from './enemies/rival.js';
 import {
-  achEarned, ACHIEVEMENTS, buyJet, buyPatch, buyPerk, buySkin, buySlot2, EMBLEMS, emblemUnlocked, jetCost, jetPaint, jetUnlocked, meta, META_BY_ID, META_PERKS,
-  perkCost, perkLevel, perkMaxed, perkUnlocked, resolveSkin, sanitizeCallsign, selectedSkin, setCallsign, setEmblem, setSkin, skinCost, skinOwned, SKINS,
-  SLOT2_COST, slot2Unlocked, spBalance, unlockedJetIds
+  achEarned, ACHIEVEMENTS, buyJet, buyPerk, buySkin, buySlot2, jetCost, jetPaint, jetUnlocked, meta, META_BY_ID, META_PERKS, perkCost, perkLevel, perkMaxed,
+  perkUnlocked, resolveSkin, selectedSkin, setSkin, skinCost, skinOwned, SKINS, SLOT2_COST, slot2Unlocked, spBalance, unlockedJetIds
 } from './meta.js';
+import { silhouette } from './silhouettes.js';
+import { dressForSquadron } from './markings.js';
+import { prefersReducedMotion } from './theme.js';
+import { showScreen } from './nav.js';
 import { g, isShown, showBanner } from './ui-hud.js';
 import { bindTechControls } from './ui-tech.js';
-import { redeployRun, returnToHangar, startBossRush, startDaily, startGame, startWeekly } from './ui-flow.js';
-import { openOperationsSelect } from './ui-campaign.js';
+import { bindQuick, redeployRun, returnToHangar } from './ui-flow.js';
+import { bindCampaign, openCampaign } from './ui-campaign.js';
+import { bindBar, refreshBar, syncBar } from './ui-shell.js';
+import { bindSquadron } from './ui-squadron.js';
 import { isTouchEnabled } from './controls.js';
 import { newcomer } from './tutorial.js';
-import { applyLang, bindSettings, setTxt, updateBest, updateSpHud } from './ui-settings.js';
-import { startRange } from './ui-range.js';
+import { applyLang, bindSettings, setTxt, updateSpHud } from './ui-settings.js';
 
-export function renderKillBoard() {
-  const list = g('rbList'); if (!list || !rival) return;
-  list.innerHTML = rival.board.length
-    ? rival.board.slice().reverse().map(b => '<div class="rb-row"><span>☠ ' + b.name + '</span><span>' + b.jetName + '</span><span>' + tf('hud.killRow', { lv: b.level, wv: b.wave }) + '</span></div>').join('')
-    : '<div class="rb-empty">' + t('hangar.noRivals') + '</div>';
+const chosen = () => JETS[settings.selectedJet];
+/** The name without its number: "Raptor". */
+export function jetNick(jet) {
+  const name = jetText(jet, 'name');
+  return (name.startsWith(jet.code) && name.slice(jet.code.length).trim()) || name;
 }
 export function buildHangar() {
-  const dots = g('jetDots'); dots.innerHTML = '';
-  JETS.forEach((j, i) => {
-    const d = document.createElement('i'); d.title = jetText(j, 'name');
-    d.addEventListener('click', () => chooseJet(i));
-    dots.appendChild(d);
-  });
-  g('jetPrev').addEventListener('click', () => cycleJet(-1));
-  g('jetNext').addEventListener('click', () => cycleJet(1));
-  // double-click the aircraft PREVIEW = shortcut for the SELECT CTA (same gated path, opens mode choice).
-  // Scoped to the preview host so double-clicking a skin chip / buy button / select never launches.
-  g('jetCard').addEventListener('dblclick', (e) => { if (e.target.closest('#jetPreview3D') && !e.target.closest('input')) openModeChoice(); });
-
-  g('launch').addEventListener('click', () => openModeChoice());
-  g('manualBtn').addEventListener('click', openManual);
-  g('manualClose').addEventListener('click', closeManual);
+  g('jetStrip').addEventListener('click', e => { const b = e.target.closest('[data-jet]'); if (b) chooseJet(+b.dataset.jet); });
+  g('launch').addEventListener('click', mainAction);
+  g('jetName').addEventListener('click', openJetFile);
+  g('jetFileClose').addEventListener('click', () => { audio.ui('back'); closeJetFile(); });
+  g('jetMeta').addEventListener('click', onPaintClick);
+  for (const on of ['mouseover', 'focusin']) g('jetMeta').addEventListener(on, onPaintHover);
+  g('manualClose').addEventListener('click', () => closeManual());
   g('manualAbort').addEventListener('click', abortMission);
-  const mnav = g('manNav'); if (mnav) mnav.addEventListener('click', e => { const b = e.target.closest('.mnavbtn'); if (b) showManualTab(b.dataset.tab); });
-  const ssn = g('ssetNav'); if (ssn) ssn.addEventListener('click', e => { const b = e.target.closest('.ssetbtn'); if (b) { showSettingsSubtab(b.dataset.sset); audio.ui('tab'); } });
+  g('manNav').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) showManualTab(b.dataset.tab); });
   g('redeploy').addEventListener('click', redeployRun);
-  const goH = g('goHangar'); if (goH) goH.addEventListener('click', () => { audio.ui('back'); returnToHangar(); });
+  g('goHangar').addEventListener('click', () => { audio.ui('back'); returnToHangar(); });
+  g('metaNav').addEventListener('click', e => { const b = e.target.closest('[data-tab]'); if (b) showMetaTab(b.dataset.tab); });
+  g('metaGrid').addEventListener('click', onMetaGridClick);
+  bindBar();
   bindTechControls();
-  g('modeRange').addEventListener('click', startRange);
-  g('modeEndless').addEventListener('click', () => { settings.opMode = false; saveSettings(); openEndlessSetup(); });
-  g('modeOperation').addEventListener('click', () => { settings.opMode = true; saveSettings(); g('modeChoice').classList.remove('show'); openOperationsSelect(); });
-  g('modeBack').addEventListener('click', () => { g('modeChoice').classList.remove('show'); audio.ui('back'); });
-  g('endlessBack').addEventListener('click', () => { g('endlessSetup').classList.remove('show'); openModeChoice('back'); });
-  g('endlessStart').addEventListener('click', () => { settings.opMode = false; g('endlessSetup').classList.remove('show'); startGame(settings.selectedJet); });
+  bindQuick();
+  bindCampaign();
+  bindSquadron();
   bindSettings();
   applyLang();
-  selectJet(settings.selectedJet);
-  updateBest();
-  // applyLang already refreshed the challenge cards, kill board and SP.
-  g('dailyBtn').addEventListener('click', startDaily);
-  g('weeklyBtn').addEventListener('click', startWeekly);
-  g('bossRushBtn').addEventListener('click', startBossRush);
-  g('metaBtn').addEventListener('click', openMetaScreen);
-  g('metaClose').addEventListener('click', closeMetaScreen);
-  const mn = g('metaNav'); if (mn) mn.addEventListener('click', e => { const b = e.target.closest('.mnavbtn'); if (b) showMetaTab(b.dataset.tab); });
-  const mg = g('metaGrid'); if (mg) mg.addEventListener('click', onMetaGridClick);
-  const js = g('jetStage'); if (js) { js.addEventListener('click', onJetMetaClick);
-    js.addEventListener('mouseover', onJetMetaHover); js.addEventListener('focusin', onJetMetaHover); }
-  renderPilotPanel();
+  refreshBar();
 }
-export const EMBLEM_GLYPHS = { wings: '✈', skull: '☠', star: '★', dragon: 'ᚴ', ace: '◈' };
-function renderPilotPanel() {
-  const inp = g('callsignInput');
-  if (inp) {
-    inp.value = (meta && meta.callsign) || '';
-    inp.placeholder = t('pilot.placeholder');
-    inp.removeEventListener('input', _onCallsignInput);
-    inp.addEventListener('input', _onCallsignInput);
-    inp.removeEventListener('blur', _onCallsignBlur);
-    inp.addEventListener('blur', _onCallsignBlur);
-  }
-  const grid = g('emblemGrid');
-  if (!grid) return;
-  grid.innerHTML = '';
-  EMBLEMS.forEach(em => {
-    const unlocked = emblemUnlocked(em.id, meta);
-    const active = meta && meta.emblem === em.id;
-    const btn = document.createElement('button');
-    btn.className = 'emblembtn' + (active ? ' active' : '') + (unlocked ? '' : ' elocked');
-    btn.title = em.id;
-    btn.dataset.eid = em.id;
-    btn.textContent = EMBLEM_GLYPHS[em.id] || '◆';
-    if (!unlocked && em.gate === 'sp') {
-      const cost = document.createElement('span');
-      cost.className = 'emblemcost';
-      cost.textContent = String(em.cost);
-      btn.appendChild(cost);
-    }
-    btn.addEventListener('click', () => onEmblemClick(em.id));
-    grid.appendChild(btn);
-  });
-  setTxt('lblCallsign', t('pilot.callsign'));
-  setTxt('lblEmblem', t('pilot.emblem'));
-}
-function _onCallsignInput(e) { e.target.value = sanitizeCallsign(e.target.value); }
-function _onCallsignBlur(e) {
-  if (!meta) return;
-  _onCallsignInput(e);
-  setCallsign(e.target.value);
-}
-function onEmblemClick(id) {
-  if (!meta) return;
-  if (emblemUnlocked(id, meta)) {
-    setEmblem(id);
-    renderPilotPanel();
-    audio.ui('equip');
-  } else {
-    const def = EMBLEMS.find(e => e.id === id);
-    if (def && def.gate === 'sp') {
-      if (buyPatch(id)) { setEmblem(id); updateSpHud(); renderPilotPanel(); audio.ui('buy'); }
-      else { audio.ui('deny'); showBanner(t('meta.needSp')); }
-    } else if (def && def.gate === 'ach') {
-      audio.ui('deny'); showBanner(tf('pilot.needAch', { a: def.ach }));
-    }
-  }
-}
+
 function chooseJet(i) { if (i !== settings.selectedJet) { selectJet(i); audio.ui('jet'); } }
 export function cycleJet(dir) { chooseJet((settings.selectedJet + dir + JETS.length) % JETS.length); }
+/* The yellow button flies the jet, or first buys what stands in the way. */
+export function mainAction() {
+  const jet = chosen(), paint = unownedPaint();
+  if (!jetUnlocked(jet.id)) return pay(buyJet(jet.id));
+  if (paint) return pay(buySkin(jet.id, paint) && (setSkin(jet.id, paint), true));
+  openCampaign();
+  audio.ui('open');
+}
+function pay(bought) {
+  if (!bought) { audio.ui('deny'); showBanner(t('meta.needSp')); return; }
+  updateSpHud();
+  selectJet(settings.selectedJet);
+  audio.ui('buy');
+}
 
+const rate = (key, v) => '<div class="rate"><span>' + t('stat.' + key) + '</span><i style="--v:' + v * 10 + '%"></i></div>';
+export function renderJetCard(i) {
+  const j = JETS[i], rank = vetRank(meta?.veterancy?.[j.id] || 0);
+  const code = g('jetCode');
+  code.textContent = j.code;
+  code.style.setProperty('--w', String(markWidth(j.code)));
+  setTxt('jetName', jetNick(j));
+  g('jetRole').innerHTML = jetText(j, 'role') + ', ' + genText(j.gen) + (rank ? '<span id="jetVet">, ' + t('vet.rank' + rank) + '</span>' : '');
+  setTxt('jetAbility', j.ability ? jetText(j, 'ability') : t('card.noSpecialAbility'));
+  setTxt('jetAbilityDesc', jetText(j, j.ability ? 'abilityDesc' : 'desc'));
+  g('jetRate').innerHTML = rate('SPD', j.speed) + rate('AGI', j.agility) + rate('ACC', j.accel) + rate('ARM', j.armor) + rate('STL', j.stealth) + rate('FPW', j.firepower);
+  g('jetStrip').innerHTML = JETS.map((jet, k) => '<button data-jet="' + k + '" class="' + (k === i ? 'on' : '') + (jetUnlocked(jet.id) ? '' : ' locked') + '" aria-label="' + jetText(jet, 'name') + '">' +
+    silhouette(jet.shape) + jet.code + '</button>').join('');
+  if (innerWidth < innerHeight) g('jetStrip').children[i].scrollIntoView({ block: 'nearest', inline: 'center' });
+  renderPaints(i);
+  if (g('jetFile').classList.contains('show')) renderJetFile();
+}
+let measure;
+/** Width of a word in the marking letters, for a letter height of 1. */
+export function markWidth(word) {
+  measure ||= document.createElement('canvas').getContext('2d');
+  measure.font = '900 100px Marking';
+  return Math.max(1.2, measure.measureText(word).width / 100);
+}
+
+/* ---- all about one jet ---- */
+function openJetFile() { renderJetFile(); g('jetFile').classList.add('show'); audio.ui('open'); }
+export function closeJetFile() { g('jetFile').classList.remove('show'); }
+function renderJetFile() {
+  const j = chosen(), kills = meta?.veterancy?.[j.id] || 0;
+  const part = (head, text) => text ? '<h3>' + head + '</h3><p>' + text + '</p>' : '';
+  const spec = (key, field) => '<dt>' + t('card.' + key) + '</dt><dd>' + jetText(j, field) + '</dd>';
+  g('jetFileText').innerHTML = '<h2 class="mark">' + jetNick(j) + '</h2><p>' + jetText(j, 'desc') + '</p>' +
+    part(j.ability ? jetText(j, 'ability') : t('card.noSpecialAbility'), j.ability && jetText(j, 'abilityDesc')) +
+    part(t('card.passive'), j.passive && jetText(j, 'passive')) +
+    '<div id="special2Row"></div>' +
+    '<dl>' + spec('topSpeed', 'topSpeed') + spec('ceiling', 'ceiling') + spec('cannon', 'cannon') + '<dt>' + t('vet.label') + '</dt><dd>' + tf('vet.kills', { n: kills }) + '</dd></dl>' +
+    part(t('card.realBrief'), jetText(j, 'context'));
+  renderSpecial2Picker(settings.selectedJet);
+}
 function setSpecial2(id) {
   settings.special2Id = id || null;
   saveSettings();
-  renderJetCard(settings.selectedJet);
+  renderJetFile();
   audio.ui('equip');
-}
-
-export function renderJetCard(i) {
-  const j = JETS[i];
-  const vetKills = (meta && meta.veterancy && meta.veterancy[j.id]) || 0;
-  const vetR = vetRank(vetKills);
-  const vetChip = vetR > 0
-    ? '<div class="cvet" title="' + t('vet.label') + ' · ' + vetKills + '"><span class="cvet-ch">' + '❯'.repeat(vetR) + '</span><span>' + t('vet.rank' + vetR) + '</span></div>'
-    : '';
-  g('jetCard').innerHTML =
-    '<div id="jetPreview3D" class="jetpreview3d">' +
-      '<div class="jpzoom">' +
-        '<span class="jpzoomlbl">' + t('hangar.zoom') + '</span>' +
-        '<input id="jetZoom" class="jpzoomrange" type="range" min="0.8" max="2.5" step="0.05" value="1" aria-label="' + t('hangar.zoom') + '">' +
-      '</div>' +
-    '</div>' +
-    '<div class="cbgrid">' +
-      '<div class="cbhead">' +
-        '<div><div class="cname">' + jetText(j, 'name') + '</div><div class="crole">' + jetText(j, 'role') + '</div></div>' +
-        '<div class="cbtags"><div class="cgen">' + genText(j.gen) + '</div><div class="cability">\u25C8 ' + (j.ability ? jetText(j, 'ability') : t('card.noSpecial')) + '</div>' + vetChip + '</div>' +
-      '</div>' +
-      '<div>' +
-        '<div class="cstats">' +
-          statBar(t('stat.SPD'), j.speed) + statBar(t('stat.AGI'), j.agility) + statBar(t('stat.ACC'), j.accel) +
-          statBar(t('stat.ARM'), j.armor) + statBar(t('stat.STL'), j.stealth) + statBar(t('stat.FPW'), j.firepower) +
-        '</div>' +
-        '<div class="cspecs">' +
-          '<div><span>' + t('card.topSpeed') + '</span><b>' + jetText(j, 'topSpeed') + '</b></div>' +
-          '<div><span>' + t('card.ceiling') + '</span><b>' + jetText(j, 'ceiling') + '</b></div>' +
-          '<div><span>' + t('card.cannon') + '</span><b>' + jetText(j, 'cannon') + '</b></div>' +
-        '</div>' +
-      '</div>' +
-      '<div>' +
-        (j.ability ? '<div class="cspeclbl">' + t('card.special') + ' \u2014 ' + jetText(j, 'ability') + '</div>' +
-        '<div class="cabilitydesc">' + jetText(j, 'abilityDesc') + '</div>' : '<div class="cspeclbl">' + t('card.noSpecialAbility') + '</div>') +
-        (j.passive ? '<div class="cpassivelbl">' + t('card.passive') + ' \u2014 ' + jetText(j, 'passive').split('\u2014')[0].trim() + '</div><div class="cpassivetext">' + jetText(j, 'passive') + '</div>' : '') +
-      '</div>' +
-      '<div id="special2Row" class="special2row"></div>' +
-      '<div id="jetMeta" class="jetmeta"></div>' +
-      '<div class="cblurb">' + jetText(j, 'desc') + '</div>' +
-      '<div class="ccontext"><div class="cctlbl">' + t('card.realBrief') + '</div>' + jetText(j, 'context') + '</div>' +
-    '</div>';
-  mountPreviewCanvas();
-  wireZoomSlider();
-  renderSpecial2Picker(i);
-  renderJetMeta(i);
 }
 function renderSpecial2Picker(i) {
   const wrap = g('special2Row'); if (!wrap) return;
-  const head = '<div class="cspeclbl">' + t('card.special2') + '</div>';
+  const head = '<h3>' + t('card.special2') + '</h3>';
   if (!slot2Unlocked()) {
     if (settings.special2Id) { settings.special2Id = null; saveSettings(); }
-    wrap.innerHTML = head + '<div class="cabilitydesc">' + t('card.slot2Locked') + '</div>' +
-                     '<button id="slot2Unlock" class="segbtn" style="margin-top:6px">' + tf('card.slot2Unlock', { n: SLOT2_COST }) + '</button>';
+    wrap.innerHTML = head + '<p>' + t('card.slot2Locked') + '</p>' +
+                     '<button id="slot2Unlock" class="plain">' + tf('card.slot2Unlock', { n: SLOT2_COST }) + '</button>';
     const ub = g('slot2Unlock');
     if (ub) ub.addEventListener('click', () => {
-      if (buySlot2()) { renderJetCard(settings.selectedJet); audio.ui('buy'); }
+      if (buySlot2()) { updateSpHud(); renderJetFile(); audio.ui('buy'); }
       else { ub.textContent = t('card.slot2NoSP'); audio.ui('deny'); }
     });
     return;
   }
   const pool = equippableSpecials(unlockedJetIds(), JETS, JETS[i].id);
   if (!pool.length) {
-    wrap.innerHTML = head + '<div class="cabilitydesc">' + t('card.special2NoneAvail') + '</div>';
+    wrap.innerHTML = head + '<p>' + t('card.special2NoneAvail') + '</p>';
     return;
   }
   // drop a stale saved equip from the rendered selection (e.g. now-current jet / locked) without persisting
@@ -212,89 +148,67 @@ function renderSpecial2Picker(i) {
     const nm = jk ? jetText(jk, 'ability') : p.name;
     opts += '<option value="' + p.id + '"' + (curId === p.id ? ' selected' : '') + '>' + nm + '</option>';
   }
-  let html = head + '<select id="special2Sel" class="special2sel">' + opts + '</select>';
-  const chosen = curId ? JETS.find(j => j.id === curId) : null;
-  html += '<div class="cabilitydesc">' + (chosen ? jetText(chosen, 'abilityDesc') : t('card.special2Hint')) + '</div>';
+  let html = head + '<select id="special2Sel">' + opts + '</select>';
+  const other = curId ? JETS.find(j => j.id === curId) : null;
+  html += '<p>' + (other ? jetText(other, 'abilityDesc') : t('card.special2Hint')) + '</p>';
   wrap.innerHTML = html;
   const sel = g('special2Sel');
   if (sel) sel.addEventListener('change', e => setSpecial2(e.target.value));
 }
+
+/* ---- the button ---- */
 export function refreshLaunchSub() {
-  const lb = g('launch'); if (lb) { const sub = g('launchSub'); lb.textContent = tf('hangar.selectJet', { n: jetText(JETS[settings.selectedJet], 'name') }); if (sub) { sub.textContent = ''; lb.appendChild(sub); } }
+  const jet = chosen(), paint = unownedPaint(), b = g('launch');
+  b.textContent = !jetUnlocked(jet.id) ? tf('meta.buyJet', { c: jetCost(jet.id) }) : paint ? tf('meta.buyPaint', { c: skinCost(jet.id, paint) }) : tf('hangar.selectJet', { n: jet.code });
 }
-export function openModeChoice(action = 'open') {
-  if (launchBlocked()) { showBanner(t('meta.buyNeeded')); audio.ui('deny'); return; }
-  // #modeChoice / #endlessSetup are MODALS over the still-visible hangar (they do NOT hide it), tracked in
-  // nav.js SCREENS as entry:'manual' so hideAllScreens() resets them, but entered here by hand — a router
-  // showScreen would wrongly hide the hangar underneath. They toggle each other's .show directly. (nav.js)
-  const ov = g('modeChoice'); if (!ov) return;
-  g('endlessSetup') && g('endlessSetup').classList.remove('show');
-  ov.classList.add('show');
-  audio.ui(action);
-}
-function openEndlessSetup() {
-  const ov = g('endlessSetup'); if (!ov) return;
-  g('modeChoice') && g('modeChoice').classList.remove('show');
-  ov.classList.add('show');
-  audio.ui('open');
-}
+/** The paint that is being looked at but not owned. */
+function unownedPaint() { return hangarPreview.skin && !skinOwned(chosen().id, hangarPreview.skin) ? hangarPreview.skin : null; }
+/** Why the chosen jet cannot fly as it stands there, or ''. */
+export function launchBlocked() { return !jetUnlocked(chosen().id) ? tf('meta.jetLocked', { c: jetCost(chosen().id) }) : unownedPaint() ? t('meta.buyNeeded') : ''; }
+
+/* ---- settings and manual ---- */
 export function showManualTab(name, action = 'tab') {
-  document.querySelectorAll('#manual .mtab').forEach(t => t.classList.toggle('show', t.dataset.tab === name));
-  document.querySelectorAll('#manual .mnavbtn').forEach(b => b.classList.toggle('on', b.dataset.tab === name));
-  if (name === 'settings') showSettingsSubtab(settingsSubtab);
-  audio.ui(action);
+  for (const tab of /** @type {NodeListOf<HTMLElement>} */ (document.querySelectorAll('#manual .mtab'))) tab.classList.toggle('show', tab.dataset.tab === name);
+  for (const b of g('manNav').querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === name);
+  if (action) audio.ui(action);
 }
-let settingsSubtab = 'display';
-export function showSettingsSubtab(name) {
-  settingsSubtab = name;
-  document.querySelectorAll('#manual .sset-group').forEach(gp => gp.classList.toggle('show', gp.dataset.sset === name));
-  document.querySelectorAll('#manual .ssetbtn').forEach(b => b.classList.toggle('on', b.dataset.sset === name));
+/* Over the menus or over a flight that waits for it. */
+export function openSettings(tab = 'display') {
+  document.documentElement.classList.toggle('in-flight', game.state === 'playing');
+  g('manual').classList.add('show');
+  showManualTab(tab, '');
+  game.paused = true;
+  g('touchControls').classList.remove('show');
+  syncBar();
 }
-// Global persistent gear button (body-level #manualBtn). Visible on EVERY menu, hidden in flight/gameover and
-// behind the open manual panel. Called every frame from animate() so all
-// screen transitions are covered without per-call-site hooks. (state === 'hangar' for all menu screens — only
-// launch flips it to 'playing'.)
-export function syncManualBtn() {
-  const b = g('manualBtn'); if (!b) return;
-  b.classList.toggle('mb-hide', game.state !== 'hangar' || isShown('manual'));
-  const v = g('versionTag');
-  if (v) v.classList.toggle('mb-hide', game.state === 'playing' || game.state === 'dead');
+export function openManual() { openSettings(); audio.ui('open'); }
+export function closeManual(quiet = false) {
+  if (isShown('manual') && !quiet) audio.ui('back');
+  g('manual').classList.remove('show');
+  game.paused = false;
+  clock.getDelta();
+  syncBar();
+  if (isTouchEnabled && game.state === 'playing') g('touchControls').classList.add('show');
 }
-export function openManual() { g('manual').classList.add('show'); showManualTab('guide', 'open'); game.paused = true; g('touchControls').classList.remove('show'); }
-export function closeManual() { if (isShown('manual')) audio.ui('back'); g('manual').classList.remove('show'); game.paused = false; clock.getDelta(); if (isTouchEnabled && game.state === 'playing') g('touchControls').classList.add('show'); }
 export function toggleManual() { if (isShown('manual')) closeManual(); else openManual(); }
 export function abortMission() { closeManual(); if (game.state !== 'hangar') returnToHangar(); }
-function statBar(lbl, v) {
-  let s = '<div class="sb"><span>' + lbl + '</span><div class="bar">';
-  for (let k = 1; k <= 10; k++) s += '<i class="' + (k <= v ? 'on' : '') + '"></i>';
-  return s + '</div></div>';
-}
-/* hangar-preview paint: show the TRANSIENT hangarPreview.skin (owned OR not) on the live jet; fall back to the
-   owned/equipped paint. UI-ONLY — never reaches createPlayer/gameplay (which uses jetPaint = owned only). */
-function previewPaint(jet) {
-  const s = previewSkinFor(jet.id);
-  return s ? resolveSkin(jet, s) : jetPaint(jet);
-}
-// the transient preview skin, only when it belongs to the selected jet
-function previewSkinFor(jetId) { return hangarPreview.skin && JETS[settings.selectedJet] && jetId === JETS[settings.selectedJet].id ? hangarPreview.skin : null; }
 
-/* ---------------- TRACK C2: isolated hangar-preview renderer ----------------
-   One singleton WebGLRenderer bound to a dedicated <canvas> that is REPARENTED into the live jet card's
-   #jetPreview3D host on each card rebuild (the canvas persists; the card innerHTML is rebuilt per
-   selection, so we MOVE the canvas in rather than recreate a WebGL context). Separate Scene + Camera +
-   lights; matches the main renderer's colour pipeline (sRGB + ACES, exposure 1.0) so liveries read true.
-   Own rAF loop, idle-cheap off the hangar. NO game entities / HUD ever enter this scene. */
-export let previewRenderer = null, previewScene = null, previewCamera = null, previewCanvas = null, previewRO = null;
-const PREVIEW_CAM_Z = 40, PREVIEW_CAM_Y = 14, PREVIEW_FOV = 38;
+/* ---- the jet on the stage: a canvas of its own, see-through, before the painted number ---- */
+/* The paint that is looked at, owned or not. It stays in the menus: a flight uses jetPaint, which knows owned paint only. */
+function previewPaint(jet) { return hangarPreview.skin ? resolveSkin(jet, hangarPreview.skin) : jetPaint(jet); }
+export let previewRenderer = null, previewScene = null, previewCamera = null, previewCanvas = null;
+let previewKey = null, previewHemi = null;
 export const PREVIEW_PITCH_MAX = Math.PI / 3;
-const PREVIEW_YAW0 = 2.45;    // resting yaw: nose toward the camera at a 3/4 angle (π = head-on)
+const PREVIEW_YAW0 = 0.62;
+/* From where the jet is seen: over the shoulder on the hangar stage, closer on the squadron screen, smaller in a debrief. */
+const PREVIEW_VIEWS = { jetStage: [62, 0, 0], squadStage: [50, 4.6, -1.4], lvlcJet: [74, 0, 0], goJet: [74, 0, 0] };
 // `skin` is only looked at here, owned or not. Gameplay uses owned paint (jetPaint), so a preview never flies.
 export const hangarPreview = {
   skin: null,
   yaw: PREVIEW_YAW0, pitch: 0,
-  zoom: 1,                    // 0.8 to 2.5
+  zoom: 1,
   dragging: false,
-  spinResumeAt: 0,            // performance.now() after which it turns by itself again
+  spinResumeAt: 0,            // performance.now() after which it returns to its pose
   clear() { this.skin = null; this.yaw = PREVIEW_YAW0; this.pitch = 0; this.zoom = 1; this.dragging = false; this.spinResumeAt = 0; },
 };
 export let previewJet = null, previewJetIdx = -1;
@@ -309,32 +223,24 @@ function ensurePreviewRenderer() {
   if (previewRenderer) return previewRenderer;
   previewCanvas = document.createElement('canvas');
   previewCanvas.id = 'jetPreviewCanvas';
-  previewCanvas.style.cssText = 'width:100%;height:100%;display:block;touch-action:none;cursor:grab';
 
   previewRenderer = new THREE.WebGLRenderer({ canvas: previewCanvas, antialias: true, alpha: true });
   previewRenderer.outputColorSpace = THREE.SRGBColorSpace;
   previewRenderer.toneMapping = THREE.ACESFilmicToneMapping;
   previewRenderer.toneMappingExposure = 1.0;
-  previewRenderer.setPixelRatio(window.devicePixelRatio);
-  previewRenderer.setSize(380, 320, false);
+  previewRenderer.setPixelRatio(Math.min(devicePixelRatio, gfxTier === 'low' ? 1 : 2));
 
   previewScene = new THREE.Scene();
-  previewCamera = new THREE.PerspectiveCamera(PREVIEW_FOV, 380 / 320, 1, 4000);
-  previewCamera.position.set(0, PREVIEW_CAM_Y, PREVIEW_CAM_Z);
-  previewCamera.lookAt(0, 0, 0);
+  previewCamera = new THREE.PerspectiveCamera(22.5, 1, 1, 400);
 
-  // own lighting (do NOT couple to the game's envmap): a studio environment gives the PBR glTF metals
-  // something to reflect (without one they render near-black), plus key + cool rim + low fill.
+  // Something for the metals to reflect; sun and sky come from the world behind (backdrop.js).
   const pm = new THREE.PMREMGenerator(previewRenderer);
   previewScene.environment = pm.fromScene(buildStudioEnv(), 0.04).texture;
   pm.dispose();
-  previewScene.add(new THREE.HemisphereLight(0xb8d0ff, 0x1a2430, 0.45));
-  const key = new THREE.DirectionalLight(0xfff0d6, 1.9); key.position.set(40, 60, 50); previewScene.add(key);
-  const rim = new THREE.DirectionalLight(0x9fc0ff, 1.6); rim.position.set(-50, 25, -45); previewScene.add(rim);
-  previewScene.add(buildContactShadow());
+  previewHemi = new THREE.HemisphereLight(); previewScene.add(previewHemi);
+  previewKey = new THREE.DirectionalLight(); previewScene.add(previewKey);
 
-  previewRO = new ResizeObserver(resizePreview);
-  previewRO.observe(previewCanvas);
+  new ResizeObserver(resizePreview).observe(previewCanvas);
 
   return previewRenderer;
 }
@@ -356,15 +262,6 @@ function buildStudioEnv() {
   box(16, 24, 42, 12, 20, 2.5);
   return s;
 }
-function buildContactShadow() {
-  const c = document.createElement('canvas'); c.width = c.height = 128;
-  const x = c.getContext('2d'), gr = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-  gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-  x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(46, 46), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false }));
-  m.rotation.x = -Math.PI / 2; m.position.y = -7;
-  return m;
-}
 function resizePreview() {
   if (!previewRenderer || !previewCanvas) return;
   const w = previewCanvas.clientWidth || 300, h = previewCanvas.clientHeight || 220;
@@ -372,104 +269,67 @@ function resizePreview() {
   previewRenderer.setSize(w, h, false);
   previewCamera.aspect = w / h; previewCamera.updateProjectionMatrix();
 }
-function mountPreviewCanvas() {
+/* Puts the stage into the screen that shows it now, in the light of the sky behind it. */
+export function presentJet(host = 'jetStage') {
   ensurePreviewRenderer();
-  const host = g('jetPreview3D');
-  if (host && previewCanvas && previewCanvas.parentNode !== host) host.appendChild(previewCanvas);
+  if (previewCanvas.parentNode !== g(host)) g(host).appendChild(previewCanvas);
+  const { key, hemi } = skyLight();
+  previewKey.color.setHex(key[0]); previewKey.intensity = key[1]; previewKey.position.set(key[2], key[3], key[4]);
+  previewHemi.color.setHex(hemi[0]); previewHemi.groundColor.setHex(hemi[1]); previewHemi.intensity = hemi[2];
+  if (!previewJet || previewJetIdx !== settings.selectedJet) selectJet(settings.selectedJet);
   resizePreview();
 }
-function wireZoomSlider() {
-  const z = g('jetZoom'); if (!z) return;
-  z.value = hangarPreview.zoom;
-  z.addEventListener('input', () => { hangarPreview.zoom = parseFloat(z.value) || 1.0; });
-}
-export function drawPreview() {
-  if (!previewRenderer || !previewScene || !previewCamera) return;
-  const z = 1 / (hangarPreview.zoom || 1);                                   // F2: dolly toward origin along the look dir (zoom in = closer); no FOV change → no distortion
-  previewCamera.position.set(0, PREVIEW_CAM_Y * z, PREVIEW_CAM_Z * z);
-  if (previewJet) {
-    const pn = performance.now();
-    if (!hangarPreview.dragging && pn > hangarPreview.spinResumeAt) hangarPreview.yaw += 0.012;
-    previewJet.rotation.set(hangarPreview.pitch, hangarPreview.yaw, 0);
-    previewJet.position.y = Math.sin(pn * 0.0012) * 0.6;
+export function drawPreview(dt = 0) {
+  if (!previewJet || !previewCanvas.parentNode) return;
+  const [far, side, up] = PREVIEW_VIEWS[previewCanvas.parentNode.id], now = performance.now();
+  // a narrow stage sees the whole wing span too
+  const z = far * Math.max(1, 1.35 / previewCamera.aspect) / (hangarPreview.zoom || 1);
+  previewCamera.position.set(side, 9 * z / 62, z); previewCamera.lookAt(side, up - 0.8, 0);
+  if (!hangarPreview.dragging && now > hangarPreview.spinResumeAt) {
+    const k = 1 - Math.exp(-3 * dt);
+    hangarPreview.yaw += (PREVIEW_YAW0 - hangarPreview.yaw) * k;
+    hangarPreview.pitch -= hangarPreview.pitch * k;
   }
+  poseJet(previewJet, now);
   previewRenderer.render(previewScene, previewCamera);
 }
-export function launchBlocked() {
-  return !!(hangarPreview.skin && JETS[settings.selectedJet] && !skinOwned(JETS[settings.selectedJet].id, hangarPreview.skin));
-}
-function refreshLaunchGate() {
-  const lb = g('launch'); if (lb) { const b = launchBlocked(); lb.classList.toggle('gated', b); lb.disabled = b; }
+function poseJet(jet, now) {
+  const calm = prefersReducedMotion() ? 0 : 1;
+  jet.rotation.set(0.2 + hangarPreview.pitch, hangarPreview.yaw + Math.sin(now * 0.00031) * 0.05 * calm, 0.4 + Math.sin(now * 0.00047) * 0.035 * calm, 'YXZ');
+  jet.position.y = Math.sin(now * 0.0009) * 0.35 * calm;
 }
 export function selectJet(i) {
   if (i !== previewJetIdx) { hangarPreview.clear(); previewJetIdx = i; }
   settings.selectedJet = i;
-  renderJetCard(i);
-  const dots = g('jetDots'); if (dots) { const ch = dots.children; for (let k = 0; k < ch.length; k++) ch[k].classList.toggle('on', k === i); }
-  const c = g('jetCounter'); if (c) c.textContent = pad2(i + 1) + ' / ' + pad2(JETS.length);
   ensurePreviewRenderer();
   dropPreviewJet();
   const paint = previewPaint(JETS[i]);
-  previewJet = buildHeroJet(paint.color, paint.accent, SHAPES[JETS[i].shape], { skin: paint });
+  previewJet = buildHeroJet(paint.color, paint.accent, SHAPES[JETS[i].shape], { skin: paint, dress: dressForSquadron });
   if (!newcomer) for (const step of [1, JETS.length - 1]) loadJetModel(JETS[(i + step) % JETS.length].shape);   // likely the next one looked at
-  previewJet.position.set(0, 0, 0);
-  previewJet.rotation.set(hangarPreview.pitch, hangarPreview.yaw, 0);
-  if (previewScene) previewScene.add(previewJet);   // → isolated preview scene, NEVER the shared game scene
+  previewScene.add(previewJet);
+  renderJetCard(i);
   refreshLaunchSub();
   saveSettings();
 }
-function renderJetMeta(i) {
-  const j = JETS[i];
-  const wrap = g('jetMeta'); if (!wrap) return;
-  let html = '';
-  if (!jetUnlocked(j.id)) {
-    html += '<div class="jmlock"><span class="jmlocklbl">' + t('meta.locked') + '</span>' +
-            '<button class="jmbuy" data-buyjet="' + j.id + '">' + tf('meta.buyJet', { c: jetCost(j.id) }) + '</button></div>';
-  } else {
-    const skins = SKINS[j.id];
-    if (skins && skins.length > 1) {
-      // the skin currently being PREVIEWED but NOT owned (the only state that gates launch + shows the BUY CTA)
-      const pv = previewSkinFor(j.id), pvUnowned = pv && !skinOwned(j.id, pv) ? pv : null;
-      html += '<div class="jmskins"><span class="jmskinlbl">' + t('meta.skins') + '</span>';
-      for (let s = 0; s < skins.length; s++) {
-        const sk = skins[s], owned = skinOwned(j.id, sk.id), sel = selectedSkin(j.id) === sk.id;
-        const previewing = sk.id === pvUnowned;
-        const sw = (sk.color != null ? sk.color : j.color);
-        html += '<button class="jmskin' + (sel && !pvUnowned ? ' on' : '') + (owned ? '' : ' locked') + (previewing ? ' preview' : '') + '" data-skin="' + sk.id + '" data-jet="' + j.id +
-                '" style="--sw:#' + ('000000' + (sw >>> 0).toString(16)).slice(-6) + '" title="' + metaText({ id: 'skin.' + sk.id }, 'name') + '">' +
-                (owned ? '' : '<span class="jmsklk">' + skinCost(j.id, sk.id) + '</span>') + '</button>';
-      }
-      html += '</div>';
-      const curId = pv || selectedSkin(j.id);
-      html += '<div id="jetSkinName" class="jmskinname">' + metaText({ id: 'skin.' + curId }, 'name') + '</div>';
-      if (pvUnowned) html += '<button id="jetMetaBuy" class="jmpvbuy" data-buyskin="' + pvUnowned + '" data-jet="' + j.id + '">' + tf('meta.buyPaint', { c: skinCost(j.id, pvUnowned) }) + '</button>';
-    }
-  }
-  wrap.innerHTML = html;
-  refreshLaunchGate();
+function renderPaints(i) {
+  const j = JETS[i], skins = SKINS[j.id] || [], shown = hangarPreview.skin || selectedSkin(j.id);
+  g('jetMeta').innerHTML = !jetUnlocked(j.id) || skins.length < 2 ? '' : '<div class="paints">' + skins.map(sk => {
+    const owned = skinOwned(j.id, sk.id), hex = ('000000' + ((sk.color ?? j.color) >>> 0).toString(16)).slice(-6);
+    return '<button class="jmskin' + (sk.id === shown ? owned ? ' on' : ' preview' : '') + (owned ? '' : ' locked') + '" data-skin="' + sk.id + '" style="--sw:#' + hex + '" aria-label="' + paintName(sk.id) + '"></button>';
+  }).join('') + '<span id="jetSkinName" class="quiet">' + paintName(shown) + '</span></div>';
 }
-function onJetMetaClick(e) {
-  const buy = e.target.closest('[data-buyjet]');
-  if (buy) { if (buyJet(buy.dataset.buyjet)) { updateSpHud(); selectJet(settings.selectedJet); audio.ui('buy'); } else { audio.ui('deny'); showBanner(t('meta.needSp')); } return; }
-  const buySk = e.target.closest('[data-buyskin]');
-  if (buySk) {
-    const jet = buySk.dataset.jet, id = buySk.dataset.buyskin;
-    if (buySkin(jet, id)) { setSkin(jet, id); hangarPreview.skin = id; updateSpHud(); selectJet(settings.selectedJet); audio.ui('buy'); }
-    else { audio.ui('deny'); showBanner(t('meta.needSp')); }
-    return;
-  }
-  const sk = e.target.closest('.jmskin');
-  if (sk) {
-    const jet = sk.dataset.jet, id = sk.dataset.skin;
-    hangarPreview.skin = id;
-    if (skinOwned(jet, id)) setSkin(jet, id);  // owned → also equip (persist); unowned → preview only, NO meta/store write
-    selectJet(settings.selectedJet);
-    audio.ui('paint');
-  }
+const paintName = id => metaText({ id: 'skin.' + id }, 'name');
+function onPaintClick(e) {
+  const id = e.target.closest('.jmskin')?.dataset.skin; if (!id) return;
+  const jet = chosen().id;
+  hangarPreview.skin = id;
+  if (skinOwned(jet, id)) setSkin(jet, id);   // worn from now on; one that is not owned is only looked at
+  selectJet(settings.selectedJet);
+  audio.ui('paint');
 }
-function onJetMetaHover(e) {
-  const sk = e.target.closest('.jmskin'); if (!sk) return;
-  const lbl = g('jetSkinName'); if (lbl) lbl.textContent = metaText({ id: 'skin.' + sk.dataset.skin }, 'name');
+function onPaintHover(e) {
+  const id = e.target.closest('.jmskin')?.dataset.skin;
+  if (id) setTxt('jetSkinName', paintName(id));
 }
 
 let previewDragBound = false;
@@ -480,71 +340,52 @@ export function initPreviewDrag() {
     if (game.state !== 'hangar' || hangarPreview.dragging) return;
     if (!previewCanvas || e.target !== previewCanvas) return;
     hangarPreview.dragging = true; lastX = e.clientX; lastY = e.clientY;
-    previewCanvas.style.cursor = 'grabbing'; e.preventDefault();
+    e.preventDefault();
   });
   addEventListener('pointermove', (e) => {
     if (!hangarPreview.dragging) return;
     const dx = e.clientX - lastX, dy = e.clientY - lastY; lastX = e.clientX; lastY = e.clientY;
     hangarPreview.yaw += dx * 0.01;
     hangarPreview.pitch = clamp(hangarPreview.pitch + dy * 0.01, -PREVIEW_PITCH_MAX, PREVIEW_PITCH_MAX);
-    if (previewJet) previewJet.rotation.set(hangarPreview.pitch, hangarPreview.yaw, 0);
     e.preventDefault();
   });
   const endDrag = () => {
     if (!hangarPreview.dragging) return;
     hangarPreview.dragging = false; hangarPreview.spinResumeAt = performance.now() + 3000;
-    if (previewCanvas) previewCanvas.style.cursor = 'grab';
   };
   addEventListener('pointerup', endDrag);
   addEventListener('pointercancel', endDrag);
   addEventListener('resize', resizePreview);
 }
 
+
+/* ---- upgrades that stay ---- */
 let metaTab = 'perks';
-// #meta is a MODAL over the still-visible hangar (state stays 'hangar'), NOT a screen swap — so it is
-// deliberately NOT routed through nav.js showScreen (which would hide the hangar underneath). Direct
-// .show toggle. Same rationale for #manual / #upgrade / #wingpick below.
-function openMetaScreen() { if (game.state !== 'hangar') return; metaTab = 'perks'; g('meta').classList.add('show'); renderMetaScreen(); audio.ui('open'); }
-function closeMetaScreen() { g('meta').classList.remove('show'); audio.ui('back'); }
+export function openUpgrades() { metaTab = 'perks'; showScreen('upgrades'); renderMetaScreen(); }
 function showMetaTab(name) { metaTab = name; renderMetaScreen(); audio.ui('tab'); }
 export function renderMetaScreen() {
-  const sp = g('metaSpVal'); if (sp) sp.textContent = spBalance().toLocaleString();
-  document.querySelectorAll('#meta .mnavbtn').forEach(b => b.classList.toggle('on', b.dataset.tab === metaTab));
-  g('metaGrid').innerHTML = (metaTab === 'ach') ? renderAchGrid() : renderPerkGrid();
+  for (const b of g('metaNav').querySelectorAll('button')) b.classList.toggle('on', b.dataset.tab === metaTab);
+  g('metaGrid').innerHTML = metaTab === 'ach' ? renderAchGrid() : renderPerkGrid();
 }
 function renderPerkGrid() {
-  let html = '<div class="perkgrid">';
-  for (let i = 0; i < META_PERKS.length; i++) {
-    const d = META_PERKS[i], lvl = perkLevel(d.id), maxed = perkMaxed(d.id), unlocked = perkUnlocked(d.id);
-    const cost = perkCost(d.id, lvl), afford = spBalance() >= cost;
-    const cls = maxed ? 'maxed' : (!unlocked ? 'locked' : (afford ? 'afford' : 'poor'));
-    html += '<div class="perknode ' + cls + '">' +
-      '<div class="pntitle">' + metaText(d, 'name') + '</div>' +
-      '<div class="pndesc">' + metaText(d, 'desc') + '</div>' +
-      '<div class="pnlvl">' + tf('meta.level', { l: lvl, m: d.max }) + '</div>' +
-      (maxed ? '<div class="pnmax">' + t('meta.maxed') + '</div>'
-        : !unlocked ? '<div class="pnreq">' + tf('meta.requires', { r: metaText(META_BY_ID[d.req], 'name') }) + '</div>'
-        : '<button class="pnbuy" data-perk="' + d.id + '">' + tf('meta.buyLvl', { c: cost }) + '</button>') +
-      '</div>';
-  }
-  return html + '</div>';
+  return META_PERKS.map(d => {
+    const lvl = perkLevel(d.id), cost = perkCost(d.id, lvl);
+    const state = perkMaxed(d.id) ? 'maxed' : !perkUnlocked(d.id) ? 'locked' : spBalance() >= cost ? 'afford' : 'poor';
+    return '<div class="perk ' + state + '"><h3>' + metaText(d, 'name') + '</h3><p>' + metaText(d, 'desc') + '</p>' +
+      '<div class="steps" role="img" aria-label="' + tf('meta.level', { l: lvl, m: d.max }) + '">' + Array.from({ length: d.max }, (_, k) => '<i class="' + (k < lvl ? 'on' : '') + '"></i>').join('') + '</div>' +
+      (state === 'maxed' ? '<span class="note">' + t('meta.maxed') + '</span>'
+        : state === 'locked' ? '<span class="note">' + tf('meta.requires', { r: metaText(META_BY_ID[d.req], 'name') }) + '</span>'
+        : '<button class="plain" data-perk="' + d.id + '">' + tf('meta.buyLvl', { c: cost }) + '</button>') + '</div>';
+  }).join('');
 }
 function renderAchGrid() {
-  let html = '<div class="achgrid">';
-  for (let i = 0; i < ACHIEVEMENTS.length; i++) {
-    const a = ACHIEVEMENTS[i], earned = achEarned(a.id);
-    html += '<div class="achnode ' + (earned ? 'earned' : 'lockedach') + '">' +
-      '<div class="achbadge">' + (earned ? '★' : '☆') + '</div>' +
-      '<div class="achname">' + metaText({ id: 'ach.' + a.id }, 'name') + '</div>' +
-      '<div class="achdesc">' + metaText({ id: 'ach.' + a.id }, 'desc') + '</div>' +
-      '<div class="achsp">+' + a.sp + ' SP</div>' +
-      '</div>';
-  }
-  return html + '</div>';
+  return ACHIEVEMENTS.map(a => {
+    const row = { id: 'ach.' + a.id };
+    return '<div class="perk ach' + (achEarned(a.id) ? ' earned' : ' locked') + '"><h3>' + metaText(row, 'name') + '</h3><p>' + metaText(row, 'desc') + '</p><span class="note">' + tf('meta.reward', { n: a.sp }) + '</span></div>';
+  }).join('');
 }
 function onMetaGridClick(e) {
-  const b = e.target.closest('[data-perk]');
-  if (!b) return;
-  if (buyPerk(b.dataset.perk)) { updateSpHud(); renderMetaScreen(); audio.ui('buy'); }
+  const id = e.target.closest('[data-perk]')?.dataset.perk; if (!id) return;
+  if (buyPerk(id)) { updateSpHud(); renderMetaScreen(); audio.ui('buy'); }
   else { audio.ui('deny'); showBanner(t('meta.needSp')); }
 }

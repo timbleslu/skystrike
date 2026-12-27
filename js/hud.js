@@ -3,6 +3,7 @@ import { readoutsEnd } from './readouts.js';
 import { clamp, DEG, lerp, nextWaypoint, resolveWeather, terrainH, TWO_PI } from './core.js';
 import { enemies, game, loots, missiles, mission, player, run, weather, wingmen } from './state.js';
 import { fwdOf, fwdQ, rightOf, t1, t2, t3, t4, t5, upOf } from './vec.js';
+import { settings } from './prefs.js';
 import { HUD, HUDFONT, prefersReducedMotion, rgba } from './theme.js';
 import { feedback, hitFrom } from './feedback.js';
 import { t } from './i18n.js';
@@ -16,17 +17,33 @@ import { drawRangeSight } from './ui-range.js';
 // projectPoint outs (no per-call alloc). Each call site owns one while its result is live.
 const _spA = {}, _spB = {}, _spC = {}, _spRing = {}, _spEnemy = {}, _spMsl = {};
 const BRACKET_CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]];
+const EDGE_Y = 98;   // between the task and the radio
 // screen-edge arrow direction toward a projected point (flipped when it's behind the camera)
 function orientEdgeMarker(ctx, p, cx, cy, inset) {
   const dx = p.x - cx, dy = p.y - cy;
   const angle = p.behind ? Math.atan2(-dy, -dx) : Math.atan2(dy, dx);
-  ctx.translate(cx + Math.cos(angle) * (W / 2 - inset), cy + Math.sin(angle) * (H / 2 - inset));
+  ctx.translate(cx + Math.cos(angle) * (W / 2 - (W < 600 ? 26 : inset)), cy + Math.sin(angle) * (H / 2 - EDGE_Y));
   ctx.rotate(angle);
   return angle;
 }
 function hudFmtDist(d) { return d >= 1000 ? (d / 1000).toFixed(1) + t('hud.km') : Math.round(d) + t('hud.m'); }
 function hudOnScreen(p) { return !p.behind && p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H; }
 function hpRgb(f) { return f > 0.5 ? HUD.ok : f > 0.25 ? HUD.reward : HUD.danger; }
+/* Everything is drawn twice, first a little wider in the dark blue of the menus, so that it reads over white cloud and snow. */
+const SHADE = 'rgba(11,27,43,0.5)';
+function trace(ctx) {
+  const { strokeStyle, lineWidth } = ctx;
+  ctx.strokeStyle = SHADE; ctx.lineWidth = lineWidth + 2.6; ctx.stroke();
+  ctx.strokeStyle = strokeStyle; ctx.lineWidth = lineWidth; ctx.stroke();
+}
+function box(ctx, x, y, w, h) { ctx.beginPath(); ctx.rect(x, y, w, h); trace(ctx); }
+function write(ctx, text, x, y, shade = 0.8) {
+  const { strokeStyle, lineWidth } = ctx;
+  ctx.strokeStyle = rgba('11,27,43', shade); ctx.lineWidth = 3; ctx.lineJoin = 'round';
+  ctx.strokeText(text, x, y);
+  ctx.strokeStyle = strokeStyle; ctx.lineWidth = lineWidth;
+  ctx.fillText(text, x, y);
+}
 // UI-size: scale the marker drawn next around its screen anchor (caller restores)
 export function hudScaleAt(ctx, x, y, k) { ctx.save(); ctx.translate(x, y); ctx.scale(k, k); ctx.translate(-x, -y); }
 function diamondPath(ctx, x, y, s) {
@@ -53,35 +70,35 @@ function drawGunPipper(ctx, sol, k) {
 
   if (!bsp.behind && sep > 5) {   // correction line from boresight to the lead point
     ctx.strokeStyle = rgba(HUD.primary, 0.22); ctx.lineWidth = 1.4;
-    ctx.beginPath(); ctx.moveTo(bsp.x, bsp.y); ctx.lineTo(sp.x, sp.y); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(bsp.x, bsp.y); ctx.lineTo(sp.x, sp.y); trace(ctx);
   }
 
   const col = solution ? HUD.ok : HUD.reward;
   hudScaleAt(ctx, sp.x, sp.y, k);
   ctx.lineWidth = 2; ctx.strokeStyle = rgba(col, 0.95);
-  ctx.beginPath(); ctx.arc(sp.x, sp.y, 7, 0, TWO_PI); ctx.stroke();
+  ctx.beginPath(); ctx.arc(sp.x, sp.y, 7, 0, TWO_PI); trace(ctx);
   ctx.beginPath();
   ctx.moveTo(sp.x - 7, sp.y); ctx.lineTo(sp.x - 12, sp.y);
   ctx.moveTo(sp.x + 7, sp.y); ctx.lineTo(sp.x + 12, sp.y);
   ctx.moveTo(sp.x, sp.y - 7); ctx.lineTo(sp.x, sp.y - 12);
   ctx.moveTo(sp.x, sp.y + 7); ctx.lineTo(sp.x, sp.y + 12);
-  ctx.stroke();
+  trace(ctx);
   ctx.fillStyle = rgba(col, solution ? 0.95 : 0.55);
   ctx.beginPath(); ctx.arc(sp.x, sp.y, solution ? 3 : 2, 0, TWO_PI); ctx.fill();
-  ctx.font = '9px ' + HUDFONT; ctx.textAlign = 'center'; ctx.fillStyle = rgba(col, 0.8);
-  ctx.fillText(Math.round(dist), sp.x, sp.y + 20);
+  ctx.font = '12px ' + HUDFONT; ctx.textAlign = 'center'; ctx.fillStyle = rgba(col, 0.8);
+  write(ctx, Math.round(dist), sp.x, sp.y + 20);
   ctx.restore();
 
   if (solution) {
     const s = 13 + Math.sin(performance.now() * 0.02) * 2;
     hudScaleAt(ctx, sp.x, sp.y, k);
     ctx.strokeStyle = rgba(HUD.ok, 0.9); ctx.lineWidth = 2;
-    diamondPath(ctx, sp.x, sp.y, s); ctx.stroke();
-    ctx.fillStyle = rgba(HUD.ok, 0.95); ctx.fillText(t('hud.guns'), sp.x, sp.y - s - 6);
+    diamondPath(ctx, sp.x, sp.y, s); trace(ctx);
+    ctx.fillStyle = rgba(HUD.ok, 0.95); write(ctx, t('hud.guns'), sp.x, sp.y - s - 6);
     ctx.restore();
     // "shoot now" cue ringing the central reticle
     ctx.strokeStyle = rgba(HUD.ok, 0.45 + 0.3 * Math.sin(performance.now() * 0.02)); ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(W / 2, H / 2, 11 * k, 0, TWO_PI); ctx.stroke();
+    ctx.beginPath(); ctx.arc(W / 2, H / 2, 11 * k, 0, TWO_PI); trace(ctx);
   }
   if (solution && !player._gunSol) audio.blip(1240, 0.04, 'sine', 0.05, 1560);   // tick on acquiring a solution
   player._gunSol = solution;
@@ -104,7 +121,7 @@ function drawStealthThreats(ctx) {
     if (!a0.behind && !a1.behind) {
       ctx.setLineDash([14, 12]); ctx.lineWidth = 2;
       ctx.strokeStyle = 'rgba(120,230,160,0.32)';
-      ctx.beginPath(); ctx.moveTo(a0.x, a0.y); ctx.lineTo(a1.x, a1.y); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(a0.x, a0.y); ctx.lineTo(a1.x, a1.y); trace(ctx);
       ctx.setLineDash([]); ctx.lineWidth = 3;
     }
   }
@@ -119,7 +136,7 @@ function drawStealthThreats(ctx) {
       anyFront = true;
       if (!started) { ctx.moveTo(sp.x, sp.y); started = true; } else ctx.lineTo(sp.x, sp.y);
     }
-    if (anyFront) { ctx.strokeStyle = rgba(col, 0.85); ctx.lineWidth = 3; ctx.stroke(); }
+    if (anyFront) { ctx.strokeStyle = rgba(col, 0.85); ctx.lineWidth = 3; trace(ctx); }
     ctx.setLineDash([]);
     if (e.kind.cone && !blown) {
       const fwd = fwdQ(e.logicQuat, t3), fa = Math.atan2(fwd.x, fwd.z), len = e.detectR, half = e.kind.cone;
@@ -130,7 +147,7 @@ function drawStealthThreats(ctx) {
         const hot = e.investigating ? 0.30 : (e.coneLOS ? 0.14 + 0.3 * e.coneLOS : 0.12);
         ctx.beginPath(); ctx.moveTo(c.x, c.y); ctx.lineTo(pl.x, pl.y); ctx.lineTo(pr.x, pr.y); ctx.closePath();
         ctx.fillStyle = rgba(e.investigating ? '255,90,90' : col, hot.toFixed(2)); ctx.fill();
-        ctx.strokeStyle = rgba(col, 0.45); ctx.lineWidth = 1.5; ctx.stroke();
+        ctx.strokeStyle = rgba(col, 0.45); ctx.lineWidth = 1.5; trace(ctx);
       }
     }
   }
@@ -154,12 +171,12 @@ export function drawHUD(hudView) {
   ctx.clearRect(0, 0, W, H);
   ctx.lineWidth = 2; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
 
-  drawHorizon(ctx, cx, cy, k);
+  if (settings.hudDetail === 'full') drawHorizon(ctx, cx, cy, k);
 
   ctx.strokeStyle = rgba(HUD.primary, 0.9);   // central reticle
   ctx.beginPath(); ctx.arc(cx, cy, 4 * k, 0, TWO_PI);
   ctx.moveTo(cx - 15 * k, cy); ctx.lineTo(cx - 7 * k, cy); ctx.moveTo(cx + 7 * k, cy); ctx.lineTo(cx + 15 * k, cy); ctx.moveTo(cx, cy - 15 * k); ctx.lineTo(cx, cy - 7 * k);
-  ctx.stroke();
+  trace(ctx);
 
   const vd = t1.copy(player.vel);
   if (vd.lengthSq() > 1) {
@@ -169,7 +186,7 @@ export function drawHUD(hudView) {
       ctx.strokeStyle = rgba(HUD.velvec, 0.9);
       ctx.beginPath(); ctx.arc(fp.x, fp.y, 6 * k, 0, TWO_PI);
       ctx.moveTo(fp.x - 6 * k, fp.y); ctx.lineTo(fp.x - 15 * k, fp.y); ctx.moveTo(fp.x + 6 * k, fp.y); ctx.lineTo(fp.x + 15 * k, fp.y); ctx.moveTo(fp.x, fp.y - 6 * k); ctx.lineTo(fp.x, fp.y - 13 * k);
-      ctx.stroke();
+      trace(ctx);
     }
   }
 
@@ -199,10 +216,10 @@ export function drawHUD(hudView) {
     const sp = projectPoint(l.mesh.position, _spA);
     if (!hudOnScreen(sp)) continue;
     const s = (9 + Math.sin(performance.now() * 0.006) * 2) * k;
-    ctx.strokeStyle = rgba('77,255,160', 0.9); ctx.lineWidth = 2;
-    diamondPath(ctx, sp.x, sp.y, s); ctx.stroke();
-    ctx.fillStyle = rgba('77,255,160', 0.85); ctx.font = (9 * k) + 'px ' + HUDFONT; ctx.textAlign = 'center';
-    ctx.fillText(t('hud.supply') + ' ' + Math.round(player.group.position.distanceTo(l.mesh.position)), sp.x, sp.y - s - 7 * k);
+    ctx.strokeStyle = rgba(HUD.ok, 0.9); ctx.lineWidth = 2;
+    diamondPath(ctx, sp.x, sp.y, s); trace(ctx);
+    ctx.fillStyle = rgba(HUD.ok, 0.85); ctx.font = (12 * k) + 'px ' + HUDFONT; ctx.textAlign = 'center';
+    write(ctx, t('hud.supply') + ' ' + Math.round(player.group.position.distanceTo(l.mesh.position)), sp.x, sp.y - s - 7 * k);
   }
   ctx.lineWidth = 2;
 
@@ -214,11 +231,11 @@ export function drawHUD(hudView) {
     ctx.strokeStyle = rgba('255,255,255', a); ctx.lineWidth = 2.5;
     ctx.beginPath();
     for (const c of BRACKET_CORNERS) { ctx.moveTo(cx + c[0] * s, cy + c[1] * s); ctx.lineTo(cx + c[0] * s - c[0] * t7, cy + c[1] * s - c[1] * t7); }
-    ctx.stroke();
+    trace(ctx);
     if (!reduce && p < 0.4) {
       const rp = p / 0.4, rr = (6 + 22 * rp) * k;
       ctx.strokeStyle = rgba('255,255,255', 0.5 * (1 - rp)); ctx.lineWidth = 1.6 * k;
-      ctx.beginPath(); ctx.arc(cx, cy, rr, 0, TWO_PI); ctx.stroke();
+      ctx.beginPath(); ctx.arc(cx, cy, rr, 0, TWO_PI); trace(ctx);
     }
     if (hm.t <= 0) hitMarkers.splice(i, 1);
   }
@@ -233,7 +250,7 @@ export function drawHUD(hudView) {
       const pop = reduce ? 1 : (age < 0.12 ? 1 + (d.crit ? 0.9 : 0.55) * (1 - age / 0.12) : 1);
       if (d.crit) { ctx.fillStyle = rgba('255,150,40', a); ctx.font = 'bold ' + ((22 + (1 - a) * 12) * pop * k) + 'px ' + HUDFONT; }
       else { ctx.fillStyle = rgba('255,230,120', a); ctx.font = 'bold ' + ((16 + (1 - a) * 7) * pop * k) + 'px ' + HUDFONT; }
-      ctx.fillText(d.val, p.x, p.y);
+      write(ctx, d.val, p.x, p.y);
     }
     if (d.life <= 0) dmgNumbers.splice(i, 1);
   }
@@ -248,7 +265,7 @@ export function drawHUD(hudView) {
     const rr = Math.min(cx, cy) * 0.72;
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(ang2);
     ctx.strokeStyle = rgba(HUD.danger, 0.85 * a); ctx.lineWidth = 6 * k; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.arc(0, 0, rr, -Math.PI / 2 - 0.36, -Math.PI / 2 + 0.36); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 0, rr, -Math.PI / 2 - 0.36, -Math.PI / 2 + 0.36); trace(ctx);
     ctx.fillStyle = rgba(HUD.danger, 0.9 * a);
     ctx.beginPath(); ctx.moveTo(0, -rr - 7 * k); ctx.lineTo(-9 * k, -rr + 9 * k); ctx.lineTo(9 * k, -rr + 9 * k); ctx.closePath(); ctx.fill();
     ctx.lineCap = 'butt'; ctx.restore();
@@ -280,28 +297,24 @@ function drawWingman(ctx, w, cx, cy, k) {
   const pos = w.group.position;
   const p = projectPoint(pos, _spEnemy);
   const dist = player.group.position.distanceTo(pos);
-  const col = w.cca ? '73,182,255' : '77,255,160';
+  const col = HUD.friend;
   if (hudOnScreen(p)) {
     const s = clamp(52000 / Math.max(dist, 1), 11, 28), x = p.x, y = p.y;
     hudScaleAt(ctx, x, y, k);
     ctx.strokeStyle = rgba(col, 0.92); ctx.lineWidth = 2;
     ctx.beginPath();   // upward chevron
     ctx.moveTo(x - s, y + s * 0.55); ctx.lineTo(x, y - s * 0.7); ctx.lineTo(x + s, y + s * 0.55);
-    ctx.stroke();
+    trace(ctx);
     ctx.fillStyle = rgba(col, 0.6);
     ctx.beginPath(); ctx.arc(x, y, 2.2, 0, TWO_PI); ctx.fill();
-    const hpFrac = clamp(w.hp / w.maxHp, 0, 1);
-    const bw = s * 1.5, bx = x - bw / 2, by = y - s * 0.7 - 8;
-    ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(bx, by, bw, 3);
-    ctx.fillStyle = rgba(col, 0.9); ctx.fillRect(bx, by, bw * hpFrac, 3);
-    ctx.fillStyle = rgba(col, 0.92); ctx.font = '10px ' + HUDFONT; ctx.textAlign = 'center';
-    const tag = w.forced ? ' ▸' + t('hud.focus') : (w.defend > 0 ? ' ▸' + t('hud.guard') : '');
-    ctx.fillText(w.name + tag, x, y + s * 0.55 + 12);
+    ctx.fillStyle = rgba(col, 0.92); ctx.font = '12px ' + HUDFONT; ctx.textAlign = 'center';
+    const tag = w.forced ? ', ' + t('hud.focus') : w.defend > 0 ? ', ' + t('hud.guard') : '';
+    write(ctx, w.name + tag, x, y + s * 0.55 + 12);
     ctx.restore();
   } else {
     ctx.save(); orientEdgeMarker(ctx, p, cx, cy, 48);
     ctx.strokeStyle = rgba(col, 0.85); ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-9, -7); ctx.lineTo(-9, 7); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(13, 0); ctx.lineTo(-9, -7); ctx.lineTo(-9, 7); ctx.closePath(); trace(ctx);
     ctx.restore();
   }
   ctx.lineWidth = 2;
@@ -314,25 +327,25 @@ function drawAlly(ctx, a, cx, cy, k) {
   const p = projectPoint(pos, _spEnemy);
   const dist = player.group.position.distanceTo(pos);
   const hurt = run.time - a.lastHitT < 0.6;
-  const col = a.delivered ? HUD.dim : hurt ? HUD.warn : HUD.ok;
+  const col = a.delivered ? HUD.dim : hurt ? HUD.warn : HUD.friend;
   if (hudOnScreen(p)) {
     const s = clamp(70000 / Math.max(dist, 1), 10, 34) * (a.kind === 'outpost' ? 1.6 : 1), x = p.x, y = p.y;
     hudScaleAt(ctx, x, y, k);
     ctx.strokeStyle = rgba(col, 0.95); ctx.lineWidth = 2;
-    ctx.strokeRect(x - s, y - s, s * 2, s * 2);
+    box(ctx, x - s, y - s, s * 2, s * 2);
     const hpFrac = clamp(a.hp / a.maxHp, 0, 1);
     ctx.fillStyle = 'rgba(0,0,0,0.5)'; ctx.fillRect(x - s, y - s - 7, s * 2, 3);
     ctx.fillStyle = rgba(hpRgb(hpFrac), 0.95); ctx.fillRect(x - s, y - s - 7, s * 2 * hpFrac, 3);
-    ctx.fillStyle = rgba(col, 0.95); ctx.font = 'bold 11px ' + HUDFONT; ctx.textAlign = 'center';
-    ctx.fillText(a.label || '', x, y - s - 12);
-    ctx.font = '10px ' + HUDFONT;
-    ctx.fillText(hudFmtDist(dist), x, y + s + 12);
+    ctx.fillStyle = rgba(col, 0.95); ctx.font = 'bold 13px ' + HUDFONT; ctx.textAlign = 'center';
+    write(ctx, a.label || '', x, y - s - 12);
+    ctx.font = '12px ' + HUDFONT;
+    write(ctx, hudFmtDist(dist), x, y + s + 12);
     ctx.restore();
   } else if (!a.delivered) {
     ctx.save(); orientEdgeMarker(ctx, p, cx, cy, 40);
     ctx.strokeStyle = rgba(col, 0.9); ctx.lineWidth = 2.5;
-    ctx.strokeRect(-7, -7, 14, 14);
-    ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(9, -5); ctx.lineTo(9, 5); ctx.closePath(); ctx.stroke();
+    box(ctx, -7, -7, 14, 14);
+    ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(9, -5); ctx.lineTo(9, 5); ctx.closePath(); trace(ctx);
     ctx.restore();
   }
   ctx.lineWidth = 2;
@@ -357,21 +370,21 @@ function drawMissionWaypoint(ctx, cx, cy, k, reduce, wp) {
     const h = 15 * k * wpScale, x = p.x, y = p.y, t2 = 6 * k * wpScale;
     ctx.beginPath();
     ctx.moveTo(x - h, y - h); ctx.lineTo(x + h, y - h); ctx.lineTo(x + h, y + h); ctx.lineTo(x - h, y + h); ctx.closePath();
-    ctx.stroke();
+    trace(ctx);
     ctx.beginPath();   // corner brackets reading as a targeting gate
     for (const c of BRACKET_CORNERS) {
       const X = x + c[0] * h, Y = y + c[1] * h;
       ctx.moveTo(X, Y - c[1] * t2); ctx.lineTo(X + c[0] * t2, Y - c[1] * t2); ctx.lineTo(X + c[0] * t2, Y + c[1] * t2); ctx.lineTo(X - c[0] * t2, Y + c[1] * t2);
     }
-    ctx.stroke();
+    trace(ctx);
     ctx.fillStyle = rgba(col, 0.6);
     ctx.beginPath(); ctx.arc(x, y, 2.4 * k * wpScale, 0, TWO_PI); ctx.fill();
     const label = mission.type === 'stealth' ? t('hud.extraction') : mission.type === 'escort' ? t('hud.safeZone') : t('hud.waypoint');
-    ctx.fillStyle = rgba(col, 0.85); ctx.font = (9 * k) + 'px ' + HUDFONT; ctx.textAlign = 'center';
-    ctx.fillText(label + ' ' + dist, x, y - h - 7 * k);
+    ctx.fillStyle = rgba(col, 0.85); ctx.font = (12 * k) + 'px ' + HUDFONT; ctx.textAlign = 'center';
+    write(ctx, label + ' ' + dist, x, y - h - 7 * k);
   } else {
     orientEdgeMarker(ctx, p, cx, cy, 48);
-    ctx.beginPath(); ctx.moveTo(24 * k, 0); ctx.lineTo(-16 * k, -13 * k); ctx.lineTo(-16 * k, 13 * k); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(24 * k, 0); ctx.lineTo(-16 * k, -13 * k); ctx.lineTo(-16 * k, 13 * k); ctx.closePath(); trace(ctx);
   }
   ctx.restore();
   ctx.lineWidth = 2;
@@ -394,11 +407,11 @@ function drawHorizon(ctx, cx, cy, k) {
   ctx.rotate(roll);
   ctx.translate(0, off);
   const ladderCol = weather.type === 'storm' ? '150,170,235' : HUD.primary;
-  ctx.strokeStyle = rgba(ladderCol, 0.5); ctx.lineWidth = 2; ctx.font = '11px ' + HUDFONT; ctx.fillStyle = rgba(ladderCol, 0.6);
+  ctx.strokeStyle = rgba(ladderCol, 0.5); ctx.lineWidth = 2; ctx.font = '13px ' + HUDFONT; ctx.fillStyle = rgba(ladderCol, 0.9);
   ctx.globalAlpha = fadeAt(0);
   ctx.beginPath(); ctx.moveTo(-260, 0); ctx.lineTo(-70, 0); ctx.moveTo(70, 0); ctx.lineTo(260, 0);
   ctx.moveTo(-70, 0); ctx.lineTo(-70, 9); ctx.moveTo(70, 0); ctx.lineTo(70, 9);
-  ctx.stroke();
+  trace(ctx);
   ctx.lineWidth = 1.4;
   for (let a = -40; a <= 40; a += 10) {
     if (a === 0) continue;
@@ -410,12 +423,16 @@ function drawHorizon(ctx, cx, cy, k) {
     ctx.beginPath();
     ctx.moveTo(-w, y); ctx.lineTo(-30, y); ctx.moveTo(30, y); ctx.lineTo(w, y);
     ctx.moveTo(-w, y); ctx.lineTo(-w, tick); ctx.moveTo(w, y); ctx.lineTo(w, tick);
-    ctx.stroke();
-    ctx.textAlign = 'left'; ctx.fillText((a > 0 ? '+' : '') + a, w + 5, y);
-    ctx.textAlign = 'right'; ctx.fillText((a > 0 ? '+' : '') + a, -w - 5, y);
+    trace(ctx);
+    ctx.textAlign = 'left'; write(ctx, (a > 0 ? '+' : '') + a, w + 5, y, 0.4);
+    ctx.textAlign = 'right'; write(ctx, (a > 0 ? '+' : '') + a, -w - 5, y, 0.4);
   }
   ctx.restore();
   ctx.textAlign = 'center';
+  // where the nose points, in degrees from north, below the sight
+  const heading = Math.round((Math.atan2(fwd.x, -fwd.z) / DEG + 360) % 360) % 360;
+  ctx.fillStyle = rgba(HUD.primary, 0.95); ctx.font = 'bold ' + 16 * k + 'px ' + HUDFONT;
+  write(ctx, String(heading).padStart(3, '0') + '°', cx, cy + 128 * k);
 }
 
 function drawLockReticle(ctx, tgt, progress, locked, k, reduce) {
@@ -431,32 +448,28 @@ function drawLockReticle(ctx, tgt, progress, locked, k, reduce) {
     const snap = feedback.lock > 0 && !reduce, fp = 1 - feedback.lock / 0.42;
     const bs = snap ? s * (1 + 0.9 * (1 - fp) * Math.cos(fp * 7.5)) : s;
     ctx.strokeStyle = rgba(HUD.danger, 1); ctx.lineWidth = 2.5;
-    ctx.strokeRect(x - bs, y - bs, bs * 2, bs * 2);
+    box(ctx, x - bs, y - bs, bs * 2, bs * 2);
     ctx.lineWidth = 2;
     for (const c of BRACKET_CORNERS) {
       ctx.beginPath(); ctx.moveTo(x + c[0] * bs, y + c[1] * bs); ctx.lineTo(x + c[0] * (bs + 8), y + c[1] * bs);
-      ctx.moveTo(x + c[0] * bs, y + c[1] * bs); ctx.lineTo(x + c[0] * bs, y + c[1] * (bs + 8)); ctx.stroke();
+      ctx.moveTo(x + c[0] * bs, y + c[1] * bs); ctx.lineTo(x + c[0] * bs, y + c[1] * (bs + 8)); trace(ctx);
     }
     if (snap) {
       ctx.strokeStyle = rgba(HUD.danger, 0.8 * (1 - fp)); ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(x, y, bs + 6 + 60 * fp, 0, TWO_PI); ctx.stroke(); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, bs + 6 + 60 * fp, 0, TWO_PI); trace(ctx); ctx.lineWidth = 2;
     }
     ctx.fillStyle = rgba(HUD.danger, 0.95);
     diamondPath(ctx, x, y, 6); ctx.fill();
-    ctx.fillStyle = rgba(HUD.danger, (performance.now() % 600) < 400 ? 1 : 0.35); ctx.font = 'bold 13px ' + HUDFONT;
-    ctx.fillText(t('hud.locked'), x, y - s - 11);
   } else if (progress > 0.02) {
     // LOCKING: converging amber brackets + a progress ring that shifts reward→warn as the lock matures
     const o = base * (1.35 - progress * 0.9);
     ctx.strokeStyle = rgba(HUD.warn, 0.5 + progress * 0.5); ctx.lineWidth = 2;
     for (const c of BRACKET_CORNERS) {
       const px = x + c[0] * (s + o), py = y + c[1] * (s + o);
-      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - c[0] * 11, py); ctx.moveTo(px, py); ctx.lineTo(px, py - c[1] * 11); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px - c[0] * 11, py); ctx.moveTo(px, py); ctx.lineTo(px, py - c[1] * 11); trace(ctx);
     }
     ctx.strokeStyle = rgba(progress < 0.6 ? HUD.reward : HUD.warn, 0.85); ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(x, y, base * 0.62, -Math.PI / 2, -Math.PI / 2 + progress * TWO_PI); ctx.stroke();
-    ctx.fillStyle = rgba(HUD.warn, 0.95); ctx.font = '11px ' + HUDFONT;
-    ctx.fillText(t('hud.locking') + ' ' + Math.round(progress * 100) + '%', x, y + base * 0.62 + 14);
+    ctx.beginPath(); ctx.arc(x, y, base * 0.62, -Math.PI / 2, -Math.PI / 2 + progress * TWO_PI); trace(ctx);
   }
   ctx.restore();
 }
@@ -483,7 +496,7 @@ function drawThreatReticle(ctx, cx, cy, k, reduce) {
     const px = cx + c[0] * r, py = cy + c[1] * r;
     ctx.beginPath();
     ctx.moveTo(px - c[0] * len, py); ctx.lineTo(px, py); ctx.lineTo(px, py - c[1] * len);
-    ctx.stroke();
+    trace(ctx);
   }
 
   const wp = projectPoint(worst.group.position, _spA);
@@ -503,8 +516,8 @@ function drawThreatReticle(ctx, cx, cy, k, reduce) {
   }
 
   ctx.fillStyle = rgba(HUD.warn, 0.95);
-  ctx.font = 'bold ' + (11 * k) + 'px ' + HUDFONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('⚠ ' + t('hud.threat') + (count > 1 ? ' ×' + count : ''), cx, cy + r + 16 * k);
+  ctx.font = 'bold ' + (13 * k) + 'px ' + HUDFONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  write(ctx, t('hud.threat') + (count > 1 ? ' ×' + count : ''), cx, cy + r + 16 * k);
   ctx.restore();
 }
 
@@ -526,7 +539,7 @@ function drawMissileWarning(ctx, cx, cy, k, reduce) {
   ctx.save();
   ctx.strokeStyle = rgba(HUD.danger, (pulse * 0.38).toFixed(3));
   ctx.lineWidth = 1 * k;
-  ctx.beginPath(); ctx.arc(cx, cy, r, 0, TWO_PI); ctx.stroke();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, TWO_PI); trace(ctx);
 
   ctx.lineWidth = 1.8 * k;
   ctx.strokeStyle = col; ctx.fillStyle = col;
@@ -543,7 +556,7 @@ function drawMissileWarning(ctx, cx, cy, k, reduce) {
     ctx.beginPath();
     ctx.moveTo(cx + dx * r, cy + dy * r);
     ctx.lineTo(cx + dx * (r + spikeLen), cy + dy * (r + spikeLen));
-    ctx.stroke();
+    trace(ctx);
     const ax = -dy, ay = dx, hw = 3.5 * k, hl = 5.5 * k;   // arrowhead
     ctx.beginPath();
     ctx.moveTo(cx + dx * (r + spikeLen + hl), cy + dy * (r + spikeLen + hl));
@@ -552,9 +565,9 @@ function drawMissileWarning(ctx, cx, cy, k, reduce) {
     ctx.closePath(); ctx.fill();
   }
 
-  ctx.font = 'bold ' + (10 * k) + 'px ' + HUDFONT;
+  ctx.font = 'bold ' + (13 * k) + 'px ' + HUDFONT;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText('◆ MSL' + (count > 1 ? ' \xD7' + count : '') + '  ' + Math.round(nearestDist), cx, cy + r + 14 * k);
+  write(ctx, hudFmtDist(nearestDist) + (count > 1 ? '  ×' + count : ''), cx, cy + r + 14 * k);
   ctx.restore();
 }
 
@@ -580,37 +593,40 @@ function drawEnemy(ctx, e, cx, cy, isNear, k) {
     const s = clamp(60000 / Math.max(dist, 1), 9, 34), x = p.x, y = p.y;
     hudScaleAt(ctx, x, y, k);
     ctx.strokeStyle = rgba(col, locked || isNear ? 1 : 0.82); ctx.lineWidth = locked ? 2.4 : 1.6;
-    diamondPath(ctx, x, y, s); ctx.stroke();
+    diamondPath(ctx, x, y, s); trace(ctx);
     ctx.fillStyle = rgba(col, 0.5); ctx.beginPath(); ctx.arc(x, y, 2.4, 0, TWO_PI); ctx.fill();
     ctx.restore(); ctx.lineWidth = 2;
     return;
   }
 
   if (onScreen) {
-    const size = clamp(90000 / Math.max(dist, 1), 24, 110) * (kind.hudSize || 1);
+    const size = clamp(90000 / Math.max(dist, 1), 24, 110) * (kind.hudSize || 1), aimed = player.lockTarget === e;
     const s = size / 2, x = p.x, y = p.y, c = Math.max(7, s * 0.32);
     hudScaleAt(ctx, x, y, k);
-    ctx.strokeStyle = rgba(col, locked || isNear ? 1 : 0.85);
-    ctx.lineWidth = locked ? 3 : isNear ? 2.4 : 1.8;
-    ctx.beginPath();
-    for (const q of BRACKET_CORNERS) {
-      const X = x + q[0] * s, Y = y + q[1] * s;
-      ctx.moveTo(X, Y - q[1] * c); ctx.lineTo(X, Y); ctx.lineTo(X - q[0] * c, Y);
+    // The one that is aimed at, bosses and raiders have name, health and distance. Any other has a mark above it and its distance.
+    if (!(aimed || kind.boss || raiding)) {
+      ctx.strokeStyle = rgba(col, 1); ctx.fillStyle = rgba(col, isNear ? 1 : 0.9); ctx.lineWidth = 1;
+      const top = y - s * 0.55 - 4, w = isNear ? 7 : 5.5;
+      ctx.beginPath(); ctx.moveTo(x - w, top - w * 1.3); ctx.lineTo(x + w, top - w * 1.3); ctx.lineTo(x, top); ctx.closePath(); trace(ctx); ctx.fill();
+      ctx.font = (isNear ? 'bold ' : '') + '12px ' + HUDFONT;
+      write(ctx, hudFmtDist(dist), x, top - w * 1.3 - 9);
+      ctx.restore(); ctx.lineWidth = 2;
+      return;
     }
-    ctx.stroke();
-    const hpFrac = clamp(e.hp / e.maxHp, 0, 1);
-    const bx = x - s, by = y - s - 7;
-    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(bx, by, size, 3);
-    ctx.fillStyle = rgba(hpRgb(hpFrac), hpFrac > 0.25 ? 0.9 : 0.95);
-    ctx.fillRect(bx, by, size * hpFrac, 3);
-    ctx.fillStyle = rgba(col, 0.95); ctx.font = '11px ' + HUDFONT;
-    ctx.fillText(hudFmtDist(dist), x, y + s + 12);
-    const label = kind.label?.(e);
-    if (label) {
-      const quiet = kind.quietLabel && !raiding;
-      ctx.fillStyle = rgba(col, quiet ? 0.85 : 1); ctx.font = (quiet ? '10px ' : 'bold 12px ') + HUDFONT;
-      ctx.fillText(label, x, by - 8);
+    if (!(aimed && player.lockProgress > 0.02)) {   // the lock draws a box of its own
+      ctx.strokeStyle = rgba(col, 1); ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      for (const q of BRACKET_CORNERS) {
+        const X = x + q[0] * s, Y = y + q[1] * s;
+        ctx.moveTo(X, Y - q[1] * c); ctx.lineTo(X, Y); ctx.lineTo(X - q[0] * c, Y);
+      }
+      trace(ctx);
     }
+    const hpFrac = clamp(e.hp / e.maxHp, 0, 1), bar = Math.max(size, 60), by = y - Math.max(s, 27) - 14;
+    ctx.fillStyle = 'rgba(11,27,43,0.65)'; ctx.fillRect(x - bar / 2 - 1, by - 1, bar + 2, 5);
+    ctx.fillStyle = rgba(hpRgb(hpFrac), 1); ctx.fillRect(x - bar / 2, by, bar * hpFrac, 3);
+    ctx.fillStyle = rgba(col, 1); ctx.font = 'bold 13px ' + HUDFONT;
+    write(ctx, [kind.label?.(e), hudFmtDist(dist)].filter(Boolean).join('  '), x, by - 10);
     ctx.restore();
   } else {
     ctx.save();
@@ -619,14 +635,16 @@ function drawEnemy(ctx, e, cx, cy, isNear, k) {
     const bg = isNear ? 1.4 : raiding ? 1.25 : 1;
     ctx.beginPath(); ctx.moveTo(17 * bg, 0); ctx.lineTo(-11 * bg, -9 * bg); ctx.lineTo(-11 * bg, 9 * bg); ctx.closePath(); ctx.fill();
     ctx.restore();
-    ctx.fillStyle = rgba(col, 0.85); ctx.font = '10px ' + HUDFONT; ctx.textAlign = 'center';
-    ctx.fillText(hudFmtDist(dist), cx + Math.cos(ang) * (W / 2 - 86), cy + Math.sin(ang) * (H / 2 - 86));
+    if (!isNear && !raiding) return;
+    ctx.fillStyle = rgba(col, 0.85); ctx.font = '12px ' + HUDFONT; ctx.textAlign = 'center';
+    write(ctx, hudFmtDist(dist), cx + Math.cos(ang) * (W / 2 - (W < 600 ? 64 : 110)), cy + Math.sin(ang) * (H / 2 - EDGE_Y));
   }
 }
 
 export function drawRadar() {
-  const ctx = radarCtx, w = radarCanvas.width, h = radarCanvas.height, cx = w / 2, cy = h / 2, R = w / 2 - 5;
-  ctx.clearRect(0, 0, w, h);
+  const ctx = radarCtx, w = radarCanvas.width / 2, cx = w / 2, cy = w / 2, R = w / 2 - 5;   // two pixels each, for sharp screens
+  ctx.setTransform(2, 0, 0, 2, 0, 0);
+  ctx.clearRect(0, 0, w, w);
 
   const fwd = fwdOf(player.group, t1);
   const fx = fwd.x, fz = fwd.z, fl = Math.hypot(fx, fz) || 1;
@@ -636,20 +654,13 @@ export function drawRadar() {
   const detR = range * resolveWeather(weather.type, timeOfDay).radarMul;
   const detR2 = detR * detR;
 
-  ctx.fillStyle = 'rgba(255,185,56,0.07)';   // forward FOV wedge
+  ctx.fillStyle = 'rgba(11,27,43,0.42)';
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, TWO_PI); ctx.fill();
+  ctx.fillStyle = rgba(HUD.primary, 0.1);   // what lies in front of the jet
   ctx.beginPath(); ctx.moveTo(cx, cy);
   ctx.arc(cx, cy, R, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5); ctx.closePath(); ctx.fill();
-
-  ctx.strokeStyle = 'rgba(255,185,56,0.22)'; ctx.lineWidth = 1;
-  for (let r = R / 3; r <= R + 0.5; r += R / 3) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, TWO_PI); ctx.stroke(); }
-  ctx.beginPath(); ctx.moveTo(cx, cy - R); ctx.lineTo(cx, cy + R); ctx.moveTo(cx - R, cy); ctx.lineTo(cx + R, cy); ctx.stroke();
-
-  const sweep = (performance.now() * 0.0011) % TWO_PI;
-  const sx = cx + Math.cos(sweep - Math.PI / 2) * R, sy = cy + Math.sin(sweep - Math.PI / 2) * R;
-  const grad = ctx.createLinearGradient(cx, cy, sx, sy);
-  grad.addColorStop(0, 'rgba(255,185,56,0.5)'); grad.addColorStop(1, 'rgba(255,185,56,0)');
-  ctx.strokeStyle = grad; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(sx, sy); ctx.stroke();
+  ctx.lineWidth = 1;
+  for (const [r, a] of [[R / 2, 0.3], [R, 0.6]]) { ctx.strokeStyle = rgba(HUD.primary, a); ctx.beginPath(); ctx.arc(cx, cy, r, 0, TWO_PI); ctx.stroke(); }
 
   function plot(pos, rgb, sz, sq, ring) {
     const dx = pos.x - player.group.position.x, dz = pos.z - player.group.position.z;
@@ -686,15 +697,13 @@ export function drawRadar() {
     plot(ep, contactColor(e.kind), e.kind.blip, e.kind.ground, player.lockedTarget === e);
   }
   for (let i = 0; i < missiles.length; i++) if (missiles[i].enemy) plot(missiles[i].mesh.position, '255,255,255', 2);
-  for (let i = 0; i < wingmen.length; i++) if (wingmen[i].alive) plot(wingmen[i].group.position, '45,255,176', 4, true);
-  for (let i = 0; i < allies.length; i++) { const a = allies[i]; if (a.alive && !a.delivered) plot(a.group.position, '70,255,140', a.kind === 'outpost' ? 6 : 4, true); }
+  for (let i = 0; i < wingmen.length; i++) if (wingmen[i].alive) plot(wingmen[i].group.position, HUD.friend, 4, true);
+  for (let i = 0; i < allies.length; i++) { const a = allies[i]; if (a.alive && !a.delivered) plot(a.group.position, HUD.friend, a.kind === 'outpost' ? 6 : 4, true); }
   if (mission && mission.status === 'active') {   // current objective point (orange ringed)
     const wp = missionWaypoint(mission);
     if (wp) plot(wp, HUD.waypoint, 3, false, true);
   }
-  for (let i = 0; i < loots.length; i++) { const isC = loots[i].kind === 'crate'; plot(loots[i].mesh.position, '70,255,190', isC ? 4 : 3, isC); }
-  ctx.fillStyle = '#ffb938'; ctx.beginPath();
+  for (let i = 0; i < loots.length; i++) { const isC = loots[i].kind === 'crate'; plot(loots[i].mesh.position, HUD.ok, isC ? 4 : 3, isC); }
+  ctx.fillStyle = rgba(HUD.primary, 1); ctx.beginPath();
   ctx.moveTo(cx, cy - 8); ctx.lineTo(cx - 6, cy + 6); ctx.lineTo(cx + 6, cy + 6); ctx.closePath(); ctx.fill();
 }
-
-// Kill-streak chip under the top-right stat stack, once a chain is forming (count >= 2); brighter at x2+.
